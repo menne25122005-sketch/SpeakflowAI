@@ -1,0 +1,245 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Http;
+
+namespace EnglishLabAI.DTOs.Courses;
+
+public class AdminCourseListItemResponse
+{
+    public int CourseId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string Slug { get; set; } = string.Empty;
+    public string Level { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+    public string? ThumbnailUrl { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public int SectionCount { get; set; }
+    public int LessonCount { get; set; }
+    public int EnrollmentCount { get; set; }
+    public int EnrolledCount { get; set; }
+    public int CompletedCount { get; set; }
+    public int InProgressCount { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public class AdminCourseDetailResponse
+{
+    public int CourseId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string Slug { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? Objectives { get; set; }
+    public string Level { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+    public string? ThumbnailUrl { get; set; }
+    public string? PreviewVideoType { get; set; }
+    public string? PreviewVideoUrl { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public int EnrolledCount { get; set; }
+    public int CompletedCount { get; set; }
+    public int InProgressCount { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public class AdminCloneCourseResponse
+{
+    public int Id { get; set; }
+    public int CourseId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string Slug { get; set; } = string.Empty;
+    public string Status { get; set; } = "Draft";
+    public int ClonedSectionCount { get; set; }
+    public int ClonedLessonCount { get; set; }
+}
+
+public class AdminUpsertCourseRequest
+{
+    [Required(ErrorMessage = "Vui lòng nhập tên khóa học.")]
+    [StringLength(200, MinimumLength = 3, ErrorMessage = "Tên khóa học phải từ 3 đến 200 ký tự.")]
+    public string Title { get; set; } = string.Empty;
+
+    [StringLength(220, ErrorMessage = "Slug không được vượt quá 220 ký tự.")]
+    public string? Slug { get; set; }
+
+    public string? Description { get; set; }
+    public string? Objectives { get; set; }
+
+    [Required(ErrorMessage = "Vui lòng chọn trình độ.")]
+    [StringLength(50, ErrorMessage = "Trình độ không được vượt quá 50 ký tự.")]
+    public string Level { get; set; } = "Beginner";
+
+    [Range(0, 100000000, ErrorMessage = "Giá bán phải lớn hơn hoặc bằng 0.")]
+    public decimal Price { get; set; } = 0m;
+
+    [StringLength(500, ErrorMessage = "Đường dẫn ảnh không được vượt quá 500 ký tự.")]
+    public string? ThumbnailUrl { get; set; }
+
+    public IFormFile? ThumbnailFile { get; set; }
+
+    [StringLength(20)]
+    public string? PreviewVideoType { get; set; }
+
+    [StringLength(500, ErrorMessage = "Đường dẫn video không được vượt quá 500 ký tự.")]
+    public string? PreviewVideoUrl { get; set; }
+
+    public IFormFile? PreviewVideoFile { get; set; }
+
+    [Required(ErrorMessage = "Vui lòng chọn trạng thái.")]
+    [RegularExpression("^(Draft|Published|Hidden)$", ErrorMessage = "Trạng thái khóa học không hợp lệ.")]
+    public string Status { get; set; } = "Draft";
+}
+
+public class AdminChangeCourseStatusRequest
+{
+    [Required(ErrorMessage = "Vui lòng chọn trạng thái.")]
+    [RegularExpression("^(Draft|Published|Hidden)$", ErrorMessage = "Trạng thái khóa học không hợp lệ.")]
+    public string Status { get; set; } = string.Empty;
+}
+
+public class AdminCourseContentResponse
+{
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public string CourseStatus { get; set; } = string.Empty;
+    public bool HasEnrollments { get; set; }
+    public int EnrolledCount { get; set; }
+    public int CompletedCount { get; set; }
+    public int InProgressCount { get; set; }
+    public int ActiveCountedLessonsCount { get; set; }
+    public List<AdminSectionItemResponse> Sections { get; set; } = new();
+}
+
+public class AdminSectionItemResponse
+{
+    public int SectionId { get; set; }
+    public int CourseId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
+    public bool IsActive { get; set; }
+    public bool HasProgressRecords { get; set; }
+    public List<AdminLessonItemResponse> Lessons { get; set; } = new();
+}
+
+public class AdminLessonItemResponse
+{
+    public int LessonId { get; set; }
+    public int SectionId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string VideoSourceType { get; set; } = string.Empty;
+    public string? VideoUrl { get; set; }
+    public int DurationSeconds { get; set; }
+    public int SortOrder { get; set; }
+    public bool IsPreview { get; set; }
+    public bool IsCountedForProgress { get; set; }
+    public bool IsActive { get; set; }
+    public bool HasProgressRecords { get; set; }
+    public int ResourceCount { get; set; }
+    public List<AdminResourceItemResponse> Resources { get; set; } = new();
+}
+
+public class AdminResourceItemResponse
+{
+    public int ResourceId { get; set; }
+    public int LessonId { get; set; }
+    public string FileName { get; set; } = string.Empty;
+    public string FileUrl { get; set; } = string.Empty;
+    public string ResourceType { get; set; } = string.Empty;
+    public long? FileSizeBytes { get; set; }
+}
+
+public class AdminSectionOptionDto
+{
+    public int SectionId { get; set; }
+    public string Title { get; set; } = string.Empty;
+}
+
+public class AdminSectionDetailResponse
+{
+    public int SectionId { get; set; }
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
+    public bool IsActive { get; set; }
+}
+
+public class AdminUpsertSectionRequest
+{
+    [Required(ErrorMessage = "Vui lòng nhập tên chương.")]
+    [StringLength(200, ErrorMessage = "Tên chương không vượt quá 200 ký tự.")]
+    public string Title { get; set; } = string.Empty;
+
+    [Range(1, 9999, ErrorMessage = "Thứ tự phải >= 1.")]
+    public int SortOrder { get; set; } = 1;
+
+    public bool IsActive { get; set; } = true;
+}
+
+public class AdminLessonDetailResponse
+{
+    public int LessonId { get; set; }
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public int SectionId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? TranscriptText { get; set; }
+    public string VideoSourceType { get; set; } = string.Empty;
+    public string? VideoUrl { get; set; }
+    public int DurationSeconds { get; set; }
+    public int SortOrder { get; set; }
+    public bool IsPreview { get; set; }
+    public bool IsCountedForProgress { get; set; }
+    public bool IsActive { get; set; }
+    public bool IsStructureLocked { get; set; }
+    public List<AdminSectionOptionDto> AvailableSections { get; set; } = new();
+}
+
+public class AdminUpsertLessonRequest
+{
+    [Required(ErrorMessage = "Vui lòng chọn chương.")]
+    [Range(1, int.MaxValue, ErrorMessage = "Chương học không hợp lệ.")]
+    public int SectionId { get; set; }
+
+    [Required(ErrorMessage = "Vui lòng nhập tên bài học.")]
+    [StringLength(200, ErrorMessage = "Tên bài học không vượt quá 200 ký tự.")]
+    public string Title { get; set; } = string.Empty;
+
+    public string? Description { get; set; }
+    public string? TranscriptText { get; set; }
+
+    [Required(ErrorMessage = "Vui lòng chọn nguồn video.")]
+    [RegularExpression("^(Upload|YouTube|ExternalUrl)$", ErrorMessage = "Loại nguồn video không hợp lệ.")]
+    public string VideoSourceType { get; set; } = "YouTube";
+
+    [StringLength(500, ErrorMessage = "Đường dẫn video không được vượt quá 500 ký tự.")]
+    public string? VideoUrl { get; set; }
+
+    public IFormFile? VideoFile { get; set; }
+
+    [Range(0, 86400, ErrorMessage = "Thời lượng video tính theo giây không hợp lệ.")]
+    public int DurationSeconds { get; set; } = 0;
+
+    [Range(1, 9999, ErrorMessage = "Thứ tự phải >= 1.")]
+    public int SortOrder { get; set; } = 1;
+
+    public bool IsPreview { get; set; } = false;
+    public bool IsCountedForProgress { get; set; } = true;
+    public bool IsActive { get; set; } = true;
+}
+
+public class AdminCreateResourceRequest
+{
+    [Required(ErrorMessage = "Vui lòng nhập tên hiển thị tài liệu.")]
+    [StringLength(255, ErrorMessage = "Tên tài liệu không vượt quá 255 ký tự.")]
+    public string FileName { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Vui lòng chọn loại tài liệu.")]
+    [RegularExpression("^(PDF|DOCX|PPTX|TXT|Link)$", ErrorMessage = "Loại tài liệu không hợp lệ.")]
+    public string ResourceType { get; set; } = "PDF";
+
+    [StringLength(500, ErrorMessage = "Đường dẫn tài liệu không vượt quá 500 ký tự.")]
+    public string? ExternalUrl { get; set; }
+
+    public IFormFile? ResourceFile { get; set; }
+}

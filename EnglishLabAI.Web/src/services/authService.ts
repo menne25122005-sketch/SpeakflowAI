@@ -1,0 +1,53 @@
+import type {
+  AuthTokenResponse,
+  ChangePasswordRequest,
+  LoginRequest,
+  MessageResponse,
+  ProfileResponse,
+  RegisterRequest,
+  UpdateProfileRequest,
+} from "@/types";
+import { apiClient, type ApiRequestOptions } from "./apiClient";
+import { tokenStorage } from "./tokenStorage";
+
+const AUTH_BASE = "/api/v1/auth";
+
+export const authService = {
+  async register(payload: RegisterRequest): Promise<AuthTokenResponse> {
+    const response = await apiClient.post<AuthTokenResponse>(`${AUTH_BASE}/register`, payload, {
+      skipAuthHeader: true,
+    });
+    tokenStorage.setAccessToken(response.accessToken, response.expiresAtUtc);
+    return response;
+  },
+
+  async login(payload: LoginRequest): Promise<AuthTokenResponse> {
+    const response = await apiClient.post<AuthTokenResponse>(`${AUTH_BASE}/login`, payload, {
+      skipAuthHeader: true,
+    });
+    tokenStorage.setAccessToken(response.accessToken, response.expiresAtUtc);
+    return response;
+  },
+
+  async logout(): Promise<MessageResponse> {
+    try {
+      return await apiClient.post<MessageResponse>(`${AUTH_BASE}/logout`);
+    } finally {
+      tokenStorage.clearAccessToken();
+    }
+  },
+
+  getProfile(
+    options?: Pick<ApiRequestOptions, "suppressUnauthorizedEvent" | "signal">,
+  ): Promise<ProfileResponse> {
+    return apiClient.get<ProfileResponse>(`${AUTH_BASE}/profile`, options);
+  },
+
+  updateProfile(payload: UpdateProfileRequest): Promise<ProfileResponse> {
+    return apiClient.put<ProfileResponse>(`${AUTH_BASE}/profile`, payload);
+  },
+
+  changePassword(payload: ChangePasswordRequest): Promise<MessageResponse> {
+    return apiClient.post<MessageResponse>(`${AUTH_BASE}/change-password`, payload);
+  },
+};

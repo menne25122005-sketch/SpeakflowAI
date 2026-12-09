@@ -1,0 +1,53 @@
+export type UserRole = "Admin" | "Student";
+export type UserStatus = "Active" | "Locked";
+
+export interface RegisterRequest {
+  fullName: string;
+  email: string;
+  phoneNumber?: string | null;
+  password: string;
+  confirmPassword: string;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface UpdateProfileRequest {
+  fullName: string;
+  phoneNumber?: string | null;
+  avatarUrl?: string | null;
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+  confirmNewPassword: string;
+}
+
+export interface AuthUserDto {
+  userId: number;
+  fullName: string;
+  email: string;
+  role: UserRole;
+  status: UserStatus;
+}
+
+export interface AuthTokenResponse {
+  accessToken: string;
+  tokenType: string;
+  expiresAtUtc: string;
+  user: AuthUserDto;
+}
+
+export interface ProfileResponse {
+  userId: number;
+  email: string;
+  fullName: string;
+  phoneNumber: string | null;
+  avatarUrl: string | null;
+  role: UserRole;
+  status: UserStatus;
+  createdAt: string;
+}

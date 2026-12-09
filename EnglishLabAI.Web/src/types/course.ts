@@ -1,0 +1,254 @@
+export type CourseStatus = "Draft" | "Published" | "Hidden";
+export type VideoSourceType = "Upload" | "YouTube" | "ExternalUrl";
+export type ResourceType = "PDF" | "DOCX" | "PPTX" | "TXT" | "Link";
+export type LearningProgressStatus = "NotStarted" | "InProgress" | "Completed";
+
+// ============================================================================
+// PUBLIC COURSES DTOs (CoursesController)
+// ============================================================================
+
+export interface PublicCourseCardResponse {
+  courseId: number;
+  title: string;
+  slug: string;
+  description: string | null;
+  level: string;
+  price: number;
+  thumbnailUrl: string | null;
+  lessonCount: number;
+  totalDurationSeconds: number;
+  isEnrolled: boolean;
+}
+
+export interface CourseCatalogResponse {
+  search: string | null;
+  levelFilter: string | null;
+  courses: PublicCourseCardResponse[];
+}
+
+export interface PublicLessonSummaryResponse {
+  lessonId: number;
+  title: string;
+  durationSeconds: number;
+  isPreview: boolean;
+  canAccess: boolean;
+  progressStatus: LearningProgressStatus | null;
+}
+
+export interface PublicSectionResponse {
+  sectionId: number;
+  title: string;
+  sortOrder: number;
+  lessons: PublicLessonSummaryResponse[];
+}
+
+export interface PublicCourseDetailResponse {
+  courseId: number;
+  title: string;
+  slug: string;
+  description: string | null;
+  objectives: string | null;
+  level: string;
+  price: number;
+  thumbnailUrl: string | null;
+  previewVideoUrl: string | null;
+  previewVideoType: VideoSourceType | null;
+  previewYouTubeVideoId: string | null;
+  isEnrolled: boolean;
+  continueLessonId: number | null;
+  courseProgressPercent: number;
+  sections: PublicSectionResponse[];
+}
+
+export interface PublicCourseCatalogQuery {
+  search?: string;
+  level?: string;
+}
+
+// ============================================================================
+// ADMIN COURSES DTOs (AdminCoursesController)
+// ============================================================================
+
+export interface AdminCourseListQuery {
+  search?: string;
+  statusFilter?: CourseStatus | "";
+  levelFilter?: string;
+}
+
+export interface AdminCourseListItemResponse {
+  courseId: number;
+  title: string;
+  slug: string;
+  level: string;
+  price: number;
+  thumbnailUrl: string | null;
+  status: CourseStatus;
+  sectionCount: number;
+  lessonCount: number;
+  enrollmentCount: number;
+  enrolledCount?: number;
+  completedCount?: number;
+  inProgressCount?: number;
+  createdAt: string;
+}
+
+export interface AdminCourseDetailResponse {
+  courseId: number;
+  title: string;
+  slug: string;
+  description: string | null;
+  objectives: string | null;
+  level: string;
+  price: number;
+  thumbnailUrl: string | null;
+  previewVideoType: VideoSourceType | null;
+  previewVideoUrl: string | null;
+  status: CourseStatus;
+  enrolledCount?: number;
+  completedCount?: number;
+  inProgressCount?: number;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+export interface AdminCloneCourseResponse {
+  id: number;
+  courseId: number;
+  title: string;
+  slug: string;
+  status: CourseStatus;
+  clonedSectionCount: number;
+  clonedLessonCount: number;
+}
+
+export interface AdminUpsertCourseRequest {
+  title: string;
+  slug?: string | null;
+  description?: string | null;
+  objectives?: string | null;
+  level: string;
+  price: number;
+  thumbnailUrl?: string | null;
+  thumbnailFile?: File | null;
+  previewVideoType?: VideoSourceType | "" | null;
+  previewVideoUrl?: string | null;
+  previewVideoFile?: File | null;
+  status: CourseStatus;
+}
+
+export interface AdminChangeCourseStatusRequest {
+  status: CourseStatus;
+}
+
+export interface AdminResourceItemResponse {
+  resourceId: number;
+  lessonId: number;
+  fileName: string;
+  fileUrl: string;
+  resourceType: ResourceType;
+  fileSizeBytes: number | null;
+}
+
+export interface AdminLessonItemResponse {
+  lessonId: number;
+  sectionId: number;
+  title: string;
+  videoSourceType: VideoSourceType;
+  videoUrl: string | null;
+  durationSeconds: number;
+  sortOrder: number;
+  isPreview: boolean;
+  isCountedForProgress: boolean;
+  isActive: boolean;
+  hasProgressRecords: boolean;
+  resourceCount: number;
+  resources: AdminResourceItemResponse[];
+}
+
+export interface AdminSectionItemResponse {
+  sectionId: number;
+  courseId: number;
+  title: string;
+  sortOrder: number;
+  isActive: boolean;
+  hasProgressRecords: boolean;
+  lessons: AdminLessonItemResponse[];
+}
+
+export interface AdminCourseContentResponse {
+  courseId: number;
+  courseTitle: string;
+  courseStatus: CourseStatus;
+  hasEnrollments: boolean;
+  enrolledCount?: number;
+  completedCount?: number;
+  inProgressCount?: number;
+  activeCountedLessonsCount: number;
+  sections: AdminSectionItemResponse[];
+}
+
+export interface AdminSectionOptionDto {
+  sectionId: number;
+  title: string;
+}
+
+export interface AdminSectionDetailResponse {
+  sectionId: number;
+  courseId: number;
+  courseTitle: string;
+  title: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface AdminUpsertSectionRequest {
+  title: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface AdminLessonDetailResponse {
+  lessonId: number;
+  courseId: number;
+  courseTitle: string;
+  sectionId: number;
+  title: string;
+  description: string | null;
+  transcriptText: string | null;
+  videoSourceType: VideoSourceType;
+  videoUrl: string | null;
+  durationSeconds: number;
+  sortOrder: number;
+  isPreview: boolean;
+  isCountedForProgress: boolean;
+  isActive: boolean;
+  isStructureLocked: boolean;
+  availableSections: AdminSectionOptionDto[];
+}
+
+export interface AdminUpsertLessonRequest {
+  sectionId: number;
+  title: string;
+  description?: string | null;
+  transcriptText?: string | null;
+  videoSourceType: VideoSourceType;
+  videoUrl?: string | null;
+  videoFile?: File | null;
+  durationSeconds: number;
+  sortOrder: number;
+  isPreview: boolean;
+  isCountedForProgress: boolean;
+  isActive: boolean;
+}
+
+export interface AdminCreateResourceRequest {
+  fileName: string;
+  resourceType: ResourceType;
+  externalUrl?: string | null;
+  resourceFile?: File | null;
+}
+
+export interface AdminCreateResourceResponse {
+  resourceId: number;
+  lessonId: number;
+}

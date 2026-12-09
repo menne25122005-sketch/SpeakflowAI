@@ -1,0 +1,49 @@
+using EnglishLabAI.DTOs.Courses;
+using EnglishLabAI.DTOs.Learning;
+
+namespace EnglishLabAI.Services.Interfaces;
+
+public enum LessonAccessStatus
+{
+    Allowed,
+    NotFound,
+    Forbidden
+}
+
+public record LessonAccessResult(
+    LessonAccessStatus Status,
+    LearnLessonResponse? Lesson = null,
+    string? ErrorMessage = null);
+
+public interface ILearningProgressService
+{
+    Task<CourseCatalogResponse> GetPublishedCatalogAsync(
+        string? search,
+        string? levelFilter,
+        int? currentUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<PublicCourseDetailResponse?> GetPublicCourseDetailAsync(
+        string slugOrId,
+        int? currentUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<List<MyCourseItemResponse>> GetMyCoursesAsync(
+        int userId,
+        CancellationToken cancellationToken = default);
+
+    Task<LessonAccessResult> GetLessonForLearningAsync(
+        int lessonId,
+        int? currentUserId,
+        bool isAdmin,
+        CancellationToken cancellationToken = default);
+
+    Task<UpdateProgressResponse> UpdateVideoProgressAsync(
+        int userId,
+        UpdateProgressRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<List<LearningHistoryItemResponse>> GetLearningHistoryAsync(
+        int userId,
+        CancellationToken cancellationToken = default);
+}

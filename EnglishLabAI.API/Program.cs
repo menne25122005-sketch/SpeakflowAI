@@ -1,0 +1,244 @@
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using EnglishLabAI.Common;
+using EnglishLabAI.Data;
+using EnglishLabAI.Entities;
+using EnglishLabAI.Middleware;
+using EnglishLabAI.Services.Implementations;
+using EnglishLabAI.Services.Interfaces;
+using EnglishLabAI.Services.Transactions;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+
+var builder = WebApplication.CreateBuilder(args);
+
+const string FrontendCorsPolicy = "FrontendCors";
+const string AccessTokenCookieName = "EnglishLabAI.AccessToken";
+const long MaxUploadRequestBytes = 210L * 1024 * 1024; // 200 MB MP4 + multipart overhead
+
+// Giới hạn dung lượng tải lên cho Video MP4 cục bộ, ảnh đại diện và tài liệu
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = MaxUploadRequestBytes;
+});
+builder.Services.Configure<FormOptions>(options =>
+{
+    options.MultipartBodyLengthLimit = MaxUploadRequestBytes;
+});
+
+// Add services to the container.
+builder.Services.AddControllers();
+// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+builder.Services.AddOpenApi();
+
+// Đăng ký ApplicationDbContext kết nối SQL Server (.\SQLEXPRESS -> EnglishLabAIDB).
+// Theo thiết kế v2.0 Final (C3): KHÔNG bật EnableRetryOnFailure() toàn cục để tương thích
+// với Database Transaction thủ công và cơ chế Retry tập trung trong ITransactionExecutor.
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException("Không tìm thấy chuỗi kết nối 'DefaultConnection' trong cấu hình.");
+
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlServer(connectionString));
+
+// Đăng ký hạ tầng dùng chung & Service nghiệp vụ
+builder.Services.AddScoped<ITransactionExecutor, TransactionExecutor>();
+builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddScoped<IAuditLogService, AuditLogService>();
+builder.Services.AddScoped<IFileStorageService, LocalFileStorageService>();
+builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<ICourseService, CourseService>();
+builder.Services.AddScoped<ILearningProgressService, LearningProgressService>();
+
+// Cấu hình Google Gemini API & Phân hệ Ngân hàng câu hỏi / Bài kiểm tra (M6.1)
+builder.Services.Configure<GeminiAIOptions>(builder.Configuration.GetSection(GeminiAIOptions.SectionName));
+builder.Services.AddHttpClient(GeminiAIService.HttpClientName);
+builder.Services.AddScoped<IGeminiAIService, GeminiAIService>();
+builder.Services.AddScoped<IQuestionBankService, QuestionBankService>();
+builder.Services.AddScoped<IQuizService, QuizService>();
+
+// Phân hệ Đơn hàng, Thanh toán Sandbox & Cấp chứng chỉ hoàn thành (M6.2)
+builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<ICertificateService, CertificateService>();
+
+// Cấu hình CORS cho Next.js Frontend (chỉ cho phép origin khai báo rõ ràng, hỗ trợ credentials)
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy(FrontendCorsPolicy, policy =>
+    {
+        if (allowedOrigins.Length > 0)
+        {
+            policy.WithOrigins(allowedOrigins)
+                  .AllowAnyHeader()
+                  .AllowAnyMethod()
+                  .AllowCredentials();
+        }
+    });
+});
+
+// Cấu hình JWT Bearer Authentication & kiểm tra trạng thái tài khoản tức thì (FR-ACC-04, NFR-01, NFR-02)
+var jwtSecretKey = builder.Configuration["Jwt:SecretKey"];
+var jwtIssuer = builder.Configuration["Jwt:Issuer"];
+var jwtAudience = builder.Configuration["Jwt:Audience"];
+
+if (!EF.IsDesignTime)
+{
+    if (string.IsNullOrWhiteSpace(jwtSecretKey) || Encoding.UTF8.GetByteCount(jwtSecretKey) < 32)
+    {
+        throw new InvalidOperationException(
+            "Chưa cấu hình 'Jwt:SecretKey' hợp lệ (tối thiểu 32 byte trong User Secrets hoặc biến môi trường).");
+    }
+
+    if (string.IsNullOrWhiteSpace(jwtIssuer) || string.IsNullOrWhiteSpace(jwtAudience))
+    {
+        throw new InvalidOperationException("Chưa cấu hình 'Jwt:Issuer' hoặc 'Jwt:Audience'.");
+    }
+}
+
+var problemJsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddJwtBearer(options =>
+{
+    options.SaveToken = false;
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidIssuer = jwtIssuer,
+        ValidateAudience = true,
+        ValidAudience = jwtAudience,
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = !string.IsNullOrWhiteSpace(jwtSecretKey)
+            ? new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecretKey))
+            : null,
+        ValidateLifetime = true,
+        ClockSkew = TimeSpan.FromMinutes(1),
+        NameClaimType = ClaimTypes.Name,
+        RoleClaimType = ClaimTypes.Role
+    };
+
+    options.Events = new JwtBearerEvents
+    {
+        // Hỗ trợ cả Authorization: Bearer <token> (Swagger/Postman/API client) lẫn HttpOnly Cookie (Next.js)
+        OnMessageReceived = context =>
+        {
+            var authHeader = context.Request.Headers.Authorization.ToString();
+            if (string.IsNullOrWhiteSpace(authHeader) &&
+                context.Request.Cookies.TryGetValue(AccessTokenCookieName, out var cookieToken) &&
+                !string.IsNullOrWhiteSpace(cookieToken))
+            {
+                context.Token = cookieToken;
+            }
+
+            return Task.CompletedTask;
+        },
+
+        // Kiểm tra tài khoản còn Active trong SQL Server ở mọi request (hiệu lực khóa tài khoản tức thì FR-ACC-04)
+        OnTokenValidated = async context =>
+        {
+            var userId = context.Principal.TryGetUserId();
+            if (userId is null)
+            {
+                context.Fail("Token không chứa định danh người dùng hợp lệ.");
+                return;
+            }
+
+            var authService = context.HttpContext.RequestServices.GetRequiredService<IAuthService>();
+            var isActive = await authService.IsUserActiveAsync(userId.Value, context.HttpContext.RequestAborted);
+            if (!isActive)
+            {
+                context.Fail("Tài khoản của bạn đã bị khóa hoặc không còn hoạt động.");
+            }
+        },
+
+        // Chuẩn hóa phản hồi 401 dạng JSON ProblemDetails (không redirect 302)
+        OnChallenge = async context =>
+        {
+            context.HandleResponse();
+            if (context.Response.HasStarted)
+            {
+                return;
+            }
+
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            context.Response.ContentType = "application/problem+json; charset=utf-8";
+
+            var detail = !string.IsNullOrWhiteSpace(context.AuthenticateFailure?.Message)
+                ? context.AuthenticateFailure.Message
+                : "Bạn chưa đăng nhập hoặc phiên đăng nhập đã hết hạn.";
+
+            var problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status401Unauthorized,
+                Title = "Chưa xác thực",
+                Detail = detail,
+                Instance = context.Request.Path
+            };
+            problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+
+            await context.Response.WriteAsync(JsonSerializer.Serialize(problem, problemJsonOptions));
+        },
+
+        // Chuẩn hóa phản hồi 403 dạng JSON ProblemDetails
+        OnForbidden = async context =>
+        {
+            if (context.Response.HasStarted)
+            {
+                return;
+            }
+
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            context.Response.ContentType = "application/problem+json; charset=utf-8";
+
+            var problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status403Forbidden,
+                Title = "Không có quyền truy cập",
+                Detail = "Tài khoản của bạn không có quyền thực hiện thao tác này.",
+                Instance = context.Request.Path
+            };
+            problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+
+            await context.Response.WriteAsync(JsonSerializer.Serialize(problem, problemJsonOptions));
+        }
+    };
+});
+
+builder.Services.AddAuthorization();
+
+var app = builder.Build();
+
+app.UseMiddleware<GlobalExceptionMiddleware>();
+
+// Configure the HTTP request pipeline.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+app.UseHttpsRedirection();
+
+// Phục vụ tệp tĩnh tải lên trong wwwroot/uploads/ (hỗ trợ HTTP Range cho video MP4)
+app.UseStaticFiles();
+
+app.UseRouting();
+
+app.UseCors(FrontendCorsPolicy);
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapControllers();
+
+app.Run();

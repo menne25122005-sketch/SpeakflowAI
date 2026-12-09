@@ -1,0 +1,115 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace EnglishLabAI.DTOs.Learning;
+
+public class MyCourseItemResponse
+{
+    public int CourseId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string Slug { get; set; } = string.Empty;
+    public string Level { get; set; } = string.Empty;
+    public string? ThumbnailUrl { get; set; }
+    public string CourseStatus { get; set; } = string.Empty;
+    public int CompletedLessons { get; set; }
+    public int TotalRequiredLessons { get; set; }
+    public decimal ProgressPercent { get; set; }
+    public int? NextLessonId { get; set; }
+    public DateTime? ActivatedAt { get; set; }
+}
+
+public class LearnLessonResponse
+{
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public string CourseSlug { get; set; } = string.Empty;
+    public bool IsEnrolled { get; set; }
+    public bool IsPreviewMode { get; set; }
+
+    public int CurrentLessonId { get; set; }
+    public string LessonTitle { get; set; } = string.Empty;
+    public string? LessonDescription { get; set; }
+    public string VideoSourceType { get; set; } = string.Empty;
+    public string? VideoUrl { get; set; }
+    public string? YouTubeVideoId { get; set; }
+    public int DurationSeconds { get; set; }
+
+    public decimal LessonProgressPercent { get; set; }
+    public string LessonProgressStatus { get; set; } = "NotStarted";
+    public int LastPositionSeconds { get; set; }
+
+    public int CompletedRequiredLessons { get; set; }
+    public int TotalRequiredLessons { get; set; }
+    public decimal CourseProgressPercent { get; set; }
+
+    public int? PreviousLessonId { get; set; }
+    public int? NextLessonId { get; set; }
+
+    public List<LearnResourceResponse> Resources { get; set; } = new();
+    public List<LearnSidebarSectionResponse> Sections { get; set; } = new();
+}
+
+public class LearnResourceResponse
+{
+    public int ResourceId { get; set; }
+    public string FileName { get; set; } = string.Empty;
+    public string FileUrl { get; set; } = string.Empty;
+    public string ResourceType { get; set; } = string.Empty;
+    public long? FileSizeBytes { get; set; }
+}
+
+public class LearnSidebarSectionResponse
+{
+    public int SectionId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public List<LearnSidebarLessonResponse> Lessons { get; set; } = new();
+}
+
+public class LearnSidebarLessonResponse
+{
+    public int LessonId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public int DurationSeconds { get; set; }
+    public bool IsPreview { get; set; }
+    public bool IsCountedForProgress { get; set; }
+    public bool CanAccess { get; set; }
+    public string ProgressStatus { get; set; } = "NotStarted";
+}
+
+public class UpdateProgressRequest
+{
+    [Range(1, int.MaxValue, ErrorMessage = "Mã bài học không hợp lệ.")]
+    public int LessonId { get; set; }
+
+    [Range(0, int.MaxValue, ErrorMessage = "Vị trí xem video không hợp lệ.")]
+    public int LastPositionSeconds { get; set; }
+
+    [Range(0, 100, ErrorMessage = "Phần trăm tiến độ phải từ 0 đến 100.")]
+    public decimal ProgressPercent { get; set; }
+
+    public bool MarkCompleted { get; set; }
+}
+
+public class UpdateProgressResponse
+{
+    public bool Succeeded { get; set; }
+    public string? ErrorMessage { get; set; }
+    public string LessonStatus { get; set; } = "NotStarted";
+    public decimal LessonProgressPercent { get; set; }
+    public int CompletedRequiredLessons { get; set; }
+    public int TotalRequiredLessons { get; set; }
+    public decimal CourseProgressPercent { get; set; }
+}
+
+public class LearningHistoryItemResponse
+{
+    public int LessonId { get; set; }
+    public string LessonTitle { get; set; } = string.Empty;
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public decimal ProgressPercent { get; set; }
+    public int LastPositionSeconds { get; set; }
+    public DateTime FirstAccessedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public DateTime? CompletedAt { get; set; }
+}
