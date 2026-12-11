@@ -32,4 +32,14 @@ export const certificateService = {
     const qs = buildQueryString(params ? { ...params } : undefined);
     return apiClient.get<AdminCertificateListResponse>(`/api/v1/admin/certificates${qs}`);
   },
+
+  changeCertificateStatus(
+    certificateId: number,
+    status: "Valid" | "Revoked",
+  ): Promise<CertificateItemResponse> {
+    return apiClient.patch<CertificateItemResponse>(
+      `/api/v1/admin/certificates/${certificateId}/status`,
+      { status },
+    );
+  },
 };

@@ -2,34 +2,96 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import {
-  COURSE_LEVELS,
-  formatCurrencyVnd,
-  parseApiError,
-} from "@/lib/format";
+  AdminBadge,
+  AdminButton,
+  AdminCard,
+  AdminConfirmDialog,
+  AdminEmptyState,
+  AdminModal,
+  AdminPageHeader,
+  AdminPagination,
+  AdminRowActionMenu,
+  AdminSearchInput,
+  AdminSelect,
+  AdminTableContainer,
+  AdminTableSkeleton,
+  IconBookOpen,
+  IconCopy,
+  IconExternalLink,
+  IconPlus,
+  useAdminToast,
+} from "@/components/admin";
+import { COURSE_LEVELS, formatCurrencyVnd, formatDateTime, parseApiError } from "@/lib/format";
 import { courseService } from "@/services";
-import type { AdminCourseListItemResponse, CourseStatus } from "@/types";
+import type {
+  AdminCourseDetailResponse,
+  AdminCourseListItemResponse,
+  CourseStatus,
+} from "@/types";
+
+const PAGE_SIZE = 10;
+
+type ConfirmAction =
+  | { type: "clone"; course: AdminCourseListItemResponse }
+  | { type: "delete"; course: AdminCourseListItemResponse };
+
+function getStatusBadge(status: CourseStatus): {
+  label: string;
+  variant: "emerald" | "amber" | "neutral";
+} {
+  switch (status) {
+    case "Published":
+      return { label: "Published · Hiển thị", variant: "emerald" };
+    case "Hidden":
+      return { label: "Hidden · Đã ẩn", variant: "neutral" };
+    default:
+      return { label: "Draft · Bản nháp", variant: "amber" };
+  }
+}
 
 export default function AdminCoursesPage() {
   const router = useRouter();
+  const toast = useAdminToast();
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<CourseStatus | "">("");
   const [levelFilter, setLevelFilter] = useState("");
+  const [page, setPage] = useState(1);
 
   const [courses, setCourses] = useState<AdminCourseListItemResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [feedback, setFeedback] = useState<{
-    variant: "success" | "error";
-    message: string;
-    details?: string[];
-  } | null>(null);
+  const [error, setError] = useState<{ message: string; details?: string[] } | null>(null);
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+
+  // Course Detail Modal
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailCourse, setDetailCourse] = useState<AdminCourseDetailResponse | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+
+  async function openDetailModal(courseId: number) {
+    setDetailOpen(true);
+    setDetailLoading(true);
+    setDetailCourse(null);
+    setDetailError(null);
+    try {
+      const detail = await courseService.getAdminCourseDetail(courseId);
+      setDetailCourse(detail);
+    } catch (err) {
+      setDetailError(parseApiError(err, "Không thể tải thông tin chi tiết khóa học.").message);
+    } finally {
+      setDetailLoading(false);
+    }
+  }
 
   const loadCourses = useCallback(
     async (qSearch: string, qStatus: CourseStatus | "", qLevel: string) => {
       setLoading(true);
+      setError(null);
       try {
         const items = await courseService.getAdminCourses({
           search: qSearch.trim() || undefined,
@@ -37,9 +99,10 @@ export default function AdminCoursesPage() {
           levelFilter: qLevel || undefined,
         });
         setCourses(items);
+        setPage(1);
       } catch (err) {
         const parsed = parseApiError(err, "Không thể tải danh sách khóa học.");
-        setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+        setError({ message: parsed.message, details: parsed.details });
       } finally {
         setLoading(false);
       }
@@ -48,8 +111,17 @@ export default function AdminCoursesPage() {
   );
 
   useEffect(() => {
-    void loadCourses("", "", "");
+    const timer = window.setTimeout(() => {
+      void loadCourses("", "", "");
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadCourses]);
+
+  const totalPages = Math.max(1, Math.ceil(courses.length / PAGE_SIZE));
+  const pagedCourses = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return courses.slice(start, start + PAGE_SIZE);
+  }, [courses, page]);
 
   function handleFilterSubmit(e: FormEvent) {
     e.preventDefault();
@@ -65,318 +137,512 @@ export default function AdminCoursesPage() {
 
   async function handleChangeStatus(courseId: number, newStatus: CourseStatus) {
     setBusyId(courseId);
-    setFeedback(null);
+    setError(null);
     try {
       await courseService.changeCourseStatus(courseId, { status: newStatus });
-      setFeedback({
-        variant: "success",
-        message:
-          newStatus === "Published"
-            ? "Đã xuất bản khóa học công khai."
-            : "Đã ẩn khóa học khỏi danh mục công khai (học viên cũ vẫn giữ quyền học).",
-      });
+      toast.success(
+        newStatus === "Published"
+          ? "Đã xuất bản khóa học công khai."
+          : "Đã ẩn khóa học khỏi danh mục công khai (học viên cũ vẫn giữ quyền học).",
+      );
       await loadCourses(search, statusFilter, levelFilter);
     } catch (err) {
       const parsed = parseApiError(err, "Không thể đổi trạng thái khóa học.");
-      setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+      setError({ message: parsed.message, details: parsed.details });
+      toast.error(parsed.message);
     } finally {
       setBusyId(null);
     }
   }
 
-  async function handleClone(course: AdminCourseListItemResponse) {
-    if (
-      !window.confirm(
-        `Nhân bản khóa học "${course.title}" sang một phiên bản bản nháp (Draft) mới để chỉnh sửa giáo trình mà không ảnh hưởng học viên hiện tại?`,
-      )
-    ) {
-      return;
-    }
-
+  async function handleConfirmExecute() {
+    if (!confirmAction) return;
+    const { type, course } = confirmAction;
     setBusyId(course.courseId);
-    setFeedback(null);
-    try {
-      const cloned = await courseService.cloneCourse(course.courseId);
-      router.push(`/admin/courses/${cloned.courseId}/content`);
-    } catch (err) {
-      const parsed = parseApiError(err, "Không thể nhân bản khóa học.");
-      setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
-    } finally {
-      setBusyId(null);
-    }
-  }
+    setError(null);
 
-  async function handleDelete(course: AdminCourseListItemResponse) {
-    if (
-      !window.confirm(
-        `Xác nhận xóa khóa học "${course.title}" và toàn bộ chương/bài học bên trong?`,
-      )
-    ) {
-      return;
-    }
-
-    setBusyId(course.courseId);
-    setFeedback(null);
     try {
-      await courseService.deleteCourse(course.courseId);
-      setFeedback({ variant: "success", message: `Đã xóa khóa học "${course.title}".` });
-      await loadCourses(search, statusFilter, levelFilter);
+      if (type === "clone") {
+        const cloned = await courseService.cloneCourse(course.courseId);
+        toast.success(`Đã nhân bản sang phiên bản nháp "${cloned.title}".`);
+        setConfirmAction(null);
+        router.push(`/admin/courses/${cloned.courseId}/content`);
+      } else {
+        await courseService.deleteCourse(course.courseId);
+        toast.success(`Đã xóa khóa học "${course.title}".`);
+        setConfirmAction(null);
+        await loadCourses(search, statusFilter, levelFilter);
+      }
     } catch (err) {
-      const parsed = parseApiError(err, "Không thể xóa khóa học.");
-      setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+      const parsed = parseApiError(
+        err,
+        type === "clone" ? "Không thể nhân bản khóa học." : "Không thể xóa khóa học.",
+      );
+      setError({ message: parsed.message, details: parsed.details });
+      toast.error(parsed.message);
+      setConfirmAction(null);
     } finally {
       setBusyId(null);
     }
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Quản lý khóa học</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Tạo mới, chỉnh sửa, xuất bản/ẩn và quản lý nội dung chương trình học.
-          </p>
-        </div>
-        <Link
-          href="/admin/courses/new"
-          className="rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-800"
-        >
-          + Tạo khóa học mới
-        </Link>
-      </div>
+    <div className="space-y-6">
+      <AdminPageHeader
+        title="Quản lý khóa học"
+        description="Tạo mới, chỉnh sửa giáo trình, xuất bản/ẩn và nhân bản phiên bản khóa học LMS."
+        actions={
+          <Link
+            href="/admin/courses/new"
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white shadow-2xs transition hover:bg-indigo-700"
+          >
+            <IconPlus className="h-4 w-4" />
+            <span>Tạo khóa học mới</span>
+          </Link>
+        }
+      />
 
-      {feedback && (
+      {error && (
         <AlertMessage
-          variant={feedback.variant}
-          message={feedback.message}
-          details={feedback.details}
-          onClose={() => setFeedback(null)}
+          variant="error"
+          message={error.message}
+          details={error.details}
+          onClose={() => setError(null)}
         />
       )}
 
       {/* Filter Bar */}
-      <form
-        onSubmit={handleFilterSubmit}
-        className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs md:grid-cols-12"
-      >
-        <div className="md:col-span-5">
-          <label className="mb-1 block text-xs font-semibold text-slate-700">Tìm tên hoặc slug</label>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Nhập tên khóa học..."
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-          />
-        </div>
-        <div className="md:col-span-2">
-          <label className="mb-1 block text-xs font-semibold text-slate-700">Trạng thái</label>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as CourseStatus | "")}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
-          >
-            <option value="">Tất cả</option>
-            <option value="Draft">Nháp (Draft)</option>
-            <option value="Published">Xuất bản (Published)</option>
-            <option value="Hidden">Đã ẩn (Hidden)</option>
-          </select>
-        </div>
-        <div className="md:col-span-3">
-          <label className="mb-1 block text-xs font-semibold text-slate-700">Trình độ</label>
-          <select
-            value={levelFilter}
-            onChange={(e) => setLevelFilter(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
-          >
-            <option value="">Tất cả</option>
-            {COURSE_LEVELS.map((lv) => (
-              <option key={lv} value={lv}>
-                {lv}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex items-end gap-2 md:col-span-2">
-          <button
-            type="submit"
-            className="flex-1 rounded-xl bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800"
-          >
-            Lọc
-          </button>
-          <button
-            type="button"
-            onClick={handleReset}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
-          >
-            Đặt lại
-          </button>
-        </div>
-      </form>
+      <AdminCard className="p-4">
+        <form onSubmit={handleFilterSubmit} className="grid gap-3 md:grid-cols-12">
+          <div className="md:col-span-5">
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+              Tìm tên hoặc slug khóa học
+            </label>
+            <AdminSearchInput
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Nhập từ khóa tìm kiếm..."
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600">Trạng thái</label>
+            <AdminSelect
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as CourseStatus | "")}
+            >
+              <option value="">Tất cả</option>
+              <option value="Draft">Draft (Nháp)</option>
+              <option value="Published">Published (Xuất bản)</option>
+              <option value="Hidden">Hidden (Đã ẩn)</option>
+            </AdminSelect>
+          </div>
+
+          <div className="md:col-span-3">
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+              Trình độ / Chương trình
+            </label>
+            <AdminSelect value={levelFilter} onChange={(e) => setLevelFilter(e.target.value)}>
+              <option value="">Tất cả trình độ</option>
+              {COURSE_LEVELS.map((lv) => (
+                <option key={lv} value={lv}>
+                  {lv}
+                </option>
+              ))}
+            </AdminSelect>
+          </div>
+
+          <div className="flex items-end gap-2 md:col-span-2">
+            <AdminButton type="submit" size="md" className="flex-1">
+              Lọc
+            </AdminButton>
+            <AdminButton type="button" variant="secondary" size="md" onClick={handleReset}>
+              Đặt lại
+            </AdminButton>
+          </div>
+        </form>
+      </AdminCard>
 
       {/* Courses Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+      {loading ? (
+        <AdminTableSkeleton rows={6} columns={9} />
+      ) : courses.length === 0 ? (
+        <AdminEmptyState
+          icon={<IconBookOpen className="h-6 w-6" />}
+          title="Chưa có khóa học nào phù hợp"
+          description="Thử thay đổi điều kiện lọc hoặc tạo khóa học mới để bắt đầu xây dựng giáo trình."
+          action={
+            <Link
+              href="/admin/courses/new"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              <IconPlus className="h-3.5 w-3.5" />
+              <span>Tạo khóa học đầu tiên</span>
+            </Link>
+          }
+        />
+      ) : (
+        <AdminTableContainer
+          footer={
+            <AdminPagination
+              page={page}
+              totalPages={totalPages}
+              totalItems={courses.length}
+              itemLabel="khóa học"
+              onPageChange={setPage}
+            />
+          }
+        >
+          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+            <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               <tr>
-                <th className="px-4 py-3">ID</th>
-                <th className="px-4 py-3">Khóa học</th>
-                <th className="px-4 py-3">Trình độ</th>
-                <th className="px-4 py-3 text-right">Giá bán</th>
-                <th className="px-4 py-3 text-center">Nội dung</th>
-                <th className="px-4 py-3 text-center">Học viên</th>
-                <th className="px-4 py-3 text-center">Trạng thái</th>
-                <th className="px-4 py-3 text-right">Thao tác</th>
+                <th className="w-12 px-4 py-3.5 text-center">STT</th>
+                <th className="min-w-[260px] px-4 py-3.5">Khóa học</th>
+                <th className="whitespace-nowrap px-4 py-3.5">Trình độ</th>
+                <th className="whitespace-nowrap px-4 py-3.5 text-right">Học phí</th>
+                <th className="whitespace-nowrap px-4 py-3.5 text-center">Cấu trúc</th>
+                <th className="whitespace-nowrap px-4 py-3.5 text-center">Học viên</th>
+                <th className="whitespace-nowrap px-4 py-3.5 text-center">Trạng thái</th>
+                <th className="whitespace-nowrap px-4 py-3.5">Ngày tạo</th>
+                <th className="w-20 whitespace-nowrap px-4 py-3.5 text-center">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
-                    Đang tải danh sách khóa học...
-                  </td>
-                </tr>
-              ) : courses.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
-                    Chưa có khóa học nào phù hợp điều kiện lọc.
-                  </td>
-                </tr>
-              ) : (
-                courses.map((course) => {
-                  const enrolled = course.enrolledCount ?? course.enrollmentCount;
-                  const completed = course.completedCount ?? 0;
-                  const inProgress = course.inProgressCount ?? Math.max(0, enrolled - completed);
-                  const displayStatus =
-                    course.status === "Published"
-                      ? "Đang hiển thị"
-                      : course.status === "Hidden"
-                        ? "Ẩn"
-                        : "Bản nháp";
+            <tbody className="divide-y divide-slate-100 text-xs">
+              {pagedCourses.map((course, idx) => {
+                const stt = (page - 1) * PAGE_SIZE + idx + 1;
+                const enrolled = course.enrolledCount ?? course.enrollmentCount;
+                const completed = course.completedCount ?? 0;
+                const inProgress = course.inProgressCount ?? Math.max(0, enrolled - completed);
+                const statusBadge = getStatusBadge(course.status);
+                const shortDescription = course.description?.trim();
 
-                  return (
-                  <tr key={course.courseId} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3 text-xs text-slate-500">#{course.courseId}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
+                return (
+                  <tr key={course.courseId} className="transition-colors hover:bg-slate-50/80">
+                    <td className="px-4 py-4 text-center font-semibold text-slate-500 tabular-nums">
+                      {stt}
+                    </td>
+
+                    <td className="max-w-[380px] px-4 py-4">
+                      <div className="flex items-start gap-3">
                         {course.thumbnailUrl ? (
                           <img
                             src={course.thumbnailUrl}
                             alt={course.title}
-                            className="h-10 w-16 shrink-0 rounded-lg border border-slate-200 object-cover"
+                            className="h-12 w-20 shrink-0 rounded-xl border border-slate-200 object-cover shadow-2xs"
                           />
                         ) : (
-                          <div className="flex h-10 w-16 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-[10px] font-bold text-indigo-700">
+                          <div className="flex h-12 w-20 shrink-0 items-center justify-center rounded-xl border border-indigo-100 bg-gradient-to-br from-indigo-50 to-slate-100 text-[10px] font-bold text-indigo-700">
                             {course.level}
                           </div>
                         )}
-                        <div className="min-w-0">
-                          <p className="truncate font-semibold text-slate-900">{course.title}</p>
-                          <p className="truncate text-xs text-slate-500">/{course.slug}</p>
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            href={`/admin/courses/${course.courseId}/content`}
+                            className="line-clamp-1 text-sm font-semibold text-slate-900 transition hover:text-indigo-600"
+                            title={course.title}
+                          >
+                            {course.title}
+                          </Link>
+                          <p
+                            className={`mt-1 line-clamp-2 text-xs leading-relaxed ${
+                              shortDescription ? "text-slate-500" : "italic text-slate-400"
+                            }`}
+                            title={shortDescription || undefined}
+                          >
+                            {shortDescription || "Chưa có mô tả ngắn"}
+                          </p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3">
-                      <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
-                        {course.level}
-                      </span>
+
+                    <td className="whitespace-nowrap px-4 py-4">
+                      <AdminBadge variant="indigo">{course.level}</AdminBadge>
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold text-slate-900">
+
+                    <td className="whitespace-nowrap px-4 py-4 text-right font-semibold text-slate-900 tabular-nums">
                       {formatCurrencyVnd(course.price)}
                     </td>
-                    <td className="px-4 py-3 text-center text-xs text-slate-600">
-                      {course.sectionCount} chương · {course.lessonCount} bài
+
+                    <td className="whitespace-nowrap px-4 py-4 text-center text-slate-600 tabular-nums">
+                      <span className="font-semibold text-slate-800">{course.sectionCount}</span> chương
+                      <span className="mx-1 text-slate-300">·</span>
+                      <span className="font-semibold text-slate-800">{course.lessonCount}</span> bài
                     </td>
-                    <td className="px-4 py-3 text-center">
+
+                    <td className="whitespace-nowrap px-4 py-4 text-center">
                       {enrolled > 0 ? (
                         <div className="inline-flex flex-col items-center gap-1">
-                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
-                            {inProgress} đang học
-                          </span>
-                          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-                            {completed} đã hoàn thành
-                          </span>
+                          <AdminBadge variant="amber">{inProgress} đang học</AdminBadge>
+                          <AdminBadge variant="emerald">{completed} hoàn thành</AdminBadge>
                         </div>
                       ) : (
-                        <span className="text-xs font-medium text-slate-400">Chưa có HV</span>
+                        <span className="text-slate-400">Chưa có HV</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-center">
-                      <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          course.status === "Published"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : course.status === "Hidden"
-                              ? "bg-slate-200 text-slate-700"
-                              : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        {displayStatus}
-                      </span>
+
+                    <td className="whitespace-nowrap px-4 py-4 text-center">
+                      <AdminBadge variant={statusBadge.variant} dot className="whitespace-nowrap">
+                        {statusBadge.label}
+                      </AdminBadge>
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex flex-wrap justify-end gap-1.5">
-                        <Link
-                          href={`/admin/courses/${course.courseId}/content`}
-                          className="rounded-lg border border-indigo-200 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
-                        >
-                          Nội dung
-                        </Link>
-                        <Link
-                          href={`/admin/courses/${course.courseId}/edit`}
-                          className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                        >
-                          Sửa
-                        </Link>
-                        <button
-                          type="button"
-                          disabled={busyId === course.courseId}
-                          onClick={() => void handleClone(course)}
-                          className="rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-800 hover:bg-violet-100 disabled:opacity-50"
-                        >
-                          {busyId === course.courseId ? "Đang xử lý..." : "Nhân bản"}
-                        </button>
-                        {course.status !== "Published" ? (
-                          <button
-                            type="button"
-                            disabled={busyId === course.courseId}
-                            onClick={() => handleChangeStatus(course.courseId, "Published")}
-                            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                          >
-                            Xuất bản
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={busyId === course.courseId}
-                            onClick={() => handleChangeStatus(course.courseId, "Hidden")}
-                            className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
-                          >
-                            Ẩn
-                          </button>
+
+                    <td className="whitespace-nowrap px-4 py-4 text-slate-600 tabular-nums">
+                      {formatDateTime(course.createdAt)}
+                    </td>
+
+                    <td className="px-4 py-4 text-center">
+                      <AdminRowActionMenu
+                        ariaLabel={`Thao tác với khóa học ${course.title}`}
+                        disabled={busyId === course.courseId}
+                        widthClass="w-56"
+                      >
+                        {(close) => (
+                          <div className="space-y-0.5 text-left text-xs">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                close();
+                                void openDetailModal(course.courseId);
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
+                            >
+                              <span>Xem chi tiết khóa học</span>
+                            </button>
+
+                            <Link
+                              href={`/admin/courses/${course.courseId}/edit`}
+                              role="menuitem"
+                              onClick={close}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
+                            >
+                              <span>Chỉnh sửa thông tin</span>
+                            </Link>
+
+                            <Link
+                              href={`/admin/courses/${course.courseId}/content`}
+                              role="menuitem"
+                              onClick={close}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-indigo-700 transition hover:bg-indigo-50"
+                            >
+                              <IconBookOpen className="h-3.5 w-3.5 shrink-0" />
+                              <span>Quản lý chương và bài học</span>
+                            </Link>
+
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                close();
+                                setConfirmAction({ type: "clone", course });
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
+                            >
+                              <IconCopy className="h-3.5 w-3.5 shrink-0 text-violet-600" />
+                              <span>Nhân bản phiên bản mới</span>
+                            </button>
+
+                            <div className="my-1 border-t border-slate-100" />
+
+                            {course.status !== "Published" ? (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  close();
+                                  void handleChangeStatus(course.courseId, "Published");
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-emerald-700 transition hover:bg-emerald-50"
+                              >
+                                <span>Hiện khóa học</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  close();
+                                  void handleChangeStatus(course.courseId, "Hidden");
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-amber-700 transition hover:bg-amber-50"
+                              >
+                                <span>Ẩn khóa học</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={enrolled > 0}
+                              title={
+                                enrolled > 0
+                                  ? "Khóa học đã có học viên đăng ký, không thể xóa để bảo toàn tiến độ."
+                                  : undefined
+                              }
+                              onClick={() => {
+                                close();
+                                setConfirmAction({ type: "delete", course });
+                              }}
+                              className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 font-semibold text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-transparent"
+                            >
+                              <span>Xóa khóa học</span>
+                              {enrolled > 0 && (
+                                <span className="text-[10px] font-normal text-slate-400">
+                                  Đã có HV
+                                </span>
+                              )}
+                            </button>
+                          </div>
                         )}
-                        {enrolled === 0 && (
-                          <button
-                            type="button"
-                            disabled={busyId === course.courseId}
-                            onClick={() => handleDelete(course)}
-                            className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                          >
-                            Xóa
-                          </button>
-                        )}
-                      </div>
+                      </AdminRowActionMenu>
                     </td>
                   </tr>
-                  );
-                })
-              )}
+                );
+              })}
             </tbody>
           </table>
-        </div>
-      </div>
+        </AdminTableContainer>
+      )}
+
+      {/* Course Detail Modal */}
+      <AdminModal
+        open={detailOpen}
+        onClose={() => setDetailOpen(false)}
+        title={detailCourse ? detailCourse.title : "Chi tiết khóa học"}
+        subtitle={detailCourse ? `Mã #${detailCourse.courseId} · /${detailCourse.slug}` : undefined}
+        maxWidthClass="max-w-2xl"
+        footer={
+          detailCourse ? (
+            <>
+              {detailCourse.status === "Published" && (
+                <Link
+                  href={`/courses/${detailCourse.slug}`}
+                  target="_blank"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                >
+                  <IconExternalLink className="h-3.5 w-3.5" />
+                  <span>Trang công khai</span>
+                </Link>
+              )}
+              <Link
+                href={`/admin/courses/${detailCourse.courseId}/edit`}
+                className="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                Chỉnh sửa thông tin
+              </Link>
+              <Link
+                href={`/admin/courses/${detailCourse.courseId}/content`}
+                className="inline-flex h-9 items-center rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white transition hover:bg-indigo-700"
+              >
+                Quản lý chương &amp; bài học
+              </Link>
+            </>
+          ) : (
+            <AdminButton type="button" variant="secondary" onClick={() => setDetailOpen(false)}>
+              Đóng
+            </AdminButton>
+          )
+        }
+      >
+        {detailLoading ? (
+          <div className="space-y-3 py-4">
+            <div className="h-40 animate-pulse rounded-xl bg-slate-100" />
+            <div className="h-4 w-2/3 animate-pulse rounded bg-slate-100" />
+            <div className="h-4 w-1/2 animate-pulse rounded bg-slate-100" />
+          </div>
+        ) : detailError ? (
+          <AlertMessage variant="error" message={detailError} />
+        ) : detailCourse ? (
+          <div className="space-y-5 text-sm">
+            <div className="flex flex-col gap-4 sm:flex-row">
+              {detailCourse.thumbnailUrl ? (
+                <img
+                  src={detailCourse.thumbnailUrl}
+                  alt={detailCourse.title}
+                  className="h-32 w-full shrink-0 rounded-xl border border-slate-200 object-cover sm:w-52"
+                />
+              ) : (
+                <div className="flex h-32 w-full shrink-0 items-center justify-center rounded-xl border border-indigo-100 bg-indigo-50 text-xs font-bold text-indigo-700 sm:w-52">
+                  {detailCourse.level}
+                </div>
+              )}
+
+              <div className="min-w-0 flex-1 space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <AdminBadge variant="indigo">{detailCourse.level}</AdminBadge>
+                  <AdminBadge variant={getStatusBadge(detailCourse.status).variant} dot>
+                    {getStatusBadge(detailCourse.status).label}
+                  </AdminBadge>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                    <p className="text-slate-500">Học phí</p>
+                    <p className="mt-0.5 text-sm font-bold text-slate-900 tabular-nums">
+                      {formatCurrencyVnd(detailCourse.price)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                    <p className="text-slate-500">Học viên đăng ký</p>
+                    <p className="mt-0.5 text-sm font-bold text-slate-900 tabular-nums">
+                      {detailCourse.enrolledCount ?? 0} học viên
+                    </p>
+                  </div>
+                </div>
+
+                <div className="text-xs text-slate-500">
+                  <p>Ngày tạo: {formatDateTime(detailCourse.createdAt)}</p>
+                  {detailCourse.updatedAt && (
+                    <p>Cập nhật gần nhất: {formatDateTime(detailCourse.updatedAt)}</p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Mô tả khóa học
+              </h3>
+              <p className="whitespace-pre-line rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs leading-relaxed text-slate-700">
+                {detailCourse.description?.trim() || "Chưa có mô tả cho khóa học này."}
+              </p>
+            </div>
+
+            {detailCourse.objectives?.trim() && (
+              <div className="space-y-1.5">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Mục tiêu &amp; Chuẩn đầu ra
+                </h3>
+                <p className="whitespace-pre-line rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs leading-relaxed text-slate-700">
+                  {detailCourse.objectives}
+                </p>
+              </div>
+            )}
+          </div>
+        ) : null}
+      </AdminModal>
+
+      {/* Confirmation Dialog */}
+      <AdminConfirmDialog
+        open={confirmAction !== null}
+        title={
+          confirmAction?.type === "clone"
+            ? "Nhân bản khóa học sang phiên bản mới?"
+            : "Xác nhận xóa khóa học?"
+        }
+        description={
+          confirmAction?.type === "clone"
+            ? `Hệ thống sẽ sao chép toàn bộ khung chương/bài học của "${confirmAction.course.title}" sang một bản nháp (Draft) mới mà không ảnh hưởng học viên hiện tại.`
+            : confirmAction
+              ? `Xóa vĩnh viễn khóa học "${confirmAction.course.title}" cùng toàn bộ chương và bài học bên trong? Thao tác này không thể hoàn tác.`
+              : ""
+        }
+        confirmLabel={confirmAction?.type === "clone" ? "Nhân bản ngay" : "Xóa khóa học"}
+        variant={confirmAction?.type === "clone" ? "primary" : "danger"}
+        loading={confirmAction !== null && busyId === confirmAction.course.courseId}
+        onConfirm={() => void handleConfirmExecute()}
+        onCancel={() => setConfirmAction(null)}
+      />
     </div>
   );
 }

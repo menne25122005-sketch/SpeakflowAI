@@ -1,4 +1,13 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace EnglishLabAI.DTOs.Certificates;
+
+public class AdminChangeCertificateStatusRequest
+{
+    [Required(ErrorMessage = "Vui lòng chọn trạng thái chứng chỉ.")]
+    [RegularExpression("^(Valid|Revoked)$", ErrorMessage = "Trạng thái chứng chỉ chỉ chấp nhận Valid hoặc Revoked.")]
+    public string Status { get; set; } = string.Empty;
+}
 
 public class CertificateItemResponse
 {

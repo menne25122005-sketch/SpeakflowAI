@@ -224,7 +224,7 @@ public class AuthService : IAuthService
 
     public async Task<AdminUserDetailResponse?> GetStudentDetailForAdminAsync(int userId, CancellationToken cancellationToken = default)
     {
-        return await _dbContext.Users
+        var detail = await _dbContext.Users
             .AsNoTracking()
             .Where(u => u.UserId == userId && u.Role == "Student")
             .Select(u => new AdminUserDetailResponse
@@ -244,6 +244,175 @@ public class AuthService : IAuthService
                 CertificatesCount = u.Certificates.Count(c => c.Status == "Valid")
             })
             .FirstOrDefaultAsync(cancellationToken);
+
+        if (detail is null)
+        {
+            return null;
+        }
+
+        // Tab 2: Enrollments & Learning Progress
+        var enrollmentRows = await _dbContext.Enrollments
+            .AsNoTracking()
+            .Where(e => e.UserId == userId)
+            .OrderByDescending(e => e.ActivatedAt ?? e.CreatedAt)
+            .Select(e => new
+            {
+                e.EnrollmentId,
+                e.CourseId,
+                CourseTitle = e.Course.Title,
+                CourseLevel = e.Course.Level,
+                ActivatedAt = e.ActivatedAt ?? e.CreatedAt,
+                AccessStatus = e.Status
+            })
+            .ToListAsync(cancellationToken);
+
+        var enrolledCourseIds = enrollmentRows.Select(e => e.CourseId).Distinct().ToList();
+        var lessonCountsByCourse = new Dictionary<int, int>();
+        var completedByCourse = new Dictionary<int, int>();
+
+        if (enrolledCourseIds.Count > 0)
+        {
+            var countedLessons = await _dbContext.Lessons
+                .AsNoTracking()
+                .Where(l =>
+                    enrolledCourseIds.Contains(l.Section.CourseId) &&
+                    l.IsActive &&
+                    l.IsCountedForProgress &&
+                    l.Section.IsActive)
+                .Select(l => new { l.LessonId, l.Section.CourseId })
+                .ToListAsync(cancellationToken);
+
+            foreach (var grp in countedLessons.GroupBy(x => x.CourseId))
+            {
+                lessonCountsByCourse[grp.Key] = grp.Count();
+            }
+
+            var countedLessonIds = countedLessons.Select(x => x.LessonId).ToList();
+            if (countedLessonIds.Count > 0)
+            {
+                var completedLessonIds = await _dbContext.LearningProgresses
+                    .AsNoTracking()
+                    .Where(p =>
+                        p.UserId == userId &&
+                        p.Status == "Completed" &&
+                        countedLessonIds.Contains(p.LessonId))
+                    .Select(p => p.LessonId)
+                    .ToListAsync(cancellationToken);
+
+                var completedSet = completedLessonIds.ToHashSet();
+                foreach (var grp in countedLessons.GroupBy(x => x.CourseId))
+                {
+                    completedByCourse[grp.Key] = grp.Count(x => completedSet.Contains(x.LessonId));
+                }
+            }
+        }
+
+        detail.Enrollments = enrollmentRows.Select(e =>
+        {
+            var totalLessons = lessonCountsByCourse.GetValueOrDefault(e.CourseId, 0);
+            var completedLessons = completedByCourse.GetValueOrDefault(e.CourseId, 0);
+            var progressPercent = totalLessons > 0
+                ? Math.Round(completedLessons * 100m / totalLessons, 1)
+                : 0m;
+
+            return new AdminUserEnrollmentItemDto
+            {
+                EnrollmentId = e.EnrollmentId,
+                CourseId = e.CourseId,
+                CourseTitle = e.CourseTitle,
+                CourseLevel = e.CourseLevel,
+                ActivatedAt = e.ActivatedAt,
+                AccessStatus = e.AccessStatus,
+                CompletedLessons = completedLessons,
+                TotalLessons = totalLessons,
+                ProgressPercent = progressPercent
+            };
+        }).ToList();
+
+        // Tab 3: Order History
+        detail.Orders = await _dbContext.Orders
+            .AsNoTracking()
+            .Where(o => o.UserId == userId)
+            .OrderByDescending(o => o.CreatedAt)
+            .Select(o => new AdminUserOrderItemDto
+            {
+                OrderId = o.OrderId,
+                OrderCode = o.OrderCode,
+                CourseId = o.CourseId,
+                CourseTitle = o.Course.Title,
+                TotalAmount = o.TotalAmount,
+                PaymentStatus = o.Status,
+                PaymentMethod = o.PaymentMethod,
+                TransactionDate = o.PaidAt ?? o.CreatedAt,
+                CreatedAt = o.CreatedAt,
+                PaidAt = o.PaidAt
+            })
+            .ToListAsync(cancellationToken);
+
+        // Tab 4A: Quiz Results (grouped per quiz)
+        var submittedAttempts = await _dbContext.QuizAttempts
+            .AsNoTracking()
+            .Where(a => a.UserId == userId && a.Status == "Submitted")
+            .OrderByDescending(a => a.SubmittedAt ?? a.StartedAt)
+            .Select(a => new
+            {
+                a.QuizId,
+                QuizTitle = !string.IsNullOrWhiteSpace(a.QuizTitleSnapshot) ? a.QuizTitleSnapshot : a.Quiz.Title,
+                CourseTitle = a.Quiz.Course.Title,
+                a.TotalScore,
+                a.MaxScore,
+                a.ScorePercent,
+                a.PassScoreSnapshot,
+                a.ResultStatus,
+                SubmittedAt = a.SubmittedAt ?? a.StartedAt
+            })
+            .ToListAsync(cancellationToken);
+
+        detail.QuizResults = submittedAttempts
+            .GroupBy(a => a.QuizId)
+            .Select(g =>
+            {
+                var latest = g.OrderByDescending(x => x.SubmittedAt).First();
+                var best = g.OrderByDescending(x => x.ScorePercent).ThenByDescending(x => x.SubmittedAt).First();
+                var isPassed = g.Any(x =>
+                    string.Equals(x.ResultStatus, "Passed", StringComparison.OrdinalIgnoreCase) ||
+                    x.ScorePercent >= x.PassScoreSnapshot);
+
+                return new AdminUserQuizResultItemDto
+                {
+                    QuizId = g.Key,
+                    QuizTitle = latest.QuizTitle,
+                    CourseTitle = latest.CourseTitle,
+                    AttemptCount = g.Count(),
+                    BestScore = best.TotalScore,
+                    MaxScore = best.MaxScore,
+                    BestScorePercent = Math.Round(best.ScorePercent, 1),
+                    LatestScorePercent = Math.Round(latest.ScorePercent, 1),
+                    PassScorePercent = best.PassScoreSnapshot,
+                    IsPassed = isPassed,
+                    LastSubmittedAt = latest.SubmittedAt
+                };
+            })
+            .OrderByDescending(r => r.LastSubmittedAt)
+            .ToList();
+
+        // Tab 4B: Issued Certificates
+        detail.Certificates = await _dbContext.Certificates
+            .AsNoTracking()
+            .Where(c => c.UserId == userId)
+            .OrderByDescending(c => c.IssuedAt)
+            .Select(c => new AdminUserCertificateItemDto
+            {
+                CertificateId = c.CertificateId,
+                CertificateCode = c.CertificateCode,
+                CourseId = c.CourseId,
+                CourseTitle = c.Course.Title,
+                IssuedAt = c.IssuedAt,
+                Status = c.Status
+            })
+            .ToListAsync(cancellationToken);
+
+        return detail;
     }
 
     public async Task<ServiceResult> UpdateStudentByAdminAsync(

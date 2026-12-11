@@ -15,15 +15,18 @@ public class CertificateService : ICertificateService
 
     private readonly ApplicationDbContext _dbContext;
     private readonly ITransactionExecutor _transactionExecutor;
+    private readonly IAuditLogService _auditLogService;
     private readonly ILogger<CertificateService> _logger;
 
     public CertificateService(
         ApplicationDbContext dbContext,
         ITransactionExecutor transactionExecutor,
+        IAuditLogService auditLogService,
         ILogger<CertificateService> logger)
     {
         _dbContext = dbContext;
         _transactionExecutor = transactionExecutor;
+        _auditLogService = auditLogService;
         _logger = logger;
     }
 
@@ -274,6 +277,56 @@ public class CertificateService : ICertificateService
             ValidCertificates = allStatuses.Count(s => s == "Valid"),
             Certificates = rows.Select(c => MapCertificate(c, includeEmail: true)).ToList()
         };
+    }
+
+    public async Task<QuizServiceResult<CertificateItemResponse>> ChangeCertificateStatusAsync(
+        int certificateId,
+        string newStatus,
+        int adminId,
+        CancellationToken cancellationToken = default)
+    {
+        var normalized = newStatus?.Trim();
+        if (!string.Equals(normalized, "Valid", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(normalized, "Revoked", StringComparison.OrdinalIgnoreCase))
+        {
+            return QuizServiceResult<CertificateItemResponse>.BadRequest(
+                "Trạng thái chứng chỉ không hợp lệ. Chỉ chấp nhận Valid hoặc Revoked.");
+        }
+
+        var canonicalStatus = string.Equals(normalized, "Valid", StringComparison.OrdinalIgnoreCase)
+            ? "Valid"
+            : "Revoked";
+
+        var cert = await _dbContext.Certificates
+            .Include(c => c.User)
+            .Include(c => c.Course)
+            .FirstOrDefaultAsync(c => c.CertificateId == certificateId, cancellationToken);
+
+        if (cert is null)
+        {
+            return QuizServiceResult<CertificateItemResponse>.NotFound("Không tìm thấy chứng chỉ.");
+        }
+
+        var oldStatus = cert.Status;
+        cert.Status = canonicalStatus;
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        await _auditLogService.LogAsync(
+            adminId,
+            "ChangeCertificateStatus",
+            "Certificate",
+            cert.CertificateId,
+            new
+            {
+                cert.CertificateCode,
+                cert.CourseId,
+                cert.UserId,
+                OldStatus = oldStatus,
+                NewStatus = canonicalStatus
+            },
+            cancellationToken);
+
+        return QuizServiceResult<CertificateItemResponse>.Ok(MapCertificate(cert, includeEmail: true));
     }
 
     // =========================================================================

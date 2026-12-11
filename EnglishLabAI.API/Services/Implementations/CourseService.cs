@@ -80,6 +80,7 @@ public class CourseService : ICourseService
                 CourseId = c.CourseId,
                 Title = c.Title,
                 Slug = c.Slug,
+                Description = c.Description,
                 Level = c.Level,
                 Price = c.Price,
                 ThumbnailUrl = c.ThumbnailUrl,

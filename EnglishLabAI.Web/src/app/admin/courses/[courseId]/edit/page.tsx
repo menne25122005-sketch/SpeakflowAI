@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import { CourseForm } from "@/components/CourseForm";
+import { AdminPageHeader, useAdminToast } from "@/components/admin";
 import { parseApiError } from "@/lib/format";
 import { courseService } from "@/services";
 import type { AdminCourseDetailResponse, AdminUpsertCourseRequest } from "@/types";
@@ -12,16 +13,18 @@ import type { AdminCourseDetailResponse, AdminUpsertCourseRequest } from "@/type
 export default function AdminEditCoursePage() {
   const params = useParams<{ courseId: string }>();
   const router = useRouter();
+  const toast = useAdminToast();
   const courseId = Number(params?.courseId);
+  const invalidCourseId = !courseId || Number.isNaN(courseId);
 
   const [course, setCourse] = useState<AdminCourseDetailResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(!invalidCourseId);
+  const [error, setError] = useState<string | null>(
+    invalidCourseId ? "Mã khóa học không hợp lệ." : null,
+  );
 
   useEffect(() => {
-    if (!courseId || Number.isNaN(courseId)) {
-      setError("Mã khóa học không hợp lệ.");
-      setLoading(false);
+    if (invalidCourseId) {
       return;
     }
 
@@ -42,44 +45,41 @@ export default function AdminEditCoursePage() {
     return () => {
       mounted = false;
     };
-  }, [courseId]);
+  }, [courseId, invalidCourseId]);
 
   async function handleUpdate(payload: AdminUpsertCourseRequest) {
     await courseService.updateCourse(courseId, payload);
+    toast.success("Đã lưu thay đổi thông tin khóa học.");
     router.push("/admin/courses");
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Chỉnh sửa khóa học #{Number.isNaN(courseId) ? "" : courseId}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Cập nhật thông tin khóa học, ảnh đại diện, video giới thiệu hoặc trạng thái xuất bản.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          {!Number.isNaN(courseId) && (
+    <div className="space-y-6">
+      <AdminPageHeader
+        title={`Chỉnh sửa khóa học #${Number.isNaN(courseId) ? "" : courseId}`}
+        description="Cập nhật thông tin khóa học, ảnh đại diện, video giới thiệu hoặc trạng thái xuất bản."
+        actions={
+          <>
+            {!Number.isNaN(courseId) && (
+              <Link
+                href={`/admin/courses/${courseId}/content`}
+                className="inline-flex h-9 items-center rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+              >
+                Quản lý chương &amp; bài học
+              </Link>
+            )}
             <Link
-              href={`/admin/courses/${courseId}/content`}
-              className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+              href="/admin/courses"
+              className="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
             >
-              Quản lý chương &amp; bài học
+              ← Danh sách khóa học
             </Link>
-          )}
-          <Link
-            href="/admin/courses"
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            ← Danh sách khóa học
-          </Link>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {loading ? (
-        <div className="h-96 animate-pulse rounded-2xl bg-white" />
+        <div className="h-96 animate-pulse rounded-2xl border border-slate-200 bg-white" />
       ) : error || !course ? (
         <AlertMessage variant="error" message={error || "Không tìm thấy khóa học."} />
       ) : (

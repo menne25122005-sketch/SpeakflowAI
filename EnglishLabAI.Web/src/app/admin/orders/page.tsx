@@ -1,107 +1,142 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
+import {
+  AdminBadge,
+  AdminButton,
+  AdminCard,
+  AdminConfirmDialog,
+  AdminEmptyState,
+  AdminModal,
+  AdminPageHeader,
+  AdminPagination,
+  AdminSearchInput,
+  AdminSelect,
+  AdminStatCard,
+  AdminTableContainer,
+  AdminTableSkeleton,
+  IconAlertTriangle,
+  IconClock,
+  IconOrders,
+  IconWallet,
+  useAdminToast,
+} from "@/components/admin";
 import { formatCurrencyVnd, formatDateTime, parseApiError } from "@/lib/format";
-import { certificateService, orderService } from "@/services";
+import { orderService } from "@/services";
 import type {
-  AdminCertificateListResponse,
   AdminOrderListItemResponse,
   AdminOrderListResponse,
+  OrderDetailResponse,
 } from "@/types";
 
-function getOrderBadge(status: string): { label: string; className: string } {
+const PAGE_SIZE = 10;
+
+function getOrderBadge(status: string): {
+  label: string;
+  variant: "emerald" | "amber" | "rose" | "neutral";
+} {
   switch (status) {
     case "Paid":
-      return { label: "Đã thanh toán", className: "bg-emerald-100 text-emerald-800" };
+      return { label: "Đã thanh toán", variant: "emerald" };
     case "Pending":
-      return { label: "Chờ thanh toán", className: "bg-amber-100 text-amber-800" };
+      return { label: "Chờ thanh toán", variant: "amber" };
     case "Failed":
-      return { label: "Thất bại", className: "bg-rose-100 text-rose-800" };
+      return { label: "Thất bại", variant: "rose" };
     case "Cancelled":
-      return { label: "Đã hủy", className: "bg-slate-200 text-slate-700" };
+      return { label: "Đã hủy", variant: "neutral" };
     default:
-      return { label: status, className: "bg-slate-100 text-slate-700" };
+      return { label: status, variant: "neutral" };
   }
 }
 
-export default function AdminOrdersAndCertificatesPage() {
-  const [activeTab, setActiveTab] = useState<"orders" | "certificates">("orders");
+export default function AdminOrdersPage() {
+  const toast = useAdminToast();
 
-  // Orders state
   const [orderData, setOrderData] = useState<AdminOrderListResponse | null>(null);
   const [orderStatusFilter, setOrderStatusFilter] = useState("");
   const [orderSearch, setOrderSearch] = useState("");
-
-  // Certificates state
-  const [certData, setCertData] = useState<AdminCertificateListResponse | null>(null);
-  const [certSearch, setCertSearch] = useState("");
+  const [page, setPage] = useState(1);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [confirmingOrderId, setConfirmingOrderId] = useState<number | null>(null);
+  const [confirmTarget, setConfirmTarget] = useState<AdminOrderListItemResponse | null>(null);
+
+  const [detailOrder, setDetailOrder] = useState<OrderDetailResponse | null>(null);
+  const [loadingDetailId, setLoadingDetailId] = useState<number | null>(null);
 
   const loadOrders = useCallback(async () => {
-    const res = await orderService.getAdminOrders({
-      status: orderStatusFilter || undefined,
-      search: orderSearch.trim() || undefined,
-    });
-    setOrderData(res);
-  }, [orderStatusFilter, orderSearch]);
-
-  const loadCertificates = useCallback(async () => {
-    const res = await certificateService.getAdminCertificates({
-      search: certSearch.trim() || undefined,
-    });
-    setCertData(res);
-  }, [certSearch]);
-
-  useEffect(() => {
-    let mounted = true;
     setLoading(true);
     setError(null);
-
-    Promise.all([loadOrders(), loadCertificates()])
-      .catch((err) => {
-        if (mounted) {
-          setError(parseApiError(err, "Không thể tải dữ liệu đơn hàng và chứng chỉ.").message);
-        }
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
+    try {
+      const res = await orderService.getAdminOrders({
+        status: orderStatusFilter || undefined,
+        search: orderSearch.trim() || undefined,
       });
-
-    return () => {
-      mounted = false;
-    };
-  }, [loadOrders, loadCertificates]);
-
-  async function handleManualConfirm(order: AdminOrderListItemResponse) {
-    if (
-      !window.confirm(
-        `Xác nhận thanh toán thủ công cho đơn hàng ${order.orderCode} (${formatCurrencyVnd(order.totalAmount)}) và mở khóa học cho ${order.studentName}?`,
-      )
-    ) {
-      return;
+      setOrderData(res);
+      setPage(1);
+    } catch (err) {
+      setError(parseApiError(err, "Không thể tải danh sách đơn hàng.").message);
+    } finally {
+      setLoading(false);
     }
+  }, [orderStatusFilter, orderSearch]);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadOrders();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadOrders]);
+
+  const ordersList = useMemo(() => orderData?.orders ?? [], [orderData]);
+  const totalPages = Math.max(1, Math.ceil(ordersList.length / PAGE_SIZE));
+  const pagedOrders = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return ordersList.slice(start, start + PAGE_SIZE);
+  }, [ordersList, page]);
+
+  async function handleViewDetail(orderId: number) {
+    setLoadingDetailId(orderId);
+    setError(null);
+    try {
+      const detail = await orderService.getOrderDetail(orderId);
+      setDetailOrder(detail);
+    } catch (err) {
+      const msg = parseApiError(err, "Không thể tải chi tiết đơn hàng và lịch sử giao dịch.").message;
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoadingDetailId(null);
+    }
+  }
+
+  async function handleConfirmOrderExecute() {
+    if (!confirmTarget) return;
+    const order = confirmTarget;
     setConfirmingOrderId(order.orderId);
     setError(null);
-    setNotice(null);
     try {
       const updated = await orderService.confirmOrderByAdmin(order.orderId, {
         note: "Xác nhận thanh toán thủ công bởi Quản trị viên SpeakFlow AI",
       });
-      setNotice(
+      toast.success(
         updated.alreadyActivated
           ? `Đơn hàng ${updated.orderCode} đã được kích hoạt trước đó.`
-          : `Đã xác nhận thanh toán đơn hàng ${updated.orderCode} và cấp quyền học thành công!`,
+          : `Đã xác nhận thanh toán đơn ${updated.orderCode} và cấp quyền học thành công.`,
       );
+      if (detailOrder?.orderId === updated.orderId) {
+        setDetailOrder(updated);
+      }
+      setConfirmTarget(null);
       await loadOrders();
     } catch (err) {
-      setError(parseApiError(err, "Không thể xác nhận thanh toán đơn hàng.").message);
+      const msg = parseApiError(err, "Không thể xác nhận thanh toán đơn hàng.").message;
+      setError(msg);
+      toast.error(msg);
+      setConfirmTarget(null);
     } finally {
       setConfirmingOrderId(null);
     }
@@ -109,277 +144,312 @@ export default function AdminOrdersAndCertificatesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Đơn hàng, Doanh thu &amp; Chứng chỉ PDF</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Theo dõi doanh thu từ đơn hàng thanh toán, xác nhận thanh toán thủ công và tra cứu chứng chỉ đã cấp trên SpeakFlow AI.
-        </p>
-      </div>
+      <AdminPageHeader
+        title="Quản lý đơn hàng"
+        description="Tra cứu đơn hàng theo mã đơn, học viên, khóa học, trạng thái thanh toán, lịch sử giao dịch và xác nhận thủ công."
+        actions={
+          <>
+            <Link
+              href="/admin/reports"
+              className="inline-flex h-9 items-center rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+            >
+              Báo cáo doanh thu →
+            </Link>
+            <Link
+              href="/admin/certificates"
+              className="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
+            >
+              Quản lý chứng chỉ
+            </Link>
+          </>
+        }
+      />
 
       {error && <AlertMessage variant="error" message={error} onClose={() => setError(null)} />}
-      {notice && <AlertMessage variant="success" message={notice} onClose={() => setNotice(null)} />}
 
-      {/* KPI Summary Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Tổng doanh thu (Đã thanh toán)
-          </p>
-          <p className="mt-2 text-2xl font-extrabold text-emerald-700">
-            {formatCurrencyVnd(orderData?.totalPaidRevenue ?? 0)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Từ {orderData?.paidOrders ?? 0} đơn đã thanh toán
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Tổng số đơn hàng
-          </p>
-          <p className="mt-2 text-2xl font-extrabold text-slate-900">
-            {orderData?.totalOrders ?? 0}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Thất bại / Hủy: {orderData?.failedOrders ?? 0}
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5 shadow-2xs">
-          <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">
-            Đơn chờ thanh toán
-          </p>
-          <p className="mt-2 text-2xl font-extrabold text-amber-700">
-            {orderData?.pendingOrders ?? 0}
-          </p>
-          <p className="mt-1 text-xs text-amber-700">Có thể duyệt thủ công khi nhận chuyển khoản</p>
-        </div>
-
-        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-5 shadow-2xs">
-          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-800">
-            Chứng chỉ đã cấp
-          </p>
-          <p className="mt-2 text-2xl font-extrabold text-indigo-800">
-            {certData?.validCertificates ?? 0}
-          </p>
-          <p className="mt-1 text-xs text-indigo-700">
-            Tổng bản ghi: {certData?.totalCertificates ?? 0}
-          </p>
-        </div>
+      {/* KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <AdminStatCard
+          label="Tổng doanh thu (Paid)"
+          value={
+            orderData && orderData.totalPaidRevenue > 0
+              ? formatCurrencyVnd(orderData.totalPaidRevenue)
+              : "0 đ"
+          }
+          subtext={`Từ ${orderData?.paidOrders ?? 0} đơn đã thanh toán`}
+          tone="emerald"
+          icon={<IconWallet className="h-5 w-5" />}
+        />
+        <AdminStatCard
+          label="Tổng số đơn hàng"
+          value={(orderData?.totalOrders ?? 0).toLocaleString("vi-VN")}
+          subtext="Tất cả trạng thái giao dịch"
+          tone="indigo"
+          icon={<IconOrders className="h-5 w-5" />}
+        />
+        <AdminStatCard
+          label="Đơn chờ thanh toán"
+          value={(orderData?.pendingOrders ?? 0).toLocaleString("vi-VN")}
+          subtext="Hỗ trợ xác nhận thanh toán thủ công"
+          tone="amber"
+          icon={<IconClock className="h-5 w-5" />}
+        />
+        <AdminStatCard
+          label="Thất bại / Đã hủy"
+          value={(orderData?.failedOrders ?? 0).toLocaleString("vi-VN")}
+          subtext="Không tính vào doanh thu thực tế"
+          tone="rose"
+          icon={<IconAlertTriangle className="h-5 w-5" />}
+        />
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-        <button
-          type="button"
-          onClick={() => setActiveTab("orders")}
-          className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
-            activeTab === "orders"
-              ? "bg-indigo-700 text-white shadow-2xs"
-              : "bg-white text-slate-700 hover:bg-slate-50"
-          }`}
-        >
-          Quản lý đơn hàng &amp; Doanh thu ({orderData?.orders.length ?? 0})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("certificates")}
-          className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
-            activeTab === "certificates"
-              ? "bg-indigo-700 text-white shadow-2xs"
-              : "bg-white text-slate-700 hover:bg-slate-50"
-          }`}
-        >
-          Danh sách chứng chỉ đã cấp ({certData?.certificates.length ?? 0})
-        </button>
-      </div>
-
-      {activeTab === "orders" ? (
-        <div className="space-y-4">
-          {/* Filters */}
-          <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:grid-cols-3">
-            <input
-              type="text"
-              value={orderSearch}
-              onChange={(e) => setOrderSearch(e.target.value)}
-              placeholder="Tìm mã đơn, tên/email học viên, khóa học..."
-              className="rounded-xl border border-slate-200 px-3 py-2 text-sm sm:col-span-2 focus:border-indigo-500 focus:outline-none"
-            />
-            <select
-              value={orderStatusFilter}
-              onChange={(e) => setOrderStatusFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700"
-            >
-              <option value="">Tất cả trạng thái</option>
-              <option value="Pending">Chờ thanh toán (Pending)</option>
-              <option value="Paid">Đã thanh toán (Paid)</option>
-              <option value="Failed">Thất bại (Failed)</option>
-              <option value="Cancelled">Đã hủy (Cancelled)</option>
-            </select>
-          </div>
-
-          {loading ? (
-            <div className="h-56 animate-pulse rounded-2xl bg-white" />
-          ) : !orderData || orderData.orders.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-              Chưa có đơn hàng nào khớp bộ lọc.
-            </div>
-          ) : (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
-              <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">Mã đơn</th>
-                    <th className="px-4 py-3">Học viên</th>
-                    <th className="px-4 py-3">Khóa học</th>
-                    <th className="px-4 py-3">Số tiền</th>
-                    <th className="px-4 py-3">Trạng thái</th>
-                    <th className="px-4 py-3">Thời gian</th>
-                    <th className="px-4 py-3 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {orderData.orders.map((order) => {
-                    const badge = getOrderBadge(order.status);
-                    const canManualConfirm = order.status !== "Paid";
-
-                    return (
-                      <tr key={order.orderId} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3 font-mono font-bold text-slate-800">
-                          {order.orderCode}
-                          <span className="block font-sans text-[10px] font-normal text-slate-500">
-                            {order.paymentMethod}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <p className="font-semibold text-slate-900">{order.studentName}</p>
-                          <p className="text-[11px] text-slate-500">{order.studentEmail}</p>
-                        </td>
-                        <td className="max-w-xs px-4 py-3 font-medium text-slate-800">
-                          {order.courseTitle}
-                        </td>
-                        <td className="px-4 py-3 font-bold text-indigo-900">
-                          {formatCurrencyVnd(order.totalAmount)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`rounded-full px-2.5 py-0.5 font-semibold ${badge.className}`}>
-                            {badge.label}
-                          </span>
-                          {order.hasActiveEnrollment && (
-                            <span className="mt-1 block text-[10px] font-medium text-emerald-700">
-                              ✓ Đã cấp quyền học
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-slate-500">
-                          <p>Tạo: {formatDateTime(order.createdAt)}</p>
-                          {order.paidAt && (
-                            <p className="text-emerald-700">TT: {formatDateTime(order.paidAt)}</p>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          {canManualConfirm ? (
-                            <button
-                              type="button"
-                              disabled={confirmingOrderId === order.orderId}
-                              onClick={() => void handleManualConfirm(order)}
-                              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                            >
-                              {confirmingOrderId === order.orderId
-                                ? "Đang xác nhận..."
-                                : "Xác nhận thanh toán"}
-                            </button>
-                          ) : (
-                            <span className="text-[11px] font-semibold text-slate-400">
-                              Hoàn tất
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+      {/* Filters */}
+      <AdminCard className="p-4">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <AdminSearchInput
+            className="sm:col-span-2"
+            value={orderSearch}
+            onChange={(e) => setOrderSearch(e.target.value)}
+            placeholder="Tìm mã đơn, tên/email học viên, khóa học..."
+          />
+          <AdminSelect
+            value={orderStatusFilter}
+            onChange={(e) => setOrderStatusFilter(e.target.value)}
+          >
+            <option value="">Tất cả trạng thái</option>
+            <option value="Pending">Chờ thanh toán (Pending)</option>
+            <option value="Paid">Đã thanh toán (Paid)</option>
+            <option value="Failed">Thất bại (Failed)</option>
+            <option value="Cancelled">Đã hủy (Cancelled)</option>
+          </AdminSelect>
         </div>
+      </AdminCard>
+
+      {/* Orders Table */}
+      {loading ? (
+        <AdminTableSkeleton rows={6} columns={7} />
+      ) : ordersList.length === 0 ? (
+        <AdminEmptyState
+          icon={<IconOrders className="h-6 w-6" />}
+          title="Chưa có đơn hàng nào khớp bộ lọc"
+          description="Khi học viên đăng ký hoặc đặt mua khóa học, đơn hàng sẽ hiển thị tại đây."
+        />
       ) : (
-        <div className="space-y-4">
-          {/* Certificate Search */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-            <input
-              type="text"
-              value={certSearch}
-              onChange={(e) => setCertSearch(e.target.value)}
-              placeholder="Tra cứu theo mã chứng chỉ, tên/email học viên hoặc tên khóa học..."
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+        <AdminTableContainer
+          footer={
+            <AdminPagination
+              page={page}
+              totalPages={totalPages}
+              totalItems={ordersList.length}
+              itemLabel="đơn hàng"
+              onPageChange={setPage}
             />
-          </div>
+          }
+        >
+          <table className="min-w-full divide-y divide-slate-100 text-left text-xs">
+            <thead className="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr>
+                <th className="px-5 py-3.5">Mã đơn</th>
+                <th className="px-4 py-3.5">Học viên</th>
+                <th className="px-4 py-3.5">Khóa học</th>
+                <th className="px-4 py-3.5 text-right">Số tiền</th>
+                <th className="px-4 py-3.5">Trạng thái</th>
+                <th className="px-4 py-3.5">Thời gian</th>
+                <th className="px-5 py-3.5 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {pagedOrders.map((order) => {
+                const badge = getOrderBadge(order.status);
+                const canManualConfirm = order.status !== "Paid";
 
-          {loading ? (
-            <div className="h-56 animate-pulse rounded-2xl bg-white" />
-          ) : !certData || certData.certificates.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-              Chưa có chứng chỉ nào được cấp trong hệ thống.
-            </div>
-          ) : (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
-              <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">Mã chứng chỉ</th>
-                    <th className="px-4 py-3">Học viên</th>
-                    <th className="px-4 py-3">Khóa học</th>
-                    <th className="px-4 py-3">Trạng thái</th>
-                    <th className="px-4 py-3">Ngày cấp</th>
-                    <th className="px-4 py-3 text-right">Bản in / PDF</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {certData.certificates.map((cert) => (
-                    <tr key={cert.certificateId} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-mono font-bold text-indigo-800">
-                        {cert.certificateCode}
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-900">{cert.studentName}</p>
-                        {cert.studentEmail && (
-                          <p className="text-[11px] text-slate-500">{cert.studentEmail}</p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-slate-800">{cert.courseTitle}</p>
-                        <p className="text-[11px] text-slate-500">{cert.courseLevel}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 font-semibold ${
-                            cert.status === "Valid"
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-rose-100 text-rose-800"
-                          }`}
-                        >
-                          {cert.status === "Valid" ? "Hợp lệ" : cert.status}
+                return (
+                  <tr key={order.orderId} className="transition-colors hover:bg-slate-50/80">
+                    <td className="px-5 py-3.5">
+                      <p className="font-mono font-bold text-slate-900">{order.orderCode}</p>
+                      <p className="mt-0.5 text-[10px] text-slate-400">{order.paymentMethod}</p>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <p className="font-semibold text-slate-900">{order.studentName}</p>
+                      <p className="text-[11px] text-slate-500">{order.studentEmail}</p>
+                    </td>
+                    <td className="max-w-xs px-4 py-3.5 font-medium text-slate-800">
+                      {order.courseTitle}
+                    </td>
+                    <td className="px-4 py-3.5 text-right font-bold text-slate-900 tabular-nums">
+                      {formatCurrencyVnd(order.totalAmount)}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <AdminBadge variant={badge.variant} dot>
+                        {badge.label}
+                      </AdminBadge>
+                      {order.hasActiveEnrollment && (
+                        <span className="mt-1 block text-[10px] font-medium text-emerald-700">
+                          ✓ Đã cấp quyền học
                         </span>
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">{formatDateTime(cert.issuedAt)}</td>
-                      <td className="px-4 py-3 text-right">
-                        <Link
-                          href={`/certificates/${encodeURIComponent(cert.certificateCode)}`}
-                          target="_blank"
-                          className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-slate-500 tabular-nums">
+                      <p>Tạo: {formatDateTime(order.createdAt)}</p>
+                      {order.paidAt && (
+                        <p className="text-emerald-700">TT: {formatDateTime(order.paidAt)}</p>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        <AdminButton
+                          type="button"
+                          variant="secondary"
+                          size="xs"
+                          loading={loadingDetailId === order.orderId}
+                          onClick={() => void handleViewDetail(order.orderId)}
                         >
-                          Xem / In PDF ↗
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                          Giao dịch
+                        </AdminButton>
+                        {canManualConfirm && (
+                          <AdminButton
+                            type="button"
+                            variant="success"
+                            size="xs"
+                            disabled={confirmingOrderId === order.orderId}
+                            onClick={() => setConfirmTarget(order)}
+                          >
+                            Xác nhận TT
+                          </AdminButton>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </AdminTableContainer>
       )}
+
+      {/* Order Detail & Transactions Modal */}
+      <AdminModal
+        open={detailOrder !== null}
+        onClose={() => setDetailOrder(null)}
+        title={detailOrder ? `Chi tiết đơn hàng #${detailOrder.orderCode}` : ""}
+        subtitle={
+          detailOrder
+            ? `${detailOrder.studentName} (${detailOrder.studentEmail}) · ${detailOrder.courseTitle}`
+            : undefined
+        }
+        footer={
+          <AdminButton type="button" onClick={() => setDetailOrder(null)}>
+            Đóng
+          </AdminButton>
+        }
+      >
+        {detailOrder && (
+          <div className="space-y-5">
+            <div className="grid gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4 text-xs sm:grid-cols-2">
+              <div>
+                <span className="text-slate-500">Số tiền:</span>{" "}
+                <strong className="text-slate-900 tabular-nums">
+                  {formatCurrencyVnd(detailOrder.totalAmount)}
+                </strong>
+              </div>
+              <div>
+                <span className="text-slate-500">Trạng thái:</span>{" "}
+                <AdminBadge variant={getOrderBadge(detailOrder.status).variant} dot>
+                  {getOrderBadge(detailOrder.status).label}
+                </AdminBadge>
+              </div>
+              <div>
+                <span className="text-slate-500">Phương thức:</span>{" "}
+                <strong className="text-slate-800">{detailOrder.paymentMethod}</strong>
+              </div>
+              <div>
+                <span className="text-slate-500">Quyền học:</span>{" "}
+                <strong className={detailOrder.isEnrolled ? "text-emerald-700" : "text-slate-600"}>
+                  {detailOrder.isEnrolled ? "Đang hoạt động (Active)" : "Chưa kích hoạt"}
+                </strong>
+              </div>
+              <div>
+                <span className="text-slate-500">Tạo lúc:</span>{" "}
+                <strong className="text-slate-700">{formatDateTime(detailOrder.createdAt)}</strong>
+              </div>
+              <div>
+                <span className="text-slate-500">Thanh toán lúc:</span>{" "}
+                <strong className="text-slate-700">
+                  {detailOrder.paidAt ? formatDateTime(detailOrder.paidAt) : "—"}
+                </strong>
+              </div>
+              {detailOrder.note && (
+                <div className="sm:col-span-2">
+                  <span className="text-slate-500">Ghi chú:</span>{" "}
+                  <strong className="text-slate-800">{detailOrder.note}</strong>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Lịch sử giao dịch thanh toán ({detailOrder.transactions.length})
+              </h3>
+              {detailOrder.transactions.length === 0 ? (
+                <p className="mt-2 rounded-xl border border-dashed border-slate-200 p-5 text-center text-xs text-slate-500">
+                  Đơn hàng này chưa có bản ghi giao dịch thanh toán nào.
+                </p>
+              ) : (
+                <div className="mt-2.5 overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="min-w-full divide-y divide-slate-100 text-left text-xs">
+                    <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
+                      <tr>
+                        <th className="px-3.5 py-2.5">Mã tham chiếu</th>
+                        <th className="px-3.5 py-2.5">Cổng TT</th>
+                        <th className="px-3.5 py-2.5 text-right">Số tiền</th>
+                        <th className="px-3.5 py-2.5">Trạng thái</th>
+                        <th className="px-3.5 py-2.5">Thời gian</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {detailOrder.transactions.map((tx) => (
+                        <tr key={tx.transactionId}>
+                          <td className="px-3.5 py-2.5 font-mono font-semibold text-slate-800">
+                            {tx.providerReference}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-slate-600">{tx.provider}</td>
+                          <td className="px-3.5 py-2.5 text-right font-semibold text-slate-900 tabular-nums">
+                            {formatCurrencyVnd(tx.amount)}
+                          </td>
+                          <td className="px-3.5 py-2.5">
+                            <AdminBadge variant={tx.status === "Success" ? "emerald" : "rose"} dot>
+                              {tx.status}
+                            </AdminBadge>
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-2.5 text-slate-500 tabular-nums">
+                            {formatDateTime(tx.paidAt ?? tx.createdAt)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </AdminModal>
+
+      {/* Manual Payment Confirm Dialog */}
+      <AdminConfirmDialog
+        open={confirmTarget !== null}
+        title="Xác nhận thanh toán thủ công?"
+        description={
+          confirmTarget
+            ? `Xác nhận thanh toán cho đơn ${confirmTarget.orderCode} (${formatCurrencyVnd(confirmTarget.totalAmount)}) và tự động mở khóa học cho "${confirmTarget.studentName}"?`
+            : ""
+        }
+        confirmLabel="Xác nhận thanh toán"
+        variant="success"
+        loading={confirmTarget !== null && confirmingOrderId === confirmTarget.orderId}
+        onConfirm={() => void handleConfirmOrderExecute()}
+        onCancel={() => setConfirmTarget(null)}
+      />
     </div>
   );
 }

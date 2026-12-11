@@ -5,6 +5,24 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import {
+  AdminBadge,
+  AdminButton,
+  AdminCard,
+  AdminConfirmDialog,
+  AdminEmptyState,
+  AdminInput,
+  AdminModal,
+  AdminSelect,
+  AdminTableSkeleton,
+  IconAlertTriangle,
+  IconBookOpen,
+  IconCopy,
+  IconExternalLink,
+  IconPlus,
+  useAdminToast,
+  type AdminBadgeVariant,
+} from "@/components/admin";
+import {
   formatDuration,
   formatFileSize,
   getCourseStatusLabel,
@@ -54,9 +72,23 @@ interface ResourceModalState {
   resourceFile: File | null;
 }
 
+type ConfirmDialogState =
+  | { type: "clone" }
+  | { type: "deleteSection"; sectionId: number; title: string }
+  | { type: "deleteLesson"; lessonId: number; title: string }
+  | { type: "deleteResource"; resourceId: number; fileName: string }
+  | null;
+
+function getCourseStatusVariant(status: string): AdminBadgeVariant {
+  if (status === "Published") return "emerald";
+  if (status === "Hidden") return "neutral";
+  return "amber";
+}
+
 export default function AdminCourseContentPage() {
   const params = useParams<{ courseId: string }>();
   const router = useRouter();
+  const toast = useAdminToast();
   const courseId = Number(params?.courseId);
 
   const [content, setContent] = useState<AdminCourseContentResponse | null>(null);
@@ -70,6 +102,7 @@ export default function AdminCourseContentPage() {
   const [sectionModal, setSectionModal] = useState<SectionModalState | null>(null);
   const [lessonModal, setLessonModal] = useState<LessonModalState | null>(null);
   const [resourceModal, setResourceModal] = useState<ResourceModalState | null>(null);
+  const [confirmState, setConfirmState] = useState<ConfirmDialogState>(null);
   const [autoDetectedDuration, setAutoDetectedDuration] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [cloning, setCloning] = useState(false);
@@ -89,26 +122,25 @@ export default function AdminCourseContentPage() {
   }, [courseId]);
 
   useEffect(() => {
-    void loadContent();
+    const timer = window.setTimeout(() => {
+      void loadContent();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadContent]);
 
-  async function handleCloneCourse() {
+  async function executeCloneCourse() {
     if (!content) return;
-    if (
-      !window.confirm(
-        `Nhân bản khóa học "${content.courseTitle}" sang phiên bản bản nháp (Draft) mới để chỉnh sửa giáo trình?`,
-      )
-    ) {
-      return;
-    }
     setCloning(true);
     setFeedback(null);
     try {
       const cloned = await courseService.cloneCourse(content.courseId);
+      setConfirmState(null);
+      toast.success(`Đã nhân bản thành công "${cloned.title}". Đang mở bản nháp mới...`);
       router.push(`/admin/courses/${cloned.courseId}/content`);
     } catch (err) {
       const parsed = parseApiError(err, "Không thể nhân bản khóa học.");
       setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+      toast.error(parsed.message);
     } finally {
       setCloning(false);
     }
@@ -119,17 +151,16 @@ export default function AdminCourseContentPage() {
     setFeedback(null);
     try {
       await courseService.changeCourseStatus(courseId, { status: newStatus });
-      setFeedback({
-        variant: "success",
-        message:
-          newStatus === "Published"
-            ? "Đã xuất bản khóa học công khai."
-            : "Đã ẩn khóa học khỏi danh mục công khai.",
-      });
+      const msg =
+        newStatus === "Published"
+          ? "Đã xuất bản khóa học công khai."
+          : "Đã ẩn khóa học khỏi danh mục công khai.";
+      toast.success(msg);
       await loadContent();
     } catch (err) {
       const parsed = parseApiError(err, "Không thể thay đổi trạng thái khóa học.");
       setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+      toast.error(parsed.message);
     } finally {
       setSaving(false);
     }
@@ -171,38 +202,38 @@ export default function AdminCourseContentPage() {
           sortOrder: sectionModal.sortOrder,
           isActive: sectionModal.isActive,
         });
-        setFeedback({ variant: "success", message: "Đã thêm chương học mới." });
+        toast.success("Đã thêm chương học mới.");
       } else if (sectionModal.sectionId) {
         await courseService.updateSection(sectionModal.sectionId, {
           title: sectionModal.title.trim(),
           sortOrder: sectionModal.sortOrder,
           isActive: sectionModal.isActive,
         });
-        setFeedback({ variant: "success", message: "Đã cập nhật chương học." });
+        toast.success("Đã cập nhật chương học.");
       }
       setSectionModal(null);
       await loadContent();
     } catch (err) {
       const parsed = parseApiError(err, "Không thể lưu chương học.");
       setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+      toast.error(parsed.message);
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleDeleteSection(sectionId: number, title: string) {
-    if (!window.confirm(`Xác nhận xóa chương "${title}" và toàn bộ bài học bên trong?`)) {
-      return;
-    }
+  async function executeDeleteSection(sectionId: number, title: string) {
     setSaving(true);
     setFeedback(null);
     try {
       await courseService.deleteSection(sectionId);
-      setFeedback({ variant: "success", message: `Đã xóa chương "${title}".` });
+      setConfirmState(null);
+      toast.success(`Đã xóa chương "${title}".`);
       await loadContent();
     } catch (err) {
       const parsed = parseApiError(err, "Không thể xóa chương học.");
       setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+      toast.error(parsed.message);
     } finally {
       setSaving(false);
     }
@@ -259,6 +290,7 @@ export default function AdminCourseContentPage() {
     } catch (err) {
       const parsed = parseApiError(err, "Không thể tải thông tin bài học.");
       setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+      toast.error(parsed.message);
     }
   }
 
@@ -311,34 +343,34 @@ export default function AdminCourseContentPage() {
 
       if (lessonModal.mode === "create") {
         await courseService.createLesson(payload);
-        setFeedback({ variant: "success", message: "Đã thêm bài học mới thành công." });
+        toast.success("Đã thêm bài học mới thành công.");
       } else if (lessonModal.lessonId) {
         await courseService.updateLesson(lessonModal.lessonId, payload);
-        setFeedback({ variant: "success", message: "Đã cập nhật bài học thành công." });
+        toast.success("Đã cập nhật bài học thành công.");
       }
       setLessonModal(null);
       await loadContent();
     } catch (err) {
       const parsed = parseApiError(err, "Không thể lưu bài học.");
       setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+      toast.error(parsed.message);
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleDeleteLesson(lessonId: number, title: string) {
-    if (!window.confirm(`Xác nhận xóa bài học "${title}"?`)) {
-      return;
-    }
+  async function executeDeleteLesson(lessonId: number, title: string) {
     setSaving(true);
     setFeedback(null);
     try {
       await courseService.deleteLesson(lessonId);
-      setFeedback({ variant: "success", message: `Đã xóa bài học "${title}".` });
+      setConfirmState(null);
+      toast.success(`Đã xóa bài học "${title}".`);
       await loadContent();
     } catch (err) {
       const parsed = parseApiError(err, "Không thể xóa bài học.");
       setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+      toast.error(parsed.message);
     } finally {
       setSaving(false);
     }
@@ -358,44 +390,60 @@ export default function AdminCourseContentPage() {
         externalUrl: resourceModal.externalUrl.trim() || null,
         resourceFile: resourceModal.resourceFile,
       });
-      setFeedback({ variant: "success", message: "Đã đính kèm tài liệu vào bài học." });
+      toast.success("Đã đính kèm tài liệu vào bài học.");
       setResourceModal(null);
       await loadContent();
     } catch (err) {
       const parsed = parseApiError(err, "Không thể thêm tài liệu đính kèm.");
       setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+      toast.error(parsed.message);
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleDeleteResource(resourceId: number, fileName: string) {
-    if (!window.confirm(`Xác nhận xóa tài liệu "${fileName}"?`)) {
-      return;
-    }
+  async function executeDeleteResource(resourceId: number, fileName: string) {
     setSaving(true);
     setFeedback(null);
     try {
       await courseService.deleteLessonResource(resourceId);
-      setFeedback({ variant: "success", message: `Đã xóa tài liệu "${fileName}".` });
+      setConfirmState(null);
+      toast.success(`Đã xóa tài liệu "${fileName}".`);
       await loadContent();
     } catch (err) {
       const parsed = parseApiError(err, "Không thể xóa tài liệu.");
       setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+      toast.error(parsed.message);
     } finally {
       setSaving(false);
     }
   }
 
+  async function handleConfirmDialogAction() {
+    if (!confirmState) return;
+    if (confirmState.type === "clone") {
+      await executeCloneCourse();
+    } else if (confirmState.type === "deleteSection") {
+      await executeDeleteSection(confirmState.sectionId, confirmState.title);
+    } else if (confirmState.type === "deleteLesson") {
+      await executeDeleteLesson(confirmState.lessonId, confirmState.title);
+    } else if (confirmState.type === "deleteResource") {
+      await executeDeleteResource(confirmState.resourceId, confirmState.fileName);
+    }
+  }
+
   if (loading && !content) {
-    return <div className="h-96 animate-pulse rounded-2xl bg-white" />;
+    return <AdminTableSkeleton rows={5} columns={4} />;
   }
 
   if (!content) {
     return (
       <div className="space-y-4">
         <AlertMessage variant="error" message="Không tìm thấy khóa học." />
-        <Link href="/admin/courses" className="text-sm font-semibold text-indigo-700 hover:underline">
+        <Link
+          href="/admin/courses"
+          className="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        >
           ← Quay lại danh sách khóa học
         </Link>
       </div>
@@ -408,129 +456,149 @@ export default function AdminCourseContentPage() {
   const isEnrolledLocked = enrolledCount > 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Enrolled Course Structure Protection Banner */}
       {isEnrolledLocked && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm text-amber-950 shadow-2xs">
-          <div className="space-y-1">
-            <p className="font-bold text-amber-900">
-              ⚠️ Bảo vệ khung chương trình khóa học đang có học viên
-            </p>
-            <p className="text-xs leading-relaxed text-amber-900">
-              Khóa học này đã có <strong>{enrolledCount}</strong> học viên đăng ký (
-              <strong>{inProgressCount}</strong> đang học · <strong>{completedCount}</strong> đã hoàn thành). Để tránh ảnh hưởng tiến độ người học, hệ thống khóa thêm/xóa/sắp xếp lại chương &amp; bài học. Hãy bấm{" "}
-              <strong>[Nhân bản sang phiên bản mới]</strong> để cập nhật giáo trình và ẩn bản cũ.
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50/90 px-5 py-4 text-sm text-amber-950 shadow-2xs">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+              <IconAlertTriangle className="h-5 w-5" />
+            </div>
+            <div className="space-y-1">
+              <p className="font-bold text-amber-950">
+                Bảo vệ khung chương trình khóa học đang có học viên
+              </p>
+              <p className="text-xs leading-relaxed text-amber-900">
+                Khóa học này đã có <strong>{enrolledCount}</strong> học viên đăng ký (
+                <strong>{inProgressCount}</strong> đang học · <strong>{completedCount}</strong> đã hoàn thành). Để tránh ảnh hưởng tiến độ người học, hệ thống khóa thêm/xóa/sắp xếp lại chương &amp; bài học. Hãy bấm{" "}
+                <strong>Nhân bản sang phiên bản mới</strong> để cập nhật giáo trình và ẩn bản cũ.
+              </p>
+            </div>
           </div>
-          <button
+          <AdminButton
             type="button"
-            disabled={cloning}
-            onClick={() => void handleCloneCourse()}
-            className="shrink-0 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-amber-700 disabled:opacity-50"
+            variant="primary"
+            size="sm"
+            loading={cloning}
+            onClick={() => setConfirmState({ type: "clone" })}
           >
-            {cloning ? "Đang nhân bản..." : "Nhân bản sang phiên bản mới"}
-          </button>
+            <IconCopy className="h-4 w-4" />
+            <span>Nhân bản sang phiên bản mới</span>
+          </AdminButton>
         </div>
       )}
 
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{content.courseTitle}</h1>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                content.courseStatus === "Published"
-                  ? "bg-emerald-100 text-emerald-800"
-                  : content.courseStatus === "Hidden"
-                    ? "bg-slate-200 text-slate-700"
-                    : "bg-amber-100 text-amber-800"
-              }`}
-            >
-              {getCourseStatusLabel(content.courseStatus)}
-            </span>
-          </div>
-          <p className="text-xs text-slate-600">
-            Số bài học hoạt động tính vào tiến độ:{" "}
-            <strong className="text-indigo-700">{content.activeCountedLessonsCount}</strong>
-            {isEnrolledLocked && (
-              <span className="ml-2 rounded-md bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
-                {enrolledCount} học viên đã đăng ký (khóa thêm/xóa chương &amp; bài)
+      <AdminCard className="p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+                {content.courseTitle}
+              </h1>
+              <AdminBadge variant={getCourseStatusVariant(content.courseStatus)} dot>
+                {getCourseStatusLabel(content.courseStatus)}
+              </AdminBadge>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <span>
+                Số bài học tính tiến độ:{" "}
+                <strong className="text-indigo-700 tabular-nums">
+                  {content.activeCountedLessonsCount}
+                </strong>
               </span>
-            )}
-          </p>
-        </div>
+              <span className="text-slate-300">·</span>
+              <span>
+                Tổng số chương:{" "}
+                <strong className="text-slate-800 tabular-nums">{content.sections.length}</strong>
+              </span>
+              {isEnrolledLocked && (
+                <AdminBadge variant="amber">
+                  {enrolledCount} học viên (khóa cấu trúc)
+                </AdminBadge>
+              )}
+            </div>
+          </div>
 
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={isEnrolledLocked}
-            title={
-              isEnrolledLocked
-                ? "Khóa học đã có học viên đăng ký. Vui lòng nhân bản sang phiên bản mới."
-                : undefined
-            }
-            onClick={openCreateSection}
-            className="rounded-xl bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-800 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            + Thêm chương
-          </button>
-          {content.sections.length > 0 && (
-            <button
+          <div className="flex flex-wrap items-center gap-2">
+            <AdminButton
               type="button"
+              variant="primary"
+              size="xs"
               disabled={isEnrolledLocked}
               title={
                 isEnrolledLocked
                   ? "Khóa học đã có học viên đăng ký. Vui lòng nhân bản sang phiên bản mới."
                   : undefined
               }
-              onClick={() => openCreateLesson(content.sections[0].sectionId)}
-              className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-45"
+              onClick={openCreateSection}
             >
-              + Thêm bài học
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={cloning}
-            onClick={() => void handleCloneCourse()}
-            className="rounded-xl border border-violet-200 bg-violet-50 px-3.5 py-2 text-xs font-semibold text-violet-800 hover:bg-violet-100 disabled:opacity-50"
-          >
-            {cloning ? "Đang nhân bản..." : "Nhân bản phiên bản mới"}
-          </button>
-          {content.courseStatus !== "Published" ? (
-            <button
+              <IconPlus className="h-3.5 w-3.5" />
+              <span>Thêm chương</span>
+            </AdminButton>
+            {content.sections.length > 0 && (
+              <AdminButton
+                type="button"
+                variant="secondary"
+                size="xs"
+                disabled={isEnrolledLocked}
+                title={
+                  isEnrolledLocked
+                    ? "Khóa học đã có học viên đăng ký. Vui lòng nhân bản sang phiên bản mới."
+                    : undefined
+                }
+                onClick={() => openCreateLesson(content.sections[0].sectionId)}
+              >
+                <IconPlus className="h-3.5 w-3.5" />
+                <span>Thêm bài học</span>
+              </AdminButton>
+            )}
+            <AdminButton
               type="button"
-              disabled={saving}
-              onClick={() => handleChangeCourseStatus("Published")}
-              className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              variant="secondary"
+              size="xs"
+              loading={cloning}
+              onClick={() => setConfirmState({ type: "clone" })}
             >
-              Xuất bản khóa học
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => handleChangeCourseStatus("Hidden")}
-              className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+              <IconCopy className="h-3.5 w-3.5 text-violet-600" />
+              <span>Nhân bản</span>
+            </AdminButton>
+            {content.courseStatus !== "Published" ? (
+              <AdminButton
+                type="button"
+                variant="success"
+                size="xs"
+                loading={saving}
+                onClick={() => void handleChangeCourseStatus("Published")}
+              >
+                Xuất bản khóa học
+              </AdminButton>
+            ) : (
+              <AdminButton
+                type="button"
+                variant="warning"
+                size="xs"
+                loading={saving}
+                onClick={() => void handleChangeCourseStatus("Hidden")}
+              >
+                Ẩn khóa học
+              </AdminButton>
+            )}
+            <Link
+              href={`/admin/courses/${content.courseId}/edit`}
+              className="inline-flex h-7 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
             >
-              Ẩn khóa học
-            </button>
-          )}
-          <Link
-            href={`/admin/courses/${content.courseId}/edit`}
-            className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Sửa khóa học
-          </Link>
-          <Link
-            href="/admin/courses"
-            className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            ← Danh sách
-          </Link>
+              Sửa khóa học
+            </Link>
+            <Link
+              href="/admin/courses"
+              className="inline-flex h-7 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              ← Danh sách
+            </Link>
+          </div>
         </div>
-      </div>
+      </AdminCard>
 
       {feedback && (
         <AlertMessage
@@ -550,44 +618,41 @@ export default function AdminCourseContentPage() {
 
       {/* Sections & Lessons Tree */}
       {content.sections.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
-          <p className="text-sm text-slate-600">Khóa học chưa có chương học nào.</p>
-          <button
-            type="button"
-            onClick={openCreateSection}
-            className="mt-3 rounded-xl bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800"
-          >
-            + Tạo chương đầu tiên
-          </button>
-        </div>
+        <AdminEmptyState
+          icon={<IconBookOpen className="h-6 w-6" />}
+          title="Khóa học chưa có chương học nào"
+          description="Hãy tạo chương học đầu tiên, sau đó tải lên video bài giảng và tài liệu đính kèm."
+          action={
+            <AdminButton type="button" variant="primary" size="sm" onClick={openCreateSection}>
+              <IconPlus className="h-4 w-4" />
+              <span>Tạo chương đầu tiên</span>
+            </AdminButton>
+          }
+        />
       ) : (
         <div className="space-y-4">
           {content.sections.map((section) => (
-            <section
-              key={section.sectionId}
-              className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+            <AdminCard key={section.sectionId} className="overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/90 px-5 py-3.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-md bg-indigo-900 px-2 py-0.5 text-xs font-bold text-white">
+                  <span className="rounded-lg bg-indigo-600 px-2.5 py-0.5 text-xs font-bold text-white">
                     Chương {section.sortOrder}
                   </span>
                   <h2 className="text-sm font-bold text-slate-900">{section.title}</h2>
-                  {!section.isActive && (
-                    <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                      Đang ẩn
-                    </span>
-                  )}
+                  <span className="text-xs text-slate-400">
+                    ({section.lessons.length} bài)
+                  </span>
+                  {!section.isActive && <AdminBadge variant="neutral">Đang ẩn</AdminBadge>}
                   {section.hasProgressRecords && (
-                    <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
-                      Đã khóa cấu trúc
-                    </span>
+                    <AdminBadge variant="indigo">Đã khóa cấu trúc</AdminBadge>
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  <button
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <AdminButton
                     type="button"
+                    variant="secondary"
+                    size="xs"
                     disabled={isEnrolledLocked}
                     title={
                       isEnrolledLocked
@@ -595,82 +660,82 @@ export default function AdminCourseContentPage() {
                         : undefined
                     }
                     onClick={() => openCreateLesson(section.sectionId)}
-                    className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-45"
                   >
-                    + Bài học
-                  </button>
-                  <button
+                    <IconPlus className="h-3.5 w-3.5 text-indigo-600" />
+                    <span>Bài học</span>
+                  </AdminButton>
+                  <AdminButton
                     type="button"
+                    variant="secondary"
+                    size="xs"
                     onClick={() => openEditSection(section)}
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     Sửa chương
-                  </button>
+                  </AdminButton>
                   {!section.hasProgressRecords && !isEnrolledLocked && (
-                    <button
+                    <AdminButton
                       type="button"
+                      variant="dangerSoft"
+                      size="xs"
                       disabled={saving}
-                      onClick={() => handleDeleteSection(section.sectionId, section.title)}
-                      className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                      onClick={() =>
+                        setConfirmState({
+                          type: "deleteSection",
+                          sectionId: section.sectionId,
+                          title: section.title,
+                        })
+                      }
                     >
                       Xóa
-                    </button>
+                    </AdminButton>
                   )}
                 </div>
               </div>
 
               {section.lessons.length === 0 ? (
-                <div className="px-5 py-4 text-xs text-slate-500">
+                <div className="px-5 py-6 text-center text-xs text-slate-500">
                   Chưa có bài học nào trong chương này.
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100">
                   {section.lessons.map((lesson) => (
-                    <div key={lesson.lessonId} className="space-y-2.5 px-5 py-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div
+                      key={lesson.lessonId}
+                      className="space-y-3 px-5 py-4 transition hover:bg-slate-50/50"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-2 text-sm">
-                          <span className="text-xs font-semibold text-slate-400">
+                          <span className="font-mono text-xs font-semibold text-slate-400">
                             #{lesson.sortOrder}
                           </span>
                           <span className="font-semibold text-slate-900">{lesson.title}</span>
-                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                            {lesson.videoSourceType}
-                          </span>
-                          <span className="text-xs text-slate-500">
+                          <AdminBadge variant="neutral">{lesson.videoSourceType}</AdminBadge>
+                          <span className="text-xs text-slate-500 tabular-nums">
                             ({formatDuration(lesson.durationSeconds)})
                           </span>
-                          {lesson.isPreview && (
-                            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
-                              Preview
-                            </span>
-                          )}
+                          {lesson.isPreview && <AdminBadge variant="indigo">Preview</AdminBadge>}
                           {lesson.isCountedForProgress && (
-                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                              Tính tiến độ
-                            </span>
+                            <AdminBadge variant="emerald">Tính tiến độ</AdminBadge>
                           )}
-                          {!lesson.isActive && (
-                            <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                              Ẩn
-                            </span>
-                          )}
+                          {!lesson.isActive && <AdminBadge variant="neutral">Ẩn</AdminBadge>}
                           {lesson.hasProgressRecords && (
-                            <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
-                              Có tiến độ HV
-                            </span>
+                            <AdminBadge variant="sky">Có tiến độ HV</AdminBadge>
                           )}
                         </div>
 
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <Link
                             href={`/learn/${content.courseId}/${lesson.lessonId}`}
                             target="_blank"
-                            className="rounded-lg border border-sky-200 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-50"
+                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100"
                           >
-                            Xem thử
+                            <IconExternalLink className="h-3 w-3" />
+                            <span>Xem thử</span>
                           </Link>
-                          <button
+                          <AdminButton
                             type="button"
+                            variant="secondary"
+                            size="xs"
                             onClick={() =>
                               setResourceModal({
                                 lessonId: lesson.lessonId,
@@ -681,46 +746,51 @@ export default function AdminCourseContentPage() {
                                 resourceFile: null,
                               })
                             }
-                            className="rounded-lg border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
                           >
                             + Tài liệu ({lesson.resourceCount})
-                          </button>
-                          <button
+                          </AdminButton>
+                          <AdminButton
                             type="button"
-                            onClick={() => openEditLesson(lesson.lessonId)}
-                            className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            variant="secondary"
+                            size="xs"
+                            onClick={() => void openEditLesson(lesson.lessonId)}
                           >
                             Sửa
-                          </button>
+                          </AdminButton>
                           {!lesson.hasProgressRecords && !isEnrolledLocked && (
-                            <button
+                            <AdminButton
                               type="button"
+                              variant="dangerSoft"
+                              size="xs"
                               disabled={saving}
-                              onClick={() => handleDeleteLesson(lesson.lessonId, lesson.title)}
-                              className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                              onClick={() =>
+                                setConfirmState({
+                                  type: "deleteLesson",
+                                  lessonId: lesson.lessonId,
+                                  title: lesson.title,
+                                })
+                              }
                             >
                               Xóa
-                            </button>
+                            </AdminButton>
                           )}
                         </div>
                       </div>
 
                       {/* Resources List */}
                       {lesson.resources.length > 0 && (
-                        <div className="ml-4 border-l-2 border-indigo-100 pl-3">
-                          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                            Tài liệu đính kèm
+                        <div className="ml-4 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+                          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                            Tài liệu đính kèm ({lesson.resources.length})
                           </p>
-                          <ul className="space-y-1">
+                          <ul className="space-y-1.5">
                             {lesson.resources.map((res) => (
                               <li
                                 key={res.resourceId}
                                 className="flex flex-wrap items-center justify-between gap-2 text-xs"
                               >
                                 <div className="flex items-center gap-2">
-                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
-                                    {res.resourceType}
-                                  </span>
+                                  <AdminBadge variant="neutral">{res.resourceType}</AdminBadge>
                                   <a
                                     href={res.fileUrl}
                                     target="_blank"
@@ -738,8 +808,14 @@ export default function AdminCourseContentPage() {
                                 <button
                                   type="button"
                                   disabled={saving}
-                                  onClick={() => handleDeleteResource(res.resourceId, res.fileName)}
-                                  className="text-xs font-semibold text-rose-600 hover:underline"
+                                  onClick={() =>
+                                    setConfirmState({
+                                      type: "deleteResource",
+                                      resourceId: res.resourceId,
+                                      fileName: res.fileName,
+                                    })
+                                  }
+                                  className="text-xs font-semibold text-rose-600 transition hover:underline disabled:opacity-50"
                                 >
                                   Xóa
                                 </button>
@@ -752,432 +828,462 @@ export default function AdminCourseContentPage() {
                   ))}
                 </div>
               )}
-            </section>
+            </AdminCard>
           ))}
         </div>
       )}
 
       {/* ==================== MODAL: SECTION ==================== */}
-      {sectionModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-bold text-slate-900">
-              {sectionModal.mode === "create" ? "Thêm chương học mới" : "Chỉnh sửa chương học"}
-            </h2>
-            <form onSubmit={handleSaveSection} className="mt-4 space-y-4">
+      <AdminModal
+        open={sectionModal !== null}
+        onClose={() => {
+          if (!saving) setSectionModal(null);
+        }}
+        title={sectionModal?.mode === "create" ? "Thêm chương học mới" : "Chỉnh sửa chương học"}
+        maxWidthClass="max-w-lg"
+      >
+        {sectionModal && (
+          <form onSubmit={handleSaveSection} className="space-y-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Tên chương *
+              </label>
+              <AdminInput
+                type="text"
+                required
+                maxLength={200}
+                value={sectionModal.title}
+                onChange={(e) => setSectionModal({ ...sectionModal, title: e.target.value })}
+                placeholder="Ví dụ: Chương 1 - Phát âm chuẩn nền tảng"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Thứ tự sắp xếp *
+              </label>
+              <AdminInput
+                type="number"
+                min={1}
+                max={9999}
+                required
+                disabled={isEnrolledLocked}
+                value={sectionModal.sortOrder}
+                onChange={(e) =>
+                  setSectionModal({ ...sectionModal, sortOrder: Number(e.target.value) || 1 })
+                }
+                className="w-32"
+              />
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={sectionModal.isActive}
+                onChange={(e) => setSectionModal({ ...sectionModal, isActive: e.target.checked })}
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+              />
+              <span>Đang hoạt động (hiển thị với học viên mới)</span>
+            </label>
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <AdminButton
+                type="button"
+                variant="secondary"
+                disabled={saving}
+                onClick={() => setSectionModal(null)}
+              >
+                Hủy
+              </AdminButton>
+              <AdminButton type="submit" variant="primary" loading={saving}>
+                Lưu chương
+              </AdminButton>
+            </div>
+          </form>
+        )}
+      </AdminModal>
+
+      {/* ==================== MODAL: LESSON ==================== */}
+      <AdminModal
+        open={lessonModal !== null}
+        onClose={() => {
+          if (!saving) setLessonModal(null);
+        }}
+        title={
+          lessonModal?.mode === "create"
+            ? "Thêm bài học mới"
+            : `Chỉnh sửa bài học #${lessonModal?.lessonId ?? ""}`
+        }
+        subtitle="Cấu hình video bài giảng (tải MP4 cục bộ, YouTube hoặc URL ngoài), thời lượng và transcript phục vụ AI."
+        maxWidthClass="max-w-2xl"
+      >
+        {lessonModal && (
+          <form onSubmit={handleSaveLesson} className="space-y-4">
+            {lessonModal.isStructureLocked && (
+              <AlertMessage
+                variant="info"
+                message="Bài học đã có dữ liệu tiến độ của học viên. Hệ thống khóa cố định Chương và cờ Tính vào tiến độ theo quy tắc bảo toàn snapshot v2.0 Final."
+              />
+            )}
+
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Tên chương *
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Chương *
+                </label>
+                <AdminSelect
+                  disabled={lessonModal.isStructureLocked || isEnrolledLocked}
+                  value={lessonModal.sectionId}
+                  onChange={(e) =>
+                    setLessonModal({ ...lessonModal, sectionId: Number(e.target.value) })
+                  }
+                >
+                  {content.sections.map((s) => (
+                    <option key={s.sectionId} value={s.sectionId}>
+                      {s.title}
+                    </option>
+                  ))}
+                </AdminSelect>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Nguồn video *
+                </label>
+                <AdminSelect
+                  value={lessonModal.videoSourceType}
+                  onChange={(e) =>
+                    setLessonModal({
+                      ...lessonModal,
+                      videoSourceType: e.target.value as VideoSourceType,
+                    })
+                  }
+                >
+                  <option value="Upload">Tải lên MP4 cục bộ (≤ 200 MB)</option>
+                  <option value="YouTube">Nhúng link YouTube</option>
+                  <option value="ExternalUrl">URL MP4 trực tiếp</option>
+                </AdminSelect>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Tên bài học *
+              </label>
+              <AdminInput
+                type="text"
+                required
+                maxLength={200}
+                value={lessonModal.title}
+                onChange={(e) => setLessonModal({ ...lessonModal, title: e.target.value })}
+                placeholder="Ví dụ: Bài 1 - Cấu trúc thì Hiện tại đơn"
+              />
+            </div>
+
+            {lessonModal.videoSourceType === "Upload" ? (
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Tệp video MP4 (.mp4, tối đa 200 MB)
+                  {lessonModal.mode === "create" ? " *" : ""}
                 </label>
                 <input
-                  type="text"
+                  type="file"
+                  accept=".mp4"
+                  required={lessonModal.mode === "create"}
+                  onChange={(e) => {
+                    void handleSelectLessonVideoFile(e.target.files?.[0] ?? null);
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                />
+                {lessonModal.videoFile && (
+                  <p className="mt-1.5 text-xs font-medium text-indigo-700">
+                    Đã chọn: {lessonModal.videoFile.name} ({formatFileSize(lessonModal.videoFile.size)})
+                    {autoDetectedDuration
+                      ? ` · Tự nhận diện thời lượng: ${formatDuration(autoDetectedDuration)} (${autoDetectedDuration}s)`
+                      : ""}
+                  </p>
+                )}
+                {lessonModal.mode === "edit" && lessonModal.videoUrl && !lessonModal.videoFile && (
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    File hiện tại: <code className="rounded bg-slate-100 px-1.5 py-0.5">{lessonModal.videoUrl}</code>
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Đường dẫn video ({lessonModal.videoSourceType}) *
+                </label>
+                <AdminInput
+                  type="url"
                   required
-                  maxLength={200}
-                  value={sectionModal.title}
-                  onChange={(e) => setSectionModal({ ...sectionModal, title: e.target.value })}
-                  placeholder="Ví dụ: Chương 1 - Phát âm chuẩn nền tảng"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-500"
+                  maxLength={500}
+                  value={lessonModal.videoUrl}
+                  onChange={(e) => setLessonModal({ ...lessonModal, videoUrl: e.target.value })}
+                  placeholder={
+                    lessonModal.videoSourceType === "YouTube"
+                      ? "https://www.youtube.com/watch?v=..."
+                      : "https://.../lesson.mp4"
+                  }
+                />
+              </div>
+            )}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Thời lượng (giây)
+                </label>
+                <AdminInput
+                  type="number"
+                  min={0}
+                  max={86400}
+                  value={lessonModal.durationSeconds}
+                  onChange={(e) =>
+                    setLessonModal({
+                      ...lessonModal,
+                      durationSeconds: Number(e.target.value) || 0,
+                    })
+                  }
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                   Thứ tự sắp xếp *
                 </label>
-                <input
+                <AdminInput
                   type="number"
                   min={1}
                   max={9999}
                   required
                   disabled={isEnrolledLocked}
-                  value={sectionModal.sortOrder}
+                  value={lessonModal.sortOrder}
                   onChange={(e) =>
-                    setSectionModal({ ...sectionModal, sortOrder: Number(e.target.value) || 1 })
+                    setLessonModal({ ...lessonModal, sortOrder: Number(e.target.value) || 1 })
                   }
-                  className="w-32 rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 disabled:bg-slate-100"
                 />
               </div>
-              <label className="flex items-center gap-2 text-sm text-slate-700">
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Mô tả bài học
+              </label>
+              <textarea
+                rows={2}
+                value={lessonModal.description}
+                onChange={(e) => setLessonModal({ ...lessonModal, description: e.target.value })}
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Nội dung bài giảng / Transcript (nguồn cho AI sinh câu hỏi)
+              </label>
+              <textarea
+                rows={3}
+                value={lessonModal.transcriptText}
+                onChange={(e) =>
+                  setLessonModal({ ...lessonModal, transcriptText: e.target.value })
+                }
+                placeholder="Dán nội dung bài giảng hoặc phụ đề tiếng Anh..."
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-5 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-700">
+              <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
-                  checked={sectionModal.isActive}
-                  onChange={(e) => setSectionModal({ ...sectionModal, isActive: e.target.checked })}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-700"
+                  checked={lessonModal.isPreview}
+                  onChange={(e) =>
+                    setLessonModal({ ...lessonModal, isPreview: e.target.checked })
+                  }
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
                 />
-                <span>Đang hoạt động (hiển thị với học viên mới)</span>
+                <span>Cho phép xem trước (Preview)</span>
               </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  disabled={lessonModal.isStructureLocked}
+                  checked={lessonModal.isCountedForProgress}
+                  onChange={(e) =>
+                    setLessonModal({ ...lessonModal, isCountedForProgress: e.target.checked })
+                  }
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+                <span>Tính vào tiến độ</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={lessonModal.isActive}
+                  onChange={(e) => setLessonModal({ ...lessonModal, isActive: e.target.checked })}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+                <span>Đang hoạt động</span>
+              </label>
+            </div>
 
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setSectionModal(null)}
-                  className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-60"
-                >
-                  {saving ? "Đang lưu..." : "Lưu chương"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ==================== MODAL: LESSON ==================== */}
-      {lessonModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
-          <div className="my-6 w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-bold text-slate-900">
-              {lessonModal.mode === "create"
-                ? "Thêm bài học mới"
-                : `Chỉnh sửa bài học #${lessonModal.lessonId}`}
-            </h2>
-
-            {lessonModal.isStructureLocked && (
+            {saving && lessonModal.videoFile && (
               <AlertMessage
                 variant="info"
-                className="mt-3"
-                message="Bài học đã có dữ liệu tiến độ của học viên. Hệ thống khóa cố định Chương và cờ Tính vào tiến độ theo quy tắc bảo toàn snapshot v2.0 Final."
+                message="Đang tải tệp video MP4 dung lượng lớn lên máy chủ (≤ 200 MB), vui lòng chờ trong giây lát và không đóng trang..."
               />
             )}
 
-            <form onSubmit={handleSaveLesson} className="mt-4 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">Chương *</label>
-                  <select
-                    disabled={lessonModal.isStructureLocked || isEnrolledLocked}
-                    value={lessonModal.sectionId}
-                    onChange={(e) =>
-                      setLessonModal({ ...lessonModal, sectionId: Number(e.target.value) })
-                    }
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-100"
-                  >
-                    {content.sections.map((s) => (
-                      <option key={s.sectionId} value={s.sectionId}>
-                        {s.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Nguồn video *
-                  </label>
-                  <select
-                    value={lessonModal.videoSourceType}
-                    onChange={(e) =>
-                      setLessonModal({
-                        ...lessonModal,
-                        videoSourceType: e.target.value as VideoSourceType,
-                      })
-                    }
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="Upload">Tải lên MP4 cục bộ (≤ 200 MB)</option>
-                    <option value="YouTube">Nhúng link YouTube</option>
-                    <option value="ExternalUrl">URL MP4 trực tiếp</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Tên bài học *
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={200}
-                  value={lessonModal.title}
-                  onChange={(e) => setLessonModal({ ...lessonModal, title: e.target.value })}
-                  placeholder="Ví dụ: Bài 1 - Cấu trúc thì Hiện tại đơn"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              {lessonModal.videoSourceType === "Upload" ? (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Tệp video MP4 (.mp4, tối đa 200 MB)
-                    {lessonModal.mode === "create" ? " *" : ""}
-                  </label>
-                  <input
-                    type="file"
-                    accept=".mp4"
-                    required={lessonModal.mode === "create"}
-                    onChange={(e) => {
-                      void handleSelectLessonVideoFile(e.target.files?.[0] ?? null);
-                    }}
-                    className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs"
-                  />
-                  {lessonModal.videoFile && (
-                    <p className="mt-1 text-xs text-indigo-700">
-                      Đã chọn: {lessonModal.videoFile.name} ({formatFileSize(lessonModal.videoFile.size)})
-                      {autoDetectedDuration
-                        ? ` · Tự nhận diện thời lượng: ${formatDuration(autoDetectedDuration)} (${autoDetectedDuration}s)`
-                        : ""}
-                    </p>
-                  )}
-                  {lessonModal.mode === "edit" && lessonModal.videoUrl && !lessonModal.videoFile && (
-                    <p className="mt-1 text-xs text-slate-500">
-                      File hiện tại: <code>{lessonModal.videoUrl}</code>
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Đường dẫn video ({lessonModal.videoSourceType}) *
-                  </label>
-                  <input
-                    type="url"
-                    required
-                    maxLength={500}
-                    value={lessonModal.videoUrl}
-                    onChange={(e) => setLessonModal({ ...lessonModal, videoUrl: e.target.value })}
-                    placeholder={
-                      lessonModal.videoSourceType === "YouTube"
-                        ? "https://www.youtube.com/watch?v=..."
-                        : "https://.../lesson.mp4"
-                    }
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-                  />
-                </div>
-              )}
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Thời lượng (giây)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={86400}
-                    value={lessonModal.durationSeconds}
-                    onChange={(e) =>
-                      setLessonModal({
-                        ...lessonModal,
-                        durationSeconds: Number(e.target.value) || 0,
-                      })
-                    }
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Thứ tự sắp xếp *
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={9999}
-                    required
-                    disabled={isEnrolledLocked}
-                    value={lessonModal.sortOrder}
-                    onChange={(e) =>
-                      setLessonModal({ ...lessonModal, sortOrder: Number(e.target.value) || 1 })
-                    }
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm disabled:bg-slate-100"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Mô tả bài học
-                </label>
-                <textarea
-                  rows={2}
-                  value={lessonModal.description}
-                  onChange={(e) => setLessonModal({ ...lessonModal, description: e.target.value })}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Nội dung bài giảng / Transcript (nguồn cho AI sinh câu hỏi GĐ 5)
-                </label>
-                <textarea
-                  rows={3}
-                  value={lessonModal.transcriptText}
-                  onChange={(e) =>
-                    setLessonModal({ ...lessonModal, transcriptText: e.target.value })
-                  }
-                  placeholder="Dán nội dung bài giảng hoặc phụ đề tiếng Anh..."
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-                />
-              </div>
-
-              <div className="flex flex-wrap gap-5 text-sm text-slate-700">
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={lessonModal.isPreview}
-                    onChange={(e) =>
-                      setLessonModal({ ...lessonModal, isPreview: e.target.checked })
-                    }
-                    className="h-4 w-4 rounded border-slate-300"
-                  />
-                  <span>Cho phép xem trước (Preview)</span>
-                </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    disabled={lessonModal.isStructureLocked}
-                    checked={lessonModal.isCountedForProgress}
-                    onChange={(e) =>
-                      setLessonModal({ ...lessonModal, isCountedForProgress: e.target.checked })
-                    }
-                    className="h-4 w-4 rounded border-slate-300"
-                  />
-                  <span>Tính vào tiến độ</span>
-                </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={lessonModal.isActive}
-                    onChange={(e) => setLessonModal({ ...lessonModal, isActive: e.target.checked })}
-                    className="h-4 w-4 rounded border-slate-300"
-                  />
-                  <span>Đang hoạt động</span>
-                </label>
-              </div>
-
-              {saving && lessonModal.videoFile && (
-                <AlertMessage
-                  variant="info"
-                  message="Đang tải tệp video MP4 dung lượng lớn lên máy chủ (≤ 200 MB), vui lòng chờ trong giây lát và không đóng trang..."
-                />
-              )}
-
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => setLessonModal(null)}
-                  className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-60"
-                >
-                  {saving ? "Đang tải lên & lưu..." : "Lưu bài học"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <AdminButton
+                type="button"
+                variant="secondary"
+                disabled={saving}
+                onClick={() => setLessonModal(null)}
+              >
+                Hủy
+              </AdminButton>
+              <AdminButton type="submit" variant="primary" loading={saving}>
+                {saving ? "Đang tải lên & lưu..." : "Lưu bài học"}
+              </AdminButton>
+            </div>
+          </form>
+        )}
+      </AdminModal>
 
       {/* ==================== MODAL: RESOURCE ==================== */}
-      {resourceModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-bold text-slate-900">Đính kèm tài liệu</h2>
-            <p className="mt-0.5 text-xs text-slate-500">Bài học: {resourceModal.lessonTitle}</p>
+      <AdminModal
+        open={resourceModal !== null}
+        onClose={() => {
+          if (!saving) setResourceModal(null);
+        }}
+        title="Đính kèm tài liệu"
+        subtitle={resourceModal ? `Bài học: ${resourceModal.lessonTitle}` : undefined}
+        maxWidthClass="max-w-lg"
+      >
+        {resourceModal && (
+          <form onSubmit={handleSaveResource} className="space-y-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Tên hiển thị tài liệu *
+              </label>
+              <AdminInput
+                type="text"
+                required
+                maxLength={255}
+                value={resourceModal.fileName}
+                onChange={(e) => setResourceModal({ ...resourceModal, fileName: e.target.value })}
+                placeholder="Ví dụ: Slide bài giảng Chương 1.pdf"
+              />
+            </div>
 
-            <form onSubmit={handleSaveResource} className="mt-4 space-y-4">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Tên hiển thị tài liệu *
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={255}
-                  value={resourceModal.fileName}
-                  onChange={(e) => setResourceModal({ ...resourceModal, fileName: e.target.value })}
-                  placeholder="Ví dụ: Slide bài giảng Chương 1.pdf"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-                />
-              </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Loại tài liệu *
+              </label>
+              <AdminSelect
+                value={resourceModal.resourceType}
+                onChange={(e) =>
+                  setResourceModal({
+                    ...resourceModal,
+                    resourceType: e.target.value as ResourceType,
+                  })
+                }
+              >
+                <option value="PDF">PDF</option>
+                <option value="DOCX">DOCX</option>
+                <option value="PPTX">PPTX</option>
+                <option value="TXT">TXT</option>
+                <option value="Link">Link URL ngoài</option>
+              </AdminSelect>
+            </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Loại tài liệu *
-                </label>
-                <select
-                  value={resourceModal.resourceType}
-                  onChange={(e) =>
-                    setResourceModal({
-                      ...resourceModal,
-                      resourceType: e.target.value as ResourceType,
-                    })
-                  }
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm"
-                >
-                  <option value="PDF">PDF</option>
-                  <option value="DOCX">DOCX</option>
-                  <option value="PPTX">PPTX</option>
-                  <option value="TXT">TXT</option>
-                  <option value="Link">Link URL ngoài</option>
-                </select>
-              </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Tải lên file tài liệu (.pdf, .docx, .pptx, .txt ≤ 25 MB)
+              </label>
+              <input
+                type="file"
+                accept=".pdf,.docx,.doc,.pptx,.ppt,.txt"
+                onChange={(e) =>
+                  setResourceModal({
+                    ...resourceModal,
+                    resourceFile: e.target.files?.[0] ?? null,
+                  })
+                }
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-emerald-700 hover:file:bg-emerald-100"
+              />
+            </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Tải lên file tài liệu (.pdf, .docx, .pptx, .txt ≤ 25 MB)
-                </label>
-                <input
-                  type="file"
-                  accept=".pdf,.docx,.doc,.pptx,.ppt,.txt"
-                  onChange={(e) =>
-                    setResourceModal({
-                      ...resourceModal,
-                      resourceFile: e.target.files?.[0] ?? null,
-                    })
-                  }
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs"
-                />
-              </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Hoặc nhập URL tài liệu (nếu không tải file)
+              </label>
+              <AdminInput
+                type="url"
+                maxLength={500}
+                value={resourceModal.externalUrl}
+                onChange={(e) =>
+                  setResourceModal({ ...resourceModal, externalUrl: e.target.value })
+                }
+                placeholder="https://..."
+              />
+            </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Hoặc nhập URL tài liệu (nếu không tải file)
-                </label>
-                <input
-                  type="url"
-                  maxLength={500}
-                  value={resourceModal.externalUrl}
-                  onChange={(e) =>
-                    setResourceModal({ ...resourceModal, externalUrl: e.target.value })
-                  }
-                  placeholder="https://..."
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-                />
-              </div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <AdminButton
+                type="button"
+                variant="secondary"
+                disabled={saving}
+                onClick={() => setResourceModal(null)}
+              >
+                Hủy
+              </AdminButton>
+              <AdminButton type="submit" variant="success" loading={saving}>
+                {saving ? "Đang tải lên..." : "Lưu tài liệu"}
+              </AdminButton>
+            </div>
+          </form>
+        )}
+      </AdminModal>
 
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setResourceModal(null)}
-                  className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-                >
-                  {saving ? "Đang tải lên..." : "Lưu tài liệu"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* ==================== CONFIRMATION DIALOG ==================== */}
+      <AdminConfirmDialog
+        open={confirmState !== null}
+        variant={confirmState?.type === "clone" ? "primary" : "danger"}
+        loading={saving || cloning}
+        title={
+          confirmState?.type === "clone"
+            ? "Nhân bản khóa học sang phiên bản mới?"
+            : confirmState?.type === "deleteSection"
+              ? `Xóa chương "${confirmState.title}"?`
+              : confirmState?.type === "deleteLesson"
+                ? `Xóa bài học "${confirmState.title}"?`
+                : confirmState?.type === "deleteResource"
+                  ? `Xóa tài liệu "${confirmState.fileName}"?`
+                  : ""
+        }
+        description={
+          confirmState?.type === "clone"
+            ? `Hệ thống sẽ sao chép toàn bộ chương và bài học của "${content.courseTitle}" sang một bản nháp (Draft) mới để bạn chỉnh sửa mà không ảnh hưởng học viên hiện tại.`
+            : confirmState?.type === "deleteSection"
+              ? "Toàn bộ bài học bên trong chương này cũng sẽ bị xóa khỏi khóa học."
+              : confirmState?.type === "deleteLesson"
+                ? "Bài học và các tài liệu đính kèm bên trong sẽ bị xóa."
+                : "Tài liệu đính kèm này sẽ bị gỡ bỏ khỏi bài học."
+        }
+        confirmLabel={
+          confirmState?.type === "clone"
+            ? "Nhân bản ngay"
+            : confirmState?.type === "deleteSection"
+              ? "Xóa chương"
+              : confirmState?.type === "deleteLesson"
+                ? "Xóa bài học"
+                : "Xóa tài liệu"
+        }
+        onCancel={() => {
+          if (!saving && !cloning) setConfirmState(null);
+        }}
+        onConfirm={() => void handleConfirmDialogAction()}
+      />
     </div>
   );
 }

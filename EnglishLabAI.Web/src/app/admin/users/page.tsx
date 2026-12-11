@@ -1,16 +1,53 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
+import {
+  AdminBadge,
+  AdminButton,
+  AdminCard,
+  AdminConfirmDialog,
+  AdminEmptyState,
+  AdminInput,
+  AdminModal,
+  AdminPageHeader,
+  AdminPagination,
+  AdminRowActionMenu,
+  AdminSearchInput,
+  AdminSelect,
+  AdminTableContainer,
+  AdminTableSkeleton,
+  IconUsers,
+  useAdminToast,
+} from "@/components/admin";
 import { formatDateTime, parseApiError } from "@/lib/format";
 import { adminService } from "@/services";
 import type {
-  AdminUserDetailResponse,
   AdminUserListResponse,
   UserStatus,
 } from "@/types";
 
+const AVATAR_TONES = [
+  "bg-indigo-100 text-indigo-700",
+  "bg-sky-100 text-sky-700",
+  "bg-emerald-100 text-emerald-700",
+  "bg-violet-100 text-violet-700",
+  "bg-amber-100 text-amber-800",
+];
+
+function getInitials(name: string): string {
+  return (name || "U")
+    .split(" ")
+    .filter(Boolean)
+    .slice(-2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("");
+}
+
 export default function AdminUsersPage() {
+  const toast = useAdminToast();
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<UserStatus | "">("");
   const [page, setPage] = useState(1);
@@ -18,13 +55,8 @@ export default function AdminUsersPage() {
   const [data, setData] = useState<AdminUserListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [feedback, setFeedback] = useState<{
-    variant: "success" | "error";
-    message: string;
-    details?: string[];
-  } | null>(null);
+  const [error, setError] = useState<{ message: string; details?: string[] } | null>(null);
 
-  const [detailUser, setDetailUser] = useState<AdminUserDetailResponse | null>(null);
   const [editModal, setEditModal] = useState<{
     userId: number;
     email: string;
@@ -34,9 +66,16 @@ export default function AdminUsersPage() {
   } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
+  const [toggleTarget, setToggleTarget] = useState<{
+    userId: number;
+    status: UserStatus;
+    fullName: string;
+  } | null>(null);
+
   const loadUsers = useCallback(
     async (qSearch: string, qStatus: UserStatus | "", qPage: number) => {
       setLoading(true);
+      setError(null);
       try {
         const res = await adminService.getUsers({
           search: qSearch.trim() || undefined,
@@ -47,7 +86,7 @@ export default function AdminUsersPage() {
         setData(res);
       } catch (err) {
         const parsed = parseApiError(err, "Không thể tải danh sách học viên.");
-        setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+        setError({ message: parsed.message, details: parsed.details });
       } finally {
         setLoading(false);
       }
@@ -56,7 +95,10 @@ export default function AdminUsersPage() {
   );
 
   useEffect(() => {
-    void loadUsers(search, statusFilter, page);
+    const timer = window.setTimeout(() => {
+      void loadUsers(search, statusFilter, page);
+    }, 0);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
@@ -73,19 +115,8 @@ export default function AdminUsersPage() {
     void loadUsers("", "", 1);
   }
 
-  async function handleViewDetail(userId: number) {
-    setFeedback(null);
-    try {
-      const detail = await adminService.getUserDetail(userId);
-      setDetailUser(detail);
-    } catch (err) {
-      const parsed = parseApiError(err, "Không thể tải chi tiết học viên.");
-      setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
-    }
-  }
-
   async function handleOpenEdit(userId: number) {
-    setFeedback(null);
+    setError(null);
     try {
       const detail = await adminService.getUserDetail(userId);
       setEditModal({
@@ -97,7 +128,8 @@ export default function AdminUsersPage() {
       });
     } catch (err) {
       const parsed = parseApiError(err, "Không thể tải thông tin chỉnh sửa.");
-      setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+      setError({ message: parsed.message, details: parsed.details });
+      toast.error(parsed.message);
     }
   }
 
@@ -105,384 +137,340 @@ export default function AdminUsersPage() {
     e.preventDefault();
     if (!editModal) return;
     setSavingEdit(true);
-    setFeedback(null);
+    setError(null);
     try {
       await adminService.updateUser(editModal.userId, {
         fullName: editModal.fullName.trim(),
         phoneNumber: editModal.phoneNumber.trim() || null,
         status: editModal.status,
       });
-      setFeedback({ variant: "success", message: "Đã cập nhật thông tin tài khoản học viên." });
+      toast.success(`Đã cập nhật hồ sơ học viên "${editModal.fullName.trim()}".`);
       setEditModal(null);
       await loadUsers(search, statusFilter, page);
     } catch (err) {
       const parsed = parseApiError(err, "Không thể cập nhật tài khoản học viên.");
-      setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+      setError({ message: parsed.message, details: parsed.details });
+      toast.error(parsed.message);
     } finally {
       setSavingEdit(false);
     }
   }
 
-  async function handleToggleStatus(userId: number, currentStatus: UserStatus, fullName: string) {
-    const actionLabel = currentStatus === "Active" ? "khóa" : "mở khóa";
-    if (!window.confirm(`Xác nhận ${actionLabel} tài khoản học viên "${fullName}"?`)) {
-      return;
-    }
+  async function handleConfirmToggleStatus() {
+    if (!toggleTarget) return;
+    const { userId, fullName } = toggleTarget;
 
     setBusyId(userId);
-    setFeedback(null);
+    setError(null);
     try {
       const updated = await adminService.toggleUserStatus(userId);
-      setFeedback({
-        variant: "success",
-        message:
-          updated.status === "Locked"
-            ? `Đã khóa tài khoản "${fullName}" (phiên đăng nhập hiện tại bị thu hồi ngay lập tức).`
-            : `Đã mở khóa tài khoản "${fullName}".`,
-      });
+      toast.success(
+        updated.status === "Locked"
+          ? `Đã khóa tài khoản "${fullName}" (thu hồi phiên đăng nhập tức thì).`
+          : `Đã mở khóa tài khoản "${fullName}".`,
+      );
+      setToggleTarget(null);
       await loadUsers(search, statusFilter, page);
     } catch (err) {
       const parsed = parseApiError(err, "Không thể đổi trạng thái tài khoản.");
-      setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
+      setError({ message: parsed.message, details: parsed.details });
+      toast.error(parsed.message);
+      setToggleTarget(null);
     } finally {
       setBusyId(null);
     }
   }
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Quản lý tài khoản học viên</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Tìm kiếm, xem chi tiết, chỉnh sửa thông tin và khóa/mở khóa tài khoản học viên.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <AdminPageHeader
+        title="Quản lý học viên"
+        description="Tìm kiếm, theo dõi hồ sơ học tập, chỉnh sửa thông tin và khóa/mở khóa tài khoản học viên."
+        actions={
+          data ? (
+            <AdminBadge variant="indigo" className="px-3 py-1 text-xs">
+              Tổng {data.totalCount.toLocaleString("vi-VN")} học viên
+            </AdminBadge>
+          ) : null
+        }
+      />
 
-      {feedback && (
+      {error && (
         <AlertMessage
-          variant={feedback.variant}
-          message={feedback.message}
-          details={feedback.details}
-          onClose={() => setFeedback(null)}
+          variant="error"
+          message={error.message}
+          details={error.details}
+          onClose={() => setError(null)}
         />
       )}
 
       {/* Filter Bar */}
-      <form
-        onSubmit={handleFilterSubmit}
-        className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs md:grid-cols-12"
-      >
-        <div className="md:col-span-6">
-          <label className="mb-1 block text-xs font-semibold text-slate-700">
-            Tìm theo họ tên, email hoặc số điện thoại
-          </label>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Nhập từ khóa..."
-            className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-500"
-          />
-        </div>
-        <div className="md:col-span-3">
-          <label className="mb-1 block text-xs font-semibold text-slate-700">Trạng thái</label>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as UserStatus | "")}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-indigo-500"
-          >
-            <option value="">Tất cả</option>
-            <option value="Active">Đang hoạt động (Active)</option>
-            <option value="Locked">Đang bị khóa (Locked)</option>
-          </select>
-        </div>
-        <div className="flex items-end gap-2 md:col-span-3">
-          <button
-            type="submit"
-            className="flex-1 rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800"
-          >
-            Lọc
-          </button>
-          <button
-            type="button"
-            onClick={handleReset}
-            className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50"
-          >
-            Đặt lại
-          </button>
-        </div>
-      </form>
+      <AdminCard className="p-4">
+        <form onSubmit={handleFilterSubmit} className="grid gap-3 md:grid-cols-12">
+          <div className="md:col-span-6">
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+              Tìm theo họ tên, email hoặc số điện thoại
+            </label>
+            <AdminSearchInput
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Nhập từ khóa tìm kiếm..."
+            />
+          </div>
+
+          <div className="md:col-span-3">
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600">Trạng thái</label>
+            <AdminSelect
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as UserStatus | "")}
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="Active">Đang hoạt động (Active)</option>
+              <option value="Locked">Đang bị khóa (Locked)</option>
+            </AdminSelect>
+          </div>
+
+          <div className="flex items-end gap-2 md:col-span-3">
+            <AdminButton type="submit" size="md" className="flex-1">
+              Lọc
+            </AdminButton>
+            <AdminButton type="button" variant="secondary" size="md" onClick={handleReset}>
+              Đặt lại
+            </AdminButton>
+          </div>
+        </form>
+      </AdminCard>
 
       {/* Users Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+      {loading ? (
+        <AdminTableSkeleton rows={6} columns={7} />
+      ) : !data || data.items.length === 0 ? (
+        <AdminEmptyState
+          icon={<IconUsers className="h-6 w-6" />}
+          title="Không tìm thấy tài khoản học viên"
+          description="Thử nhập từ khóa khác hoặc đặt lại bộ lọc trạng thái."
+        />
+      ) : (
+        <AdminTableContainer
+          footer={
+            <AdminPagination
+              page={data.page}
+              totalPages={data.totalPages}
+              totalItems={data.totalCount}
+              itemLabel="học viên"
+              onPageChange={setPage}
+            />
+          }
+        >
+          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+            <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               <tr>
-                <th className="px-4 py-3">ID</th>
-                <th className="px-4 py-3">Học viên</th>
-                <th className="px-4 py-3">Số điện thoại</th>
-                <th className="px-4 py-3 text-center">Khóa học</th>
-                <th className="px-4 py-3 text-center">Đơn hàng</th>
-                <th className="px-4 py-3 text-center">Trạng thái</th>
-                <th className="px-4 py-3">Ngày tạo</th>
-                <th className="px-4 py-3 text-right">Thao tác</th>
+                <th className="w-14 px-4 py-3.5 text-center">STT</th>
+                <th className="px-4 py-3.5">Học viên</th>
+                <th className="whitespace-nowrap px-4 py-3.5">Số điện thoại</th>
+                <th className="whitespace-nowrap px-4 py-3.5 text-center">Khóa học</th>
+                <th className="whitespace-nowrap px-4 py-3.5 text-center">Trạng thái</th>
+                <th className="whitespace-nowrap px-4 py-3.5">Ngày đăng ký</th>
+                <th className="w-20 whitespace-nowrap px-4 py-3.5 text-center">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
-                    Đang tải danh sách học viên...
-                  </td>
-                </tr>
-              ) : !data || data.items.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
-                    Không tìm thấy tài khoản học viên nào phù hợp.
-                  </td>
-                </tr>
-              ) : (
-                data.items.map((u) => (
-                  <tr key={u.userId} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3 text-xs text-slate-500">#{u.userId}</td>
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900">{u.fullName}</p>
-                      <p className="text-xs text-slate-500">{u.email}</p>
+            <tbody className="divide-y divide-slate-100 text-xs">
+              {data.items.map((u, idx) => {
+                const stt = (data.page - 1) * data.pageSize + idx + 1;
+                const avatarTone = AVATAR_TONES[u.userId % AVATAR_TONES.length];
+                const isActive = u.status === "Active";
+                return (
+                  <tr key={u.userId} className="transition-colors hover:bg-slate-50/80">
+                    <td className="px-4 py-3.5 text-center font-semibold text-slate-500 tabular-nums">
+                      {stt}
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">{u.phoneNumber || "—"}</td>
-                    <td className="px-4 py-3 text-center font-medium text-slate-800">
-                      {u.enrollmentCount}
-                    </td>
-                    <td className="px-4 py-3 text-center font-medium text-slate-800">
-                      {u.orderCount}
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          u.status === "Active"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-rose-100 text-rose-800"
-                        }`}
-                      >
-                        {u.status === "Active" ? "Hoạt động" : "Bị khóa"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-500">
-                      {formatDateTime(u.createdAt)}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex flex-wrap justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleViewDetail(u.userId)}
-                          className="rounded-lg border border-indigo-200 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold ${avatarTone}`}
                         >
-                          Chi tiết
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEdit(u.userId)}
-                          className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                        >
-                          Sửa
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === u.userId}
-                          onClick={() => handleToggleStatus(u.userId, u.status, u.fullName)}
-                          className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition disabled:opacity-50 ${
-                            u.status === "Active"
-                              ? "border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
-                              : "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                          }`}
-                        >
-                          {u.status === "Active" ? "Khóa" : "Mở khóa"}
-                        </button>
+                          {getInitials(u.fullName)}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <Link
+                              href={`/admin/users/${u.userId}`}
+                              className="truncate text-sm font-semibold text-slate-900 transition hover:text-indigo-600"
+                            >
+                              {u.fullName}
+                            </Link>
+                            <span className="font-mono text-[10px] text-slate-400">#{u.userId}</span>
+                          </div>
+                          <p className="truncate text-xs text-slate-500">{u.email}</p>
+                        </div>
                       </div>
                     </td>
+
+                    <td className="whitespace-nowrap px-4 py-3.5 text-slate-600 tabular-nums">
+                      {u.phoneNumber || "—"}
+                    </td>
+
+                    <td className="whitespace-nowrap px-4 py-3.5 text-center font-semibold text-slate-800 tabular-nums">
+                      {u.enrollmentCount} khóa học
+                    </td>
+
+                    <td className="whitespace-nowrap px-4 py-3.5 text-center">
+                      <AdminBadge variant={isActive ? "emerald" : "rose"} dot>
+                        {isActive ? "Hoạt động" : "Bị khóa"}
+                      </AdminBadge>
+                    </td>
+
+                    <td className="whitespace-nowrap px-4 py-3.5 text-slate-500 tabular-nums">
+                      {formatDateTime(u.createdAt)}
+                    </td>
+
+                    <td className="px-4 py-3.5 text-center">
+                      <AdminRowActionMenu
+                        ariaLabel={`Thao tác với học viên ${u.fullName}`}
+                        disabled={busyId === u.userId}
+                        widthClass="w-48"
+                      >
+                        {(close) => (
+                          <div className="space-y-0.5 text-left text-xs">
+                            <Link
+                              href={`/admin/users/${u.userId}`}
+                              role="menuitem"
+                              onClick={close}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-indigo-700 transition hover:bg-indigo-50"
+                            >
+                              <span>Xem chi tiết</span>
+                            </Link>
+
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                close();
+                                void handleOpenEdit(u.userId);
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
+                            >
+                              <span>Chỉnh sửa thông tin</span>
+                            </button>
+
+                            <div className="my-1 border-t border-slate-100" />
+
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                close();
+                                setToggleTarget({
+                                  userId: u.userId,
+                                  status: u.status,
+                                  fullName: u.fullName,
+                                });
+                              }}
+                              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 font-semibold transition ${
+                                isActive
+                                  ? "text-rose-600 hover:bg-rose-50"
+                                  : "text-emerald-700 hover:bg-emerald-50"
+                              }`}
+                            >
+                              <span>{isActive ? "Khóa tài khoản" : "Mở khóa tài khoản"}</span>
+                            </button>
+                          </div>
+                        )}
+                      </AdminRowActionMenu>
+                    </td>
                   </tr>
-                ))
-              )}
+                );
+              })}
             </tbody>
           </table>
-        </div>
-
-        {/* Pagination */}
-        {data && data.totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
-            <span>
-              Trang {data.page} / {data.totalPages} (Tổng {data.totalCount} học viên)
-            </span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded-lg border border-slate-300 px-3 py-1 font-semibold disabled:opacity-40"
-              >
-                ← Trước
-              </button>
-              <button
-                type="button"
-                disabled={page >= data.totalPages}
-                onClick={() => setPage((p) => p + 1)}
-                className="rounded-lg border border-slate-300 px-3 py-1 font-semibold disabled:opacity-40"
-              >
-                Sau →
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Detail Modal */}
-      {detailUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">{detailUser.fullName}</h2>
-                <p className="text-xs text-slate-500">{detailUser.email}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDetailUser(null)}
-                className="text-sm text-slate-400 hover:text-slate-700"
-              >
-                ✕
-              </button>
-            </div>
-
-            <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
-              <div className="rounded-xl bg-slate-50 p-3">
-                <dt className="text-slate-500">Số điện thoại</dt>
-                <dd className="mt-1 font-semibold text-slate-900">
-                  {detailUser.phoneNumber || "—"}
-                </dd>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <dt className="text-slate-500">Trạng thái</dt>
-                <dd className="mt-1 font-semibold text-slate-900">{detailUser.status}</dd>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <dt className="text-slate-500">Khóa học đang hoạt động</dt>
-                <dd className="mt-1 text-base font-bold text-indigo-700">
-                  {detailUser.activeEnrollmentsCount}
-                </dd>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <dt className="text-slate-500">Tổng đơn hàng</dt>
-                <dd className="mt-1 text-base font-bold text-slate-900">
-                  {detailUser.totalOrdersCount}
-                </dd>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <dt className="text-slate-500">Lượt thi đã nộp</dt>
-                <dd className="mt-1 text-base font-bold text-slate-900">
-                  {detailUser.completedAttemptsCount}
-                </dd>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <dt className="text-slate-500">Chứng chỉ hợp lệ</dt>
-                <dd className="mt-1 text-base font-bold text-emerald-700">
-                  {detailUser.certificatesCount}
-                </dd>
-              </div>
-            </dl>
-
-            <div className="mt-4 space-y-1 text-xs text-slate-500">
-              <p>Ngày tạo: {formatDateTime(detailUser.createdAt)}</p>
-              <p>Cập nhật gần nhất: {formatDateTime(detailUser.updatedAt)}</p>
-            </div>
-
-            <div className="mt-5 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setDetailUser(null)}
-                className="rounded-xl bg-indigo-700 px-4 py-2 text-xs font-semibold text-white"
-              >
-                Đóng
-              </button>
-            </div>
-          </div>
-        </div>
+        </AdminTableContainer>
       )}
 
       {/* Edit Modal */}
-      {editModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-bold text-slate-900">
-              Chỉnh sửa học viên #{editModal.userId}
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">{editModal.email}</p>
+      <AdminModal
+        open={editModal !== null}
+        onClose={() => setEditModal(null)}
+        title={editModal ? `Chỉnh sửa học viên #${editModal.userId}` : ""}
+        subtitle={editModal?.email}
+        maxWidthClass="max-w-md"
+      >
+        {editModal && (
+          <form onSubmit={handleSaveEdit} className="space-y-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Họ và tên *
+              </label>
+              <AdminInput
+                type="text"
+                required
+                minLength={2}
+                maxLength={150}
+                value={editModal.fullName}
+                onChange={(e) => setEditModal({ ...editModal, fullName: e.target.value })}
+              />
+            </div>
 
-            <form onSubmit={handleSaveEdit} className="mt-4 space-y-4">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Họ và tên *
-                </label>
-                <input
-                  type="text"
-                  required
-                  minLength={2}
-                  maxLength={150}
-                  value={editModal.fullName}
-                  onChange={(e) => setEditModal({ ...editModal, fullName: e.target.value })}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-                />
-              </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Số điện thoại
+              </label>
+              <AdminInput
+                type="tel"
+                maxLength={20}
+                value={editModal.phoneNumber}
+                onChange={(e) => setEditModal({ ...editModal, phoneNumber: e.target.value })}
+              />
+            </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Số điện thoại
-                </label>
-                <input
-                  type="tel"
-                  maxLength={20}
-                  value={editModal.phoneNumber}
-                  onChange={(e) => setEditModal({ ...editModal, phoneNumber: e.target.value })}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-                />
-              </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Trạng thái *
+              </label>
+              <AdminSelect
+                value={editModal.status}
+                onChange={(e) =>
+                  setEditModal({ ...editModal, status: e.target.value as UserStatus })
+                }
+              >
+                <option value="Active">Hoạt động (Active)</option>
+                <option value="Locked">Bị khóa (Locked)</option>
+              </AdminSelect>
+            </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Trạng thái *
-                </label>
-                <select
-                  value={editModal.status}
-                  onChange={(e) =>
-                    setEditModal({ ...editModal, status: e.target.value as UserStatus })
-                  }
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm"
-                >
-                  <option value="Active">Hoạt động (Active)</option>
-                  <option value="Locked">Bị khóa (Locked)</option>
-                </select>
-              </div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <AdminButton type="button" variant="secondary" onClick={() => setEditModal(null)}>
+                Hủy
+              </AdminButton>
+              <AdminButton type="submit" loading={savingEdit}>
+                Lưu thay đổi
+              </AdminButton>
+            </div>
+          </form>
+        )}
+      </AdminModal>
 
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setEditModal(null)}
-                  className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingEdit}
-                  className="rounded-xl bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-60"
-                >
-                  {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Lock / Unlock Confirmation Dialog */}
+      <AdminConfirmDialog
+        open={toggleTarget !== null}
+        title={
+          toggleTarget?.status === "Active"
+            ? "Khóa tài khoản học viên?"
+            : "Mở khóa tài khoản học viên?"
+        }
+        description={
+          toggleTarget?.status === "Active"
+            ? `Tài khoản "${toggleTarget.fullName}" sẽ bị khóa và thu hồi phiên đăng nhập ngay lập tức.`
+            : toggleTarget
+              ? `Khôi phục quyền đăng nhập và học tập cho tài khoản "${toggleTarget.fullName}"?`
+              : ""
+        }
+        confirmLabel={toggleTarget?.status === "Active" ? "Khóa tài khoản" : "Mở khóa"}
+        variant={toggleTarget?.status === "Active" ? "danger" : "success"}
+        loading={toggleTarget !== null && busyId === toggleTarget.userId}
+        onConfirm={() => void handleConfirmToggleStatus()}
+        onCancel={() => setToggleTarget(null)}
+      />
     </div>
   );
 }

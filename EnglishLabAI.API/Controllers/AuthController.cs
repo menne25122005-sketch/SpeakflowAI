@@ -76,11 +76,12 @@ public class AuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     public IActionResult Logout()
     {
+        var isHttps = Request.IsHttps;
         Response.Cookies.Delete(AccessTokenCookieName, new CookieOptions
         {
             HttpOnly = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = Request.IsHttps,
+            SameSite = isHttps ? SameSiteMode.None : SameSiteMode.Lax,
+            Secure = isHttps,
             Path = "/"
         });
 
@@ -154,11 +155,12 @@ public class AuthController : ControllerBase
 
     private void SetAccessTokenCookie(AuthTokenResponse tokenResponse)
     {
+        var isHttps = Request.IsHttps;
         Response.Cookies.Append(AccessTokenCookieName, tokenResponse.AccessToken, new CookieOptions
         {
             HttpOnly = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = Request.IsHttps,
+            SameSite = isHttps ? SameSiteMode.None : SameSiteMode.Lax,
+            Secure = isHttps,
             Expires = tokenResponse.ExpiresAtUtc,
             Path = "/"
         });

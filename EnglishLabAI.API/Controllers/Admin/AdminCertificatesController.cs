@@ -1,3 +1,4 @@
+using EnglishLabAI.Common;
 using EnglishLabAI.DTOs.Certificates;
 using EnglishLabAI.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -26,5 +27,35 @@ public class AdminCertificatesController : ControllerBase
     {
         var result = await _certificateService.GetCertificatesForAdminAsync(search, status, cancellationToken);
         return Ok(result);
+    }
+
+    [HttpPatch("{certificateId:int}/status")]
+    [ProducesResponseType(typeof(CertificateItemResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ChangeStatus(
+        int certificateId,
+        [FromBody] AdminChangeCertificateStatusRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _certificateService.ChangeCertificateStatusAsync(
+            certificateId,
+            request.Status,
+            User.GetRequiredUserId(),
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            var statusCode = result.Status == QuizServiceStatus.NotFound
+                ? StatusCodes.Status404NotFound
+                : StatusCodes.Status400BadRequest;
+
+            return Problem(
+                title: "Không thể cập nhật trạng thái chứng chỉ",
+                detail: result.ErrorMessage ?? "Yêu cầu không hợp lệ.",
+                statusCode: statusCode);
+        }
+
+        return Ok(result.Data);
     }
 }

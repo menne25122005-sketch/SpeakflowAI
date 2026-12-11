@@ -79,6 +79,7 @@ export interface AdminCourseListItemResponse {
   courseId: number;
   title: string;
   slug: string;
+  description?: string | null;
   level: string;
   price: number;
   thumbnailUrl: string | null;

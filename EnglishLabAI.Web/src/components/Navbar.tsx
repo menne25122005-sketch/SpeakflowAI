@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 
 export function Navbar() {
@@ -12,6 +12,33 @@ export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    function handleClickOutside(e: MouseEvent) {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.isComposing) return;
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        menuTriggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
@@ -31,31 +58,34 @@ export function Navbar() {
   }
 
   const navLinkClass = (href: string) =>
-    `rounded-lg px-3 py-2 text-sm font-medium transition ${
+    `rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 ${
       isActive(href)
-        ? "bg-indigo-50 text-indigo-700"
-        : "text-slate-700 hover:bg-slate-100 hover:text-indigo-700"
+        ? "bg-blue-50 text-blue-700"
+        : "text-slate-700 hover:bg-slate-100/80 hover:text-blue-700"
     }`;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
+    <header className="liquid-glass sticky top-0 z-40 border-x-0 border-t-0 border-b border-slate-200/70 print:hidden">
+      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-2.5 sm:px-6 lg:px-8">
         <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-900 to-indigo-600 text-sm font-bold text-white shadow-sm">
-              SF
-            </span>
-            <div className="leading-tight">
-              <span className="block text-base font-bold tracking-tight text-indigo-950">
-                SpeakFlow AI
-              </span>
-              <span className="hidden text-[11px] text-slate-500 sm:block">
-                Video LMS &amp; AI Assessment
-              </span>
-            </div>
+          <Link
+            href="/"
+            aria-label="SpeakFlow AI — Trang chủ"
+            className="flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"
+          >
+            <img
+              src="/logo.png"
+              alt="SpeakFlow AI"
+              className="h-9 w-9 object-contain mix-blend-multiply sm:hidden"
+            />
+            <img
+              src="/logo_text.png"
+              alt="SpeakFlow AI"
+              className="hidden h-10 w-auto object-contain mix-blend-multiply sm:block"
+            />
           </Link>
 
-          <nav className="hidden items-center gap-1 md:flex">
+          <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 md:flex">
             <Link href="/" className={navLinkClass("/")}>
               Trang chủ
             </Link>
@@ -80,35 +110,48 @@ export function Navbar() {
           </nav>
         </div>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-2.5 md:flex">
           {isLoading ? (
-            <div className="h-9 w-28 animate-pulse rounded-lg bg-slate-100" />
+            <div className="h-9 w-28 animate-pulse rounded-md bg-slate-200/70" />
           ) : isAuthenticated && user ? (
-            <div className="relative">
+            <div ref={menuContainerRef} className="relative">
               <button
+                ref={menuTriggerRef}
                 type="button"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((prev) => !prev)}
-                className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 shadow-2xs transition hover:border-indigo-300 hover:bg-slate-50"
+                className="flex items-center gap-2 rounded-md border border-slate-200/90 bg-white/80 px-3 py-1.5 text-sm font-medium text-slate-900 transition-colors duration-150 hover:border-blue-700/40 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1"
               >
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-50 text-xs font-bold text-blue-700">
                   {user.fullName.charAt(0).toUpperCase()}
                 </span>
                 <span className="max-w-[150px] truncate">{user.fullName}</span>
-                <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">
-                  {user.role === "Admin" ? "Admin" : "Học viên"}
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[11px] font-semibold tracking-[0.06em] uppercase ${
+                    user.role === "Admin"
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  {user.role === "Admin" ? "ADMIN" : "Học viên"}
                 </span>
               </button>
 
               {menuOpen && (
-                <div className="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
-                  <div className="border-b border-slate-100 px-3 py-2">
+                <div
+                  role="menu"
+                  className="liquid-glass-elevated absolute right-0 mt-2 w-56 rounded-lg border border-slate-200/80 p-1.5"
+                >
+                  <div className="border-b border-slate-200/70 px-3 py-2">
                     <p className="truncate text-sm font-semibold text-slate-900">{user.fullName}</p>
-                    <p className="truncate text-xs text-slate-500">{user.email}</p>
+                    <p className="truncate text-xs text-slate-700">{user.email}</p>
                   </div>
                   <Link
                     href="/profile"
+                    role="menuitem"
                     onClick={() => setMenuOpen(false)}
-                    className="mt-1 block rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                    className="mt-1 block rounded-md px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                   >
                     Hồ sơ cá nhân
                   </Link>
@@ -116,22 +159,25 @@ export function Navbar() {
                     <>
                       <Link
                         href="/my-courses"
+                        role="menuitem"
                         onClick={() => setMenuOpen(false)}
-                        className="block rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                        className="block rounded-md px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                       >
                         Khóa học của tôi
                       </Link>
                       <Link
                         href="/my-orders"
+                        role="menuitem"
                         onClick={() => setMenuOpen(false)}
-                        className="block rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                        className="block rounded-md px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                       >
                         Đơn hàng của tôi
                       </Link>
                       <Link
                         href="/my-certificates"
+                        role="menuitem"
                         onClick={() => setMenuOpen(false)}
-                        className="block rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                        className="block rounded-md px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                       >
                         Chứng chỉ của tôi
                       </Link>
@@ -140,17 +186,19 @@ export function Navbar() {
                   {isAdmin && (
                     <Link
                       href="/admin"
+                      role="menuitem"
                       onClick={() => setMenuOpen(false)}
-                      className="block rounded-lg px-3 py-2 text-sm text-indigo-700 font-medium hover:bg-indigo-50"
+                      className="block rounded-md px-3 py-2 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-50"
                     >
                       Khu vực Quản trị
                     </Link>
                   )}
                   <button
                     type="button"
+                    role="menuitem"
                     disabled={loggingOut}
                     onClick={handleLogout}
-                    className="mt-1 w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                    className="mt-1 w-full rounded-md px-3 py-2 text-left text-sm font-medium text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50"
                   >
                     {loggingOut ? "Đang đăng xuất..." : "Đăng xuất"}
                   </button>
@@ -161,13 +209,13 @@ export function Navbar() {
             <>
               <Link
                 href="/login"
-                className="rounded-lg border border-indigo-200 px-4 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                className="rounded-md border border-slate-200 bg-white/80 px-4 py-2 text-sm font-medium text-slate-900 transition-colors duration-150 hover:border-blue-700/40 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
               >
                 Đăng nhập
               </Link>
               <Link
                 href="/register"
-                className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-800"
+                className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1"
               >
                 Đăng ký
               </Link>
@@ -178,16 +226,25 @@ export function Navbar() {
         <button
           type="button"
           onClick={() => setMobileOpen((prev) => !prev)}
-          aria-label="Mở menu điều hướng"
-          className="rounded-lg border border-slate-200 p-2 text-slate-700 md:hidden"
+          aria-label={mobileOpen ? "Đóng menu điều hướng" : "Mở menu điều hướng"}
+          aria-expanded={mobileOpen}
+          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-white/80 text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 md:hidden"
         >
-          {mobileOpen ? "✕" : "☰"}
+          {mobileOpen ? (
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          )}
         </button>
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
-          <nav className="flex flex-col gap-1">
+        <div className="liquid-glass-elevated border-t border-slate-200/80 px-4 py-3 md:hidden">
+          <nav aria-label="Điều hướng di động" className="flex flex-col gap-1">
             <Link href="/" onClick={() => setMobileOpen(false)} className={navLinkClass("/")}>
               Trang chủ
             </Link>
@@ -227,7 +284,7 @@ export function Navbar() {
                 Quản trị hệ thống
               </Link>
             )}
-            <div className="mt-2 border-t border-slate-100 pt-2">
+            <div className="mt-2 border-t border-slate-200/70 pt-2">
               {isAuthenticated && user ? (
                 <div className="flex flex-col gap-1">
                   <Link href="/profile" onClick={() => setMobileOpen(false)} className={navLinkClass("/profile")}>
@@ -237,7 +294,7 @@ export function Navbar() {
                     type="button"
                     disabled={loggingOut}
                     onClick={handleLogout}
-                    className="rounded-lg px-3 py-2 text-left text-sm font-semibold text-rose-600 hover:bg-rose-50"
+                    className="rounded-md px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50"
                   >
                     Đăng xuất
                   </button>
@@ -247,14 +304,14 @@ export function Navbar() {
                   <Link
                     href="/login"
                     onClick={() => setMobileOpen(false)}
-                    className="flex-1 rounded-lg border border-indigo-200 px-3 py-2 text-center text-sm font-semibold text-indigo-700"
+                    className="flex-1 rounded-md border border-slate-200 bg-white px-3 py-2 text-center text-sm font-medium text-slate-900"
                   >
                     Đăng nhập
                   </Link>
                   <Link
                     href="/register"
                     onClick={() => setMobileOpen(false)}
-                    className="flex-1 rounded-lg bg-indigo-700 px-3 py-2 text-center text-sm font-semibold text-white"
+                    className="flex-1 rounded-md bg-blue-700 px-3 py-2 text-center text-sm font-medium text-white"
                   >
                     Đăng ký
                   </Link>

@@ -227,7 +227,10 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 
 // Phục vụ tệp tĩnh tải lên trong wwwroot/uploads/ (hỗ trợ HTTP Range cho video MP4)
 app.UseStaticFiles();

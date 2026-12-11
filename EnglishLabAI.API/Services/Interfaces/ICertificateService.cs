@@ -27,4 +27,10 @@ public interface ICertificateService
         string? search,
         string? status,
         CancellationToken cancellationToken = default);
+
+    Task<QuizServiceResult<CertificateItemResponse>> ChangeCertificateStatusAsync(
+        int certificateId,
+        string newStatus,
+        int adminId,
+        CancellationToken cancellationToken = default);
 }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
+import { BrandMascot } from "@/components/BrandMascot";
 import { useAuth } from "@/hooks/useAuth";
 import { parseApiError } from "@/lib/format";
 
@@ -51,11 +52,21 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md py-6">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <div className="mb-6 text-center">
-          <h1 className="text-2xl font-bold text-indigo-950">Đăng ký tài khoản học viên</h1>
-          <p className="mt-1 text-sm text-slate-500">
+    <div className="w-full max-w-md">
+      <div className="liquid-glass rounded-lg p-6 sm:p-8">
+        <div className="mb-5 flex flex-col items-center text-center">
+          <div className="mb-3 flex items-center gap-3">
+            <BrandMascot className="h-14 w-14" alt="Mascot SpeakFlow AI" />
+            <img
+              src="/logo_text.png"
+              alt="SpeakFlow AI"
+              className="h-10 w-auto object-contain mix-blend-multiply"
+            />
+          </div>
+          <h1 className="font-heading text-[24px] leading-[1.3] font-semibold text-slate-900">
+            Đăng ký tài khoản học viên
+          </h1>
+          <p className="mt-1 text-sm text-slate-700">
             Tạo tài khoản miễn phí để học video, làm bài kiểm tra và nhận chứng chỉ.
           </p>
         </div>
@@ -69,26 +80,27 @@ export default function RegisterPage() {
           />
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label htmlFor="fullName" className="mb-1 block text-xs font-semibold text-slate-700">
+            <label htmlFor="fullName" className="mb-1 block text-sm font-medium text-slate-900">
               Họ và tên *
             </label>
             <input
               id="fullName"
               type="text"
               required
+              autoFocus
               minLength={2}
               maxLength={150}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Nguyễn Văn A"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
             />
           </div>
 
           <div>
-            <label htmlFor="email" className="mb-1 block text-xs font-semibold text-slate-700">
+            <label htmlFor="email" className="mb-1 block text-sm font-medium text-slate-900">
               Email *
             </label>
             <input
@@ -99,12 +111,12 @@ export default function RegisterPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="hocvien@example.com"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
             />
           </div>
 
           <div>
-            <label htmlFor="phoneNumber" className="mb-1 block text-xs font-semibold text-slate-700">
+            <label htmlFor="phoneNumber" className="mb-1 block text-sm font-medium text-slate-900">
               Số điện thoại (tùy chọn)
             </label>
             <input
@@ -114,12 +126,12 @@ export default function RegisterPage() {
               value={phoneNumber}
               onChange={(e) => setPhoneNumber(e.target.value)}
               placeholder="0901234567"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="mb-1 block text-xs font-semibold text-slate-700">
+            <label htmlFor="password" className="mb-1 block text-sm font-medium text-slate-900">
               Mật khẩu (tối thiểu 6 ký tự) *
             </label>
             <input
@@ -130,12 +142,12 @@ export default function RegisterPage() {
               maxLength={100}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
             />
           </div>
 
           <div>
-            <label htmlFor="confirmPassword" className="mb-1 block text-xs font-semibold text-slate-700">
+            <label htmlFor="confirmPassword" className="mb-1 block text-sm font-medium text-slate-900">
               Xác nhận mật khẩu *
             </label>
             <input
@@ -145,22 +157,25 @@ export default function RegisterPage() {
               minLength={6}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-800 disabled:opacity-60"
+            className="h-10 w-full rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 disabled:opacity-60"
           >
             {submitting ? "Đang đăng ký..." : "Tạo tài khoản"}
           </button>
         </form>
 
-        <p className="mt-5 text-center text-sm text-slate-600">
+        <p className="mt-5 text-center text-sm text-slate-700">
           Đã có tài khoản?{" "}
-          <Link href="/login" className="font-semibold text-indigo-700 hover:underline">
+          <Link
+            href="/login"
+            className="font-medium text-blue-700 hover:text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+          >
             Đăng nhập
           </Link>
         </p>
