@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, type ReactNode } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Footer } from "./Footer";
 import { MascotPreloader } from "./MascotPreloader";
@@ -10,8 +10,13 @@ import { Navbar } from "./Navbar";
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { isLoading } = useAuth();
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const isAuthRoute = pathname === "/login" || pathname.startsWith("/register");
+
+  useEffect(() => {
+    scrollContainerRef.current?.scrollTo({ top: 0 });
+  }, [pathname]);
 
   if (isLoading) {
     return (
@@ -32,21 +37,28 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div
-      className={`flex min-h-screen flex-col ${isAuthRoute ? "bg-auth-canvas" : "bg-app-canvas"}`}
+      className={`flex h-dvh flex-col overflow-hidden print:h-auto print:overflow-visible ${
+        isAuthRoute ? "bg-auth-canvas" : "bg-app-canvas"
+      }`}
     >
       <Navbar />
-      <main
-        className={
-          isAuthRoute
-            ? "flex w-full flex-1 items-center justify-center px-4 py-8 sm:px-6 lg:px-8"
-            : "mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8"
-        }
+      <div
+        ref={scrollContainerRef}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto print:overflow-visible"
       >
-        <Suspense fallback={<MascotPreloader label="Đang tải nội dung..." />}>
-          {children}
-        </Suspense>
-      </main>
-      <Footer />
+        <main
+          className={
+            isAuthRoute
+              ? "flex w-full flex-1 items-center justify-center px-4 py-3 sm:px-6 sm:py-4"
+              : "mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8"
+          }
+        >
+          <Suspense fallback={<MascotPreloader label="Đang tải nội dung..." />}>
+            {children}
+          </Suspense>
+        </main>
+        <Footer />
+      </div>
     </div>
   );
 }

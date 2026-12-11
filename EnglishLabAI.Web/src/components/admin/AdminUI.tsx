@@ -232,25 +232,26 @@ export function AdminStatCard({
   icon?: ReactNode;
   tone?: "indigo" | "emerald" | "amber" | "rose" | "sky" | "violet" | "slate";
 }) {
-  const accentColor: Record<typeof tone, string> = {
-    indigo: "border-t-blue-700",
-    violet: "border-t-blue-700",
-    sky: "border-t-blue-700",
-    emerald: "border-t-emerald-500",
-    amber: "border-t-amber-700",
-    rose: "border-t-red-600",
-    slate: "border-t-slate-700",
+  const dotColor: Record<typeof tone, string> = {
+    indigo: "bg-blue-700",
+    violet: "bg-blue-700",
+    sky: "bg-blue-700",
+    emerald: "bg-emerald-500",
+    amber: "bg-amber-700",
+    rose: "bg-red-600",
+    slate: "bg-slate-600",
   };
 
   return (
-    <div
-      className={`liquid-glass rounded-lg border-t-2 p-5 transition-colors duration-150 ${accentColor[tone]}`}
-    >
-      <p className="text-xs font-medium text-slate-700">{label}</p>
+    <div className="liquid-glass rounded-lg px-5 py-4">
+      <div className="flex items-center gap-2">
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor[tone]}`} />
+        <p className="truncate text-xs font-medium text-slate-700">{label}</p>
+      </div>
       <p className="mt-2 truncate text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
         {value}
       </p>
-      {subtext && <p className="mt-2 text-xs text-slate-700">{subtext}</p>}
+      {subtext && <p className="mt-1.5 text-xs text-slate-700">{subtext}</p>}
     </div>
   );
 }

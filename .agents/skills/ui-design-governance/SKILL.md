@@ -110,16 +110,16 @@ Chấm phương án đã hiệu chỉnh theo bảng cổng chặn 6 tiêu chí:
 | **Chữ nghiêng (Italic)** | `Inter` | Regular Italic (`400i`) | `13px – 14px` | Line-height `1.4` | Trích dẫn, phụ đề, thời lượng, metadata (Bài tiếp theo...) |
 | **In hoa (Uppercase)** | `Inter` / `Plus Jakarta Sans` | SemiBold / Bold (`600–700`) | `11px – 12px` | Letter-spacing `+6%` đến `+8%` | Nhãn badge (`BEST SELLER`, `BÁN CHẠY NHẤT`, `ADMIN`, `TÍCH HỢP AI`) |
 
-### 0.2. Bắt Buộc Liquid Glass Quang Học Đa Lớp, Nền & Tài Nguyên Thương Hiệu (`EnglishLabAI.Web/public`)
+### 0.2. Bắt Buộc Liquid Glass Phẳng Tinh Tế, Nền & Tài Nguyên Thương Hiệu (`EnglishLabAI.Web/public`)
 
-Mọi component bề mặt cấp 1 (Navbar/Sidebar Admin/Header/Footer, Card/Panel, KPI Strip, Table Container, Modal/Dialog, Dropdown, Form Auth) **bắt buộc sử dụng hệ vật liệu Liquid Glass quang học đa lớp** trong `globals.css` (gradient kính chéo bán trong suốt + `backdrop-filter: blur(20–24px) saturate(175–190%)` + viền vát sáng trắng `inset` + viền khúc xạ ngoài Cool Slate mảnh `0 0 0 1px rgba(148, 163, 184, 0.22–0.28)`):
-- **`.liquid-glass`** (Navbar, Header, Footer, Card, KPI, Bảng): Gradient trắng `135deg` `0.56 → 0.28 → 0.42`, `blur(20px) saturate(180%)`.
-- **`.liquid-glass-transparent`** (Sidebar Admin): Gradient trắng `160deg` `0.44 → 0.18 → 0.30`, `blur(20px) saturate(185%)`.
-- **`.liquid-glass-auth`** (Form `/login`, `/register`): Gradient trắng `135deg` `0.46 → 0.16 → 0.32`, `blur(22px) saturate(190%)`, kèm vệt sáng mép trên `::before` và ô nhập **`.liquid-glass-input`** (`0.56 → 0.34`, focus `0.82`).
-- **`.liquid-glass-elevated`** (Modal, Dropdown, Mobile Drawer đè lên nội dung): Gradient trắng `135deg` `0.80 → 0.64 → 0.74`, `blur(24px) saturate(175%)`.
+Mọi component bề mặt cấp 1 **bắt buộc sử dụng hệ vật liệu Liquid Glass phẳng, mảnh, bóng cực nhẹ** trong `globals.css` (**CẤM đổ bóng dày, CẤM viền vát nổi 3D nhiều lớp gây cảm giác nhựa**):
+- **`.liquid-glass`** (Card, KPI, Bảng): `rgba(255, 255, 255, 0.50)`, `blur(18px) saturate(155%)`, 1 viền mảnh `rgba(226, 232, 240, 0.80)`, bóng cực nhẹ `0 2px 12px rgba(15, 23, 42, 0.035)`.
+- **`.liquid-glass-transparent`** (Navbar, Sidebar Admin, Top Header Admin, Footer): `rgba(255, 255, 255, 0.42)`, `blur(18px) saturate(160%)`, **`box-shadow: none`** (không đổ bóng đục lên nội dung).
+- **`.liquid-glass-auth`** (Form `/login`, `/register`): `rgba(255, 255, 255, 0.36)`, `blur(18px) saturate(165%)`, viền sáng `rgba(255, 255, 255, 0.78)`, bóng nhẹ `0 6px 24px rgba(15, 23, 42, 0.05)`, kèm ô nhập **`.liquid-glass-input`** phẳng hoàn toàn (`box-shadow: none`).
+- **`.liquid-glass-elevated`** (Modal, Dropdown, Mobile Drawer): `rgba(255, 255, 255, 0.84)`, `blur(20px)`, bóng gọn `0 10px 28px rgba(15, 23, 42, 0.08)`.
 - **Kỷ luật bề mặt & chống đè khi cuộn:**
   - Tương phản chữ ≥ 4.5:1 và **không bao giờ lồng 2 lớp `.liquid-glass` / card chồng vào nhau** (nội dung trong panel kính tách bằng khoảng trắng & đường kẻ mảnh `1px`).
-  - **Không đặt Navbar / Top Header kính ở chế độ `sticky top-0`** đè lên nội dung đang cuộn; dùng `relative z-30/40` trôi tự nhiên theo trang (chỉ Sidebar đặt cạnh nội dung mới dùng `lg:sticky lg:top-0 lg:h-screen`).
+  - **Cố định Navbar/Header không đè nội dung (App-Shell Scroll Container):** Dùng khung ngoài `h-dvh overflow-hidden` (`print:h-auto print:overflow-visible`), giữ Navbar/Top Header cố định `shrink-0 relative z-30/40` và cho phần nội dung cuộn độc lập bên dưới (`flex-1 min-h-0 overflow-y-auto`, reset `scrollTop = 0` khi đổi route) để thanh điều hướng luôn hiện mà nội dung không bao giờ trượt ra sau lớp kính.
   - **Preloader (`<MascotPreloader />`):** Mascot SVG nổi trực tiếp trên nền canvas + thanh tải mảnh `#1D4ED8`, **không bọc thêm card**.
 
 **Bản đồ tài nguyên `EnglishLabAI.Web/public/` bắt buộc dùng đúng ngữ cảnh:**

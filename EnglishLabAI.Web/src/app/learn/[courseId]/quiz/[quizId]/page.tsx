@@ -407,7 +407,7 @@ function QuizRoomContent() {
   return (
     <div className="space-y-6">
       {/* Sticky Exam Top Bar */}
-      <div className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+      <div className="sticky top-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
         <div>
           <Link
             href={`/learn/${session.courseId}`}
@@ -520,7 +520,7 @@ function QuizRoomContent() {
 
         {/* Right Question Navigator Sidebar */}
         <aside className="lg:col-span-4">
-          <div className="sticky top-36 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+          <div className="sticky top-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
             <h2 className="text-sm font-bold text-slate-900">Danh sách câu hỏi</h2>
             <p className="mt-1 text-xs text-slate-500">
               Nhấn vào số câu để di chuyển nhanh.

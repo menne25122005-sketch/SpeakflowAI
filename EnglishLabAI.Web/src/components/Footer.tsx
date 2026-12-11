@@ -2,8 +2,8 @@ import Link from "next/link";
 
 export function Footer() {
   return (
-    <footer className="liquid-glass mt-auto border-x-0 border-b-0 border-t border-slate-200/70 print:hidden">
-      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-5 text-sm text-slate-700 sm:flex-row sm:px-6 lg:px-8">
+    <footer className="liquid-glass-transparent mt-auto border-x-0 border-b-0 border-t border-slate-200/75 print:hidden">
+      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2.5 px-4 py-3.5 text-sm text-slate-700 sm:flex-row sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
           <img
             src="/logo.png"

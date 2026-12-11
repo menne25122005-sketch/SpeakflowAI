@@ -196,6 +196,11 @@ function AdminShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [summary, setSummary] = useState<AdminDashboardResponse | null>(null);
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);
+  const contentScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    contentScrollRef.current?.scrollTo({ top: 0 });
+  }, [pathname]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -392,10 +397,10 @@ function AdminShell({ children }: { children: ReactNode }) {
 
   return (
     <AdminToastProvider>
-      <div className="bg-app-canvas flex min-h-screen text-slate-900">
-        {/* Desktop Sidebar — Liquid Glass Transparent */}
+      <div className="bg-app-canvas flex h-dvh overflow-hidden text-slate-900 print:h-auto print:overflow-visible">
+        {/* Desktop Sidebar — Liquid Glass Transparent (cố định bên trái) */}
         <aside
-          className={`liquid-glass-transparent hidden shrink-0 flex-col border-y-0 border-l-0 border-r border-slate-200/70 text-slate-900 transition-all duration-200 lg:sticky lg:top-0 lg:flex lg:h-screen ${
+          className={`liquid-glass-transparent hidden h-full shrink-0 flex-col border-y-0 border-l-0 border-r border-slate-200/70 text-slate-900 transition-all duration-200 lg:flex ${
             collapsed ? "w-20" : "w-64"
           }`}
         >
@@ -419,10 +424,10 @@ function AdminShell({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        {/* Main Workspace */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          {/* Top Header — Liquid Glass (không sticky để tránh đè lên nội dung khi cuộn) */}
-          <header className="liquid-glass relative z-30 flex h-[76px] items-center justify-between gap-4 border-x-0 border-t-0 border-b border-slate-200/70 px-4 sm:px-6 lg:px-8">
+        {/* Main Workspace — Header cố định, chỉ vùng nội dung bên dưới cuộn độc lập */}
+        <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden print:h-auto print:overflow-visible">
+          {/* Top Header — Liquid Glass cố định không đổ bóng đè xuống nội dung */}
+          <header className="liquid-glass-transparent relative z-30 flex h-[76px] shrink-0 items-center justify-between gap-4 border-x-0 border-t-0 border-b border-slate-200/75 px-4 sm:px-6 lg:px-8 print:hidden">
             <div className="flex min-w-0 items-center gap-3">
               {/* Mobile Sidebar Button */}
               <button
@@ -625,8 +630,13 @@ function AdminShell({ children }: { children: ReactNode }) {
             </div>
           </header>
 
-          {/* Main Content Area */}
-          <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+          {/* Main Content Area — vùng cuộn độc lập bên dưới Header */}
+          <div
+            ref={contentScrollRef}
+            className="min-h-0 flex-1 overflow-y-auto print:overflow-visible"
+          >
+            <main className="mx-auto w-full max-w-[1440px] p-4 sm:p-6 lg:p-8">{children}</main>
+          </div>
         </div>
       </div>
     </AdminToastProvider>

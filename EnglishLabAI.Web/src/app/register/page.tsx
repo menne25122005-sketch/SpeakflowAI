@@ -51,18 +51,18 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="w-full max-w-md">
-      <div className="liquid-glass-auth rounded-lg p-6 sm:p-8">
-        <div className="mb-5 flex flex-col items-center text-center">
+    <div className="w-full max-w-[440px]">
+      <div className="liquid-glass-auth rounded-lg p-5 sm:p-6">
+        <div className="mb-4 flex flex-col items-center text-center">
           <img
             src="/logo_text.png"
             alt="SpeakFlow AI"
-            className="mb-2.5 h-16 w-auto object-contain mix-blend-multiply sm:h-20"
+            className="-my-1 mb-2 h-14 w-auto object-contain mix-blend-multiply sm:h-16"
           />
-          <h1 className="font-heading text-[24px] leading-[1.3] font-semibold text-slate-900">
+          <h1 className="font-heading text-[22px] leading-[1.3] font-semibold text-slate-900">
             Đăng ký tài khoản học viên
           </h1>
-          <p className="mt-1 text-sm text-slate-700">
+          <p className="mt-1 text-xs leading-relaxed text-slate-700 sm:text-[13px]">
             Tạo tài khoản miễn phí để học video, làm bài kiểm tra và nhận chứng chỉ.
           </p>
         </div>
@@ -72,13 +72,13 @@ export default function RegisterPage() {
             variant="error"
             message={errorInfo.message}
             details={errorInfo.details}
-            className="mb-4"
+            className="mb-3.5"
           />
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label htmlFor="fullName" className="mb-1 block text-sm font-medium text-slate-900">
+            <label htmlFor="fullName" className="mb-1 block text-[13px] font-medium text-slate-900">
               Họ và tên *
             </label>
             <input
@@ -91,82 +91,91 @@ export default function RegisterPage() {
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Nguyễn Văn A"
-              className="liquid-glass-input h-10 w-full rounded-md px-3.5 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
+              className="liquid-glass-input h-9.5 w-full rounded-md px-3 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
             />
           </div>
 
-          <div>
-            <label htmlFor="email" className="mb-1 block text-sm font-medium text-slate-900">
-              Email *
-            </label>
-            <input
-              id="email"
-              type="email"
-              required
-              maxLength={255}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="hocvien@example.com"
-              className="liquid-glass-input h-10 w-full rounded-md px-3.5 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
-            />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="email" className="mb-1 block text-[13px] font-medium text-slate-900">
+                Email *
+              </label>
+              <input
+                id="email"
+                type="email"
+                required
+                maxLength={255}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="hocvien@example.com"
+                className="liquid-glass-input h-9.5 w-full rounded-md px-3 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="phoneNumber" className="mb-1 block text-[13px] font-medium text-slate-900">
+                Số điện thoại
+              </label>
+              <input
+                id="phoneNumber"
+                type="tel"
+                maxLength={20}
+                value={phoneNumber}
+                onChange={(e) => setPhoneNumber(e.target.value)}
+                placeholder="Không bắt buộc"
+                className="liquid-glass-input h-9.5 w-full rounded-md px-3 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
+              />
+            </div>
           </div>
 
-          <div>
-            <label htmlFor="phoneNumber" className="mb-1 block text-sm font-medium text-slate-900">
-              Số điện thoại (tùy chọn)
-            </label>
-            <input
-              id="phoneNumber"
-              type="tel"
-              maxLength={20}
-              value={phoneNumber}
-              onChange={(e) => setPhoneNumber(e.target.value)}
-              placeholder="0901234567"
-              className="liquid-glass-input h-10 w-full rounded-md px-3.5 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
-            />
-          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="password" className="mb-1 block text-[13px] font-medium text-slate-900">
+                Mật khẩu *
+              </label>
+              <input
+                id="password"
+                type="password"
+                required
+                minLength={6}
+                maxLength={100}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Tối thiểu 6 ký tự"
+                className="liquid-glass-input h-9.5 w-full rounded-md px-3 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
+              />
+            </div>
 
-          <div>
-            <label htmlFor="password" className="mb-1 block text-sm font-medium text-slate-900">
-              Mật khẩu (tối thiểu 6 ký tự) *
-            </label>
-            <input
-              id="password"
-              type="password"
-              required
-              minLength={6}
-              maxLength={100}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="liquid-glass-input h-10 w-full rounded-md px-3.5 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="confirmPassword" className="mb-1 block text-sm font-medium text-slate-900">
-              Xác nhận mật khẩu *
-            </label>
-            <input
-              id="confirmPassword"
-              type="password"
-              required
-              minLength={6}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="liquid-glass-input h-10 w-full rounded-md px-3.5 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
-            />
+            <div>
+              <label
+                htmlFor="confirmPassword"
+                className="mb-1 block text-[13px] font-medium text-slate-900"
+              >
+                Xác nhận mật khẩu *
+              </label>
+              <input
+                id="confirmPassword"
+                type="password"
+                required
+                minLength={6}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Nhập lại mật khẩu"
+                className="liquid-glass-input h-9.5 w-full rounded-md px-3 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
+              />
+            </div>
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="h-10 w-full rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 disabled:opacity-60"
+            className="mt-1 h-10 w-full rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 disabled:opacity-60"
           >
             {submitting ? "Đang đăng ký..." : "Tạo tài khoản"}
           </button>
         </form>
 
-        <p className="mt-5 text-center text-sm text-slate-700">
+        <p className="mt-4 text-center text-[13px] text-slate-700">
           Đã có tài khoản?{" "}
           <Link
             href="/login"

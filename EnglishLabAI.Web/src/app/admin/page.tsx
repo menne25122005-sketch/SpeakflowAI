@@ -8,18 +8,15 @@ import {
   AdminCard,
   AdminCardHeader,
   AdminPageHeader,
-  AdminStatCard,
-  IconBookOpen,
-  IconChart,
-  IconGraduationCap,
-  IconSparkles,
-  IconWallet,
 } from "@/components/admin";
 import { formatCurrencyVnd, parseApiError } from "@/lib/format";
 import { adminService } from "@/services";
 import type { AdminDashboardResponse, AdminReportsResponse } from "@/types";
 
-function getOrderStatusLabel(status: string): { label: string; variant: "emerald" | "amber" | "rose" | "neutral" } {
+function getOrderStatusLabel(status: string): {
+  label: string;
+  variant: "emerald" | "amber" | "rose" | "neutral";
+} {
   switch (status) {
     case "Paid":
       return { label: "Đã thanh toán", variant: "emerald" };
@@ -67,15 +64,11 @@ export default function AdminDashboardPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <div className="h-12 w-72 animate-pulse rounded-xl bg-slate-200/70" />
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-          ))}
-        </div>
+        <div className="h-10 w-64 animate-pulse rounded-md bg-slate-200/70" />
+        <div className="liquid-glass h-28 animate-pulse rounded-lg" />
         <div className="grid gap-6 lg:grid-cols-12">
-          <div className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white lg:col-span-7" />
-          <div className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white lg:col-span-5" />
+          <div className="liquid-glass h-72 animate-pulse rounded-lg lg:col-span-7" />
+          <div className="liquid-glass h-72 animate-pulse rounded-lg lg:col-span-5" />
         </div>
       </div>
     );
@@ -102,44 +95,70 @@ export default function AdminDashboardPage() {
         description="Toàn cảnh doanh thu, học viên và hiệu quả khóa học trên SpeakFlow AI."
       />
 
-      {/* Primary KPI Grid */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <AdminStatCard
-          label="Tổng doanh thu (Paid)"
-          value={data.totalRevenue > 0 ? formatCurrencyVnd(data.totalRevenue) : "0 đ"}
-          subtext={`${data.paidOrders} / ${data.totalOrders} đơn hàng đã thanh toán`}
-          tone="emerald"
-          icon={<IconWallet className="h-5 w-5" />}
-        />
+      {/* Unified KPI Metric Strip — 1 bề mặt kính phẳng, chia 4 cột bằng vạch mảnh 1px */}
+      <section className="liquid-glass rounded-lg">
+        <div className="grid divide-y divide-slate-200/75 sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x">
+          <div className="p-5 sm:border-r sm:border-b sm:border-slate-200/75 xl:border-r-0 xl:border-b-0">
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              <p className="text-xs font-medium text-slate-700">Tổng doanh thu (Paid)</p>
+            </div>
+            <p className="mt-2 truncate text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+              {data.totalRevenue > 0 ? formatCurrencyVnd(data.totalRevenue) : "0 đ"}
+            </p>
+            <p className="mt-1.5 text-xs text-slate-700">
+              {data.paidOrders} / {data.totalOrders} đơn hàng đã thanh toán
+            </p>
+          </div>
 
-        <AdminStatCard
-          label="Lượt học đang hiệu lực"
-          value={enrolledCount.toLocaleString("vi-VN")}
-          subtext={`${inProgressCount} đang học · ${completedCount} hoàn thành (${completionRate}%)`}
-          tone="indigo"
-          icon={<IconGraduationCap className="h-5 w-5" />}
-        />
+          <div className="p-5 sm:border-b sm:border-slate-200/75 xl:border-b-0">
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-blue-700" />
+              <p className="text-xs font-medium text-slate-700">Lượt học đang hiệu lực</p>
+            </div>
+            <p className="mt-2 truncate text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+              {enrolledCount.toLocaleString("vi-VN")}
+            </p>
+            <p className="mt-1.5 text-xs text-slate-700">
+              {inProgressCount} đang học · {completedCount} hoàn thành ({completionRate}%)
+            </p>
+          </div>
 
-        <AdminStatCard
-          label="Khóa học & Học viên"
-          value={`${data.totalCourses} khóa · ${data.totalStudents} HV`}
-          subtext={`${data.publishedCourses} đang xuất bản · ${data.activeStudents} HV hoạt động`}
-          tone="sky"
-          icon={<IconBookOpen className="h-5 w-5" />}
-        />
+          <div className="p-5 sm:border-r sm:border-slate-200/75 xl:border-r-0">
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-blue-700" />
+              <p className="text-xs font-medium text-slate-700">Khóa học &amp; Học viên</p>
+            </div>
+            <p className="mt-2 truncate text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+              {data.totalCourses} khóa · {data.totalStudents} HV
+            </p>
+            <p className="mt-1.5 text-xs text-slate-700">
+              {data.publishedCourses} đang xuất bản · {data.activeStudents} HV hoạt động
+            </p>
+          </div>
 
-        <AdminStatCard
-          label="AI Gemini & Chứng chỉ"
-          value={`${data.pendingAiDrafts} chờ duyệt`}
-          subtext={`${data.totalCertificates} chứng chỉ hợp lệ đã cấp`}
-          tone={data.pendingAiDrafts > 0 ? "amber" : "violet"}
-          icon={<IconSparkles className="h-5 w-5" />}
-        />
-      </div>
+          <div className="p-5">
+            <div className="flex items-center gap-2">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  data.pendingAiDrafts > 0 ? "bg-amber-700" : "bg-blue-700"
+                }`}
+              />
+              <p className="text-xs font-medium text-slate-700">AI Gemini &amp; Chứng chỉ</p>
+            </div>
+            <p className="mt-2 truncate text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+              {data.pendingAiDrafts} chờ duyệt
+            </p>
+            <p className="mt-1.5 text-xs text-slate-700">
+              {data.totalCertificates} chứng chỉ hợp lệ đã cấp
+            </p>
+          </div>
+        </div>
+      </section>
 
-      {/* Real-Data Analytics Row */}
+      {/* Real-Data Analytics Row — 0 nested cards, phân tách thuần bằng khoảng trắng & đường kẻ mảnh 1px */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Revenue & Order Status Chart */}
+        {/* Revenue & Order Status */}
         <AdminCard className="lg:col-span-7">
           <AdminCardHeader
             title="Biểu đồ doanh thu & trạng thái đơn hàng"
@@ -147,69 +166,66 @@ export default function AdminDashboardPage() {
             action={
               <Link
                 href="/admin/reports"
-                className="text-xs font-semibold text-indigo-600 transition hover:text-indigo-700"
+                className="rounded-md px-2 py-1 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
               >
-                Xem báo cáo chi tiết →
+                Xem báo cáo chi tiết
               </Link>
             }
           />
-          <div className="p-5">
+          <div className="px-5 py-5">
             {revenuePeriods.length === 0 ? (
-              <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 text-center">
-                <IconChart className="h-8 w-8 text-slate-300" />
-                <p className="mt-2 text-xs font-semibold text-slate-600">
+              <div className="flex h-44 flex-col items-center justify-center text-center">
+                <p className="text-sm font-medium text-slate-900">
                   Chưa phát sinh giao dịch thanh toán thành công
                 </p>
-                <p className="mt-0.5 text-[11px] text-slate-400">
+                <p className="mt-1 text-xs text-slate-700">
                   Biểu đồ sẽ tự động hiển thị khi có đơn hàng ở trạng thái Paid.
                 </p>
               </div>
             ) : (
-              <div className="space-y-4">
-                <div className="flex h-48 items-end gap-3 rounded-xl bg-slate-50/70 px-4 pt-6 pb-3">
-                  {revenuePeriods.map((item) => {
-                    const heightPct = Math.max(12, Math.round((item.revenue / maxRevenue) * 100));
-                    return (
-                      <div
-                        key={item.periodKey}
-                        className="group flex flex-1 flex-col items-center justify-end gap-2 h-full"
-                      >
-                        <span className="text-[10px] font-semibold text-slate-500 opacity-85 transition group-hover:text-indigo-700 tabular-nums">
-                          {item.paidOrderCount} đơn
-                        </span>
-                        <div className="flex w-full max-w-[44px] flex-1 items-end">
-                          <div
-                            title={`${item.periodLabel}: ${formatCurrencyVnd(item.revenue)} (${item.paidOrderCount} đơn)`}
-                            className="w-full rounded-t-lg bg-gradient-to-t from-indigo-600 to-indigo-400 transition-all duration-200 group-hover:from-indigo-700 group-hover:to-violet-500"
-                            style={{ height: `${heightPct}%` }}
-                          />
-                        </div>
-                        <span className="truncate text-[10px] font-medium text-slate-500">
-                          {item.periodLabel}
-                        </span>
+              <div className="flex h-48 items-end gap-3 border-b border-slate-200/75 px-2 pt-4 pb-2">
+                {revenuePeriods.map((item) => {
+                  const heightPct = Math.max(12, Math.round((item.revenue / maxRevenue) * 100));
+                  return (
+                    <div
+                      key={item.periodKey}
+                      className="group flex h-full flex-1 flex-col items-center justify-end gap-2"
+                    >
+                      <span className="text-[11px] font-medium text-slate-700 transition-colors group-hover:text-blue-700 tabular-nums">
+                        {item.paidOrderCount} đơn
+                      </span>
+                      <div className="flex w-full max-w-[40px] flex-1 items-end">
+                        <div
+                          title={`${item.periodLabel}: ${formatCurrencyVnd(item.revenue)} (${item.paidOrderCount} đơn)`}
+                          className="w-full rounded-t bg-blue-700 transition-colors duration-150 group-hover:bg-blue-800"
+                          style={{ height: `${heightPct}%` }}
+                        />
                       </div>
-                    );
-                  })}
-                </div>
+                      <span className="truncate text-[11px] text-slate-700">
+                        {item.periodLabel}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
-            {/* Order Status Pills */}
+            {/* Order Status Breakdown — hàng phẳng phân tách bằng đường kẻ mảnh */}
             {report && (
-              <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-4">
-                {report.orderStatusBreakdown.map((item) => {
+              <div className="mt-5 grid grid-cols-2 divide-y divide-slate-200/70 border-t border-slate-200/75 pt-4 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+                {report.orderStatusBreakdown.map((item, idx) => {
                   const meta = getOrderStatusLabel(item.status);
                   return (
                     <div
                       key={item.status}
-                      className="rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2.5"
+                      className={`py-2 sm:py-0 ${idx > 0 ? "sm:pl-4" : ""} sm:pr-4`}
                     >
                       <AdminBadge variant={meta.variant} dot>
                         {meta.label}
                       </AdminBadge>
-                      <p className="mt-1.5 text-sm font-bold text-slate-900 tabular-nums">
+                      <p className="mt-2 text-base font-bold text-slate-900 tabular-nums">
                         {item.count}{" "}
-                        <span className="text-[11px] font-normal text-slate-500">
+                        <span className="text-xs font-normal text-slate-700">
                           ({item.percentage}%)
                         </span>
                       </p>
@@ -224,48 +240,51 @@ export default function AdminDashboardPage() {
         {/* Course Performance & Learner Progress */}
         <AdminCard className="lg:col-span-5">
           <AdminCardHeader
-            title="Hiệu quả khóa học & tiến độ học viên"
+            title="Hiệu quả khóa học & tiến độ"
             subtitle={`Tỷ lệ hoàn thành toàn hệ thống: ${report?.overallCompletionRatePercent ?? completionRate}%`}
             action={
               <Link
                 href="/admin/courses"
-                className="text-xs font-semibold text-indigo-600 transition hover:text-indigo-700"
+                className="rounded-md px-2 py-1 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
               >
-                Tất cả khóa học →
+                Tất cả khóa học
               </Link>
             }
           />
-          <div className="p-5">
+          <div className="px-5 py-5">
             {topCourses.length === 0 ? (
-              <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 text-center">
-                <IconBookOpen className="h-8 w-8 text-slate-300" />
-                <p className="mt-2 text-xs font-semibold text-slate-600">Chưa có khóa học nào</p>
+              <div className="flex h-44 flex-col items-center justify-center text-center">
+                <p className="text-sm font-medium text-slate-900">Chưa có khóa học nào</p>
+                <p className="mt-1 text-xs text-slate-700">
+                  Khóa học đã tạo sẽ hiển thị tỷ lệ hoàn thành tại đây.
+                </p>
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="divide-y divide-slate-200/70">
                 {topCourses.map((course) => (
-                  <div key={course.courseId} className="space-y-1.5">
+                  <div key={course.courseId} className="space-y-1.5 py-3 first:pt-0 last:pb-0">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <Link
                         href={`/admin/courses/${course.courseId}/content`}
-                        className="truncate font-semibold text-slate-800 transition hover:text-indigo-600"
+                        className="truncate font-semibold text-slate-900 transition-colors hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                       >
                         {course.courseTitle}
                       </Link>
-                      <span className="shrink-0 font-semibold text-slate-600 tabular-nums">
+                      <span className="shrink-0 font-semibold text-slate-700 tabular-nums">
                         {course.enrolledCount} HV ·{" "}
-                        <span className="text-indigo-700">{course.completionRatePercent}%</span>
+                        <span className="text-blue-700">{course.completionRatePercent}%</span>
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
                       <div
-                        className="h-full rounded-full bg-indigo-600 transition-all"
+                        className="h-full rounded-full bg-blue-700 transition-all"
                         style={{ width: `${Math.min(100, course.completionRatePercent)}%` }}
                       />
                     </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <div className="flex items-center justify-between text-[11px] text-slate-700">
                       <span>
-                        {course.level} · {course.inProgressCount} đang học · {course.completedCount} hoàn thành
+                        {course.level} · {course.inProgressCount} đang học · {course.completedCount}{" "}
+                        hoàn thành
                       </span>
                       {course.quizAttemptCount > 0 && (
                         <span>TB bài thi: {course.averageQuizScorePercent}%</span>
@@ -276,16 +295,17 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
-            <div className="mt-5 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 text-xs">
-              <div className="rounded-xl bg-indigo-50/60 px-3.5 py-2.5">
-                <p className="text-[11px] text-indigo-700">Lượt thi đã nộp</p>
-                <p className="mt-0.5 text-base font-bold text-indigo-950 tabular-nums">
+            {/* Flat Quiz Summary Strip — 0 nested sub-cards */}
+            <div className="mt-5 grid grid-cols-2 divide-x divide-slate-200/75 border-t border-slate-200/75 pt-4">
+              <div className="pr-4">
+                <p className="text-xs font-medium text-slate-700">Lượt thi đã nộp</p>
+                <p className="mt-1 text-lg font-bold text-slate-900 tabular-nums">
                   {report?.totalQuizAttempts ?? 0}
                 </p>
               </div>
-              <div className="rounded-xl bg-emerald-50/60 px-3.5 py-2.5">
-                <p className="text-[11px] text-emerald-700">Tỷ lệ đạt bài kiểm tra</p>
-                <p className="mt-0.5 text-base font-bold text-emerald-900 tabular-nums">
+              <div className="pl-4">
+                <p className="text-xs font-medium text-slate-700">Tỷ lệ đạt bài kiểm tra</p>
+                <p className="mt-1 text-lg font-bold text-emerald-600 tabular-nums">
                   {report?.quizPassRatePercent ?? 0}%
                 </p>
               </div>

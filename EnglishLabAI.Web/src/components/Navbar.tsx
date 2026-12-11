@@ -65,7 +65,7 @@ export function Navbar() {
     }`;
 
   return (
-    <header className="liquid-glass relative z-40 border-x-0 border-t-0 border-b border-slate-200/70 print:hidden">
+    <header className="liquid-glass-transparent relative z-40 shrink-0 border-x-0 border-t-0 border-b border-slate-200/75 print:hidden">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-1.5 sm:px-6 lg:px-8">
         <div className="flex items-center gap-6">
           <Link

@@ -362,7 +362,7 @@ export default function CourseDetailPage() {
 
         {/* Right Sticky Purchase / Progress Card */}
         <div>
-          <div className="sticky top-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="sticky top-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             {course.thumbnailUrl ? (
               <img
                 src={course.thumbnailUrl}
