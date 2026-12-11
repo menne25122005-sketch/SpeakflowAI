@@ -1,0 +1,1 @@
+SELECT Email, Role, Status FROM Users;

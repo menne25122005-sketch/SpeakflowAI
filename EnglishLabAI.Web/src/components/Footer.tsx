@@ -8,7 +8,7 @@ export function Footer() {
           <img
             src="/logo.png"
             alt="SpeakFlow AI"
-            className="h-8 w-8 shrink-0 object-contain mix-blend-multiply"
+            className="h-11 w-11 shrink-0 object-contain mix-blend-multiply"
           />
           <p className="leading-snug">
             <span className="font-heading font-semibold text-slate-900">SpeakFlow AI</span> — Nền tảng học

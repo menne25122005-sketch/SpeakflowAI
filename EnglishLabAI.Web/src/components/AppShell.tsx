@@ -2,23 +2,29 @@
 
 import { usePathname } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { useAuth } from "@/hooks/useAuth";
 import { Footer } from "./Footer";
+import { MascotPreloader } from "./MascotPreloader";
 import { Navbar } from "./Navbar";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { isLoading } = useAuth();
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
-  const isAuthRoute = pathname === "/login" || pathname === "/register";
+  const isAuthRoute = pathname === "/login" || pathname.startsWith("/register");
+
+  if (isLoading) {
+    return (
+      <MascotPreloader
+        fullScreen
+        label={isAdminRoute ? "Đang tải khu vực quản trị..." : "Đang tải SpeakFlow AI..."}
+      />
+    );
+  }
 
   if (isAdminRoute) {
     return (
-      <Suspense
-        fallback={
-          <div className="bg-app-canvas flex min-h-screen items-center justify-center text-sm text-slate-700">
-            Đang tải khu vực quản trị...
-          </div>
-        }
-      >
+      <Suspense fallback={<MascotPreloader fullScreen label="Đang tải khu vực quản trị..." />}>
         {children}
       </Suspense>
     );
@@ -36,11 +42,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             : "mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8"
         }
       >
-        <Suspense
-          fallback={
-            <div className="py-12 text-center text-sm text-slate-700">Đang tải nội dung...</div>
-          }
-        >
+        <Suspense fallback={<MascotPreloader label="Đang tải nội dung..." />}>
           {children}
         </Suspense>
       </main>

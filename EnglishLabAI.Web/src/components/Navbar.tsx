@@ -65,8 +65,8 @@ export function Navbar() {
     }`;
 
   return (
-    <header className="liquid-glass sticky top-0 z-40 border-x-0 border-t-0 border-b border-slate-200/70 print:hidden">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-2.5 sm:px-6 lg:px-8">
+    <header className="liquid-glass relative z-40 border-x-0 border-t-0 border-b border-slate-200/70 print:hidden">
+      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-1.5 sm:px-6 lg:px-8">
         <div className="flex items-center gap-6">
           <Link
             href="/"
@@ -76,12 +76,12 @@ export function Navbar() {
             <img
               src="/logo.png"
               alt="SpeakFlow AI"
-              className="h-9 w-9 object-contain mix-blend-multiply sm:hidden"
+              className="h-12 w-12 object-contain mix-blend-multiply sm:hidden"
             />
             <img
               src="/logo_text.png"
               alt="SpeakFlow AI"
-              className="hidden h-10 w-auto object-contain mix-blend-multiply sm:block"
+              className="hidden h-14 w-auto object-contain mix-blend-multiply sm:block lg:h-16"
             />
           </Link>
 

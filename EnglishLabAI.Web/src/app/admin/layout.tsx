@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import {
   AdminDropdown,
@@ -195,6 +195,20 @@ function AdminShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [summary, setSummary] = useState<AdminDashboardResponse | null>(null);
+  const mobileTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.isComposing) return;
+      if (e.key === "Escape") {
+        setMobileOpen(false);
+        mobileTriggerRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileOpen]);
 
   useEffect(() => {
     let active = true;
@@ -261,33 +275,39 @@ function AdminShell({ children }: { children: ReactNode }) {
   const renderSidebarContent = (isCompact: boolean, isMobile = false) => (
     <>
       {/* Brand Logo */}
-      <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-800 px-4">
+      <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-slate-200/70 px-3.5">
         <Link
           href="/admin"
           onClick={() => setMobileOpen(false)}
-          className={`flex items-center gap-2.5 overflow-hidden ${isCompact ? "mx-auto" : ""}`}
+          aria-label="SpeakFlow AI — Admin Console"
+          className={`flex items-center overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+            isCompact ? "mx-auto" : "w-full"
+          }`}
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white p-1">
-            <img src="/logo.png" alt="SpeakFlow AI" className="h-full w-full object-contain" />
-          </span>
-          {!isCompact && (
-            <div className="min-w-0 leading-tight">
-              <span className="font-heading block truncate text-sm font-bold tracking-tight text-white">
-                SpeakFlow AI
-              </span>
-              <span className="block truncate text-[11px] font-medium text-slate-300">
-                Admin Console
-              </span>
-            </div>
+          {isCompact ? (
+            <img
+              src="/logo.png"
+              alt="SpeakFlow AI"
+              className="h-12 w-12 shrink-0 object-contain mix-blend-multiply"
+            />
+          ) : (
+            <img
+              src="/logo_text.png"
+              alt="SpeakFlow AI Admin"
+              className="h-14 w-auto max-w-[224px] object-contain mix-blend-multiply"
+            />
           )}
         </Link>
 
         {isMobile && (
           <button
             type="button"
-            onClick={() => setMobileOpen(false)}
+            onClick={() => {
+              setMobileOpen(false);
+              mobileTriggerRef.current?.focus();
+            }}
             aria-label="Đóng thanh điều hướng"
-            className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+            className="rounded-md p-1.5 text-slate-600 transition-colors hover:bg-slate-200/60 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
           >
             <IconClose className="h-4 w-4" />
           </button>
@@ -299,11 +319,11 @@ function AdminShell({ children }: { children: ReactNode }) {
         {NAV_GROUPS.map((group) => (
           <div key={group.title} className="space-y-1">
             {!isCompact ? (
-              <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <p className="px-3 pb-1 text-[11px] font-semibold tracking-[0.06em] text-slate-700/80 uppercase">
                 {group.title}
               </p>
             ) : (
-              <div className="mx-auto my-2 h-px w-6 bg-slate-800" />
+              <div className="mx-auto my-2 h-px w-6 bg-slate-200/80" />
             )}
 
             {group.items.map((item) => {
@@ -316,17 +336,17 @@ function AdminShell({ children }: { children: ReactNode }) {
                   href={item.href}
                   title={isCompact ? item.label : undefined}
                   onClick={() => setMobileOpen(false)}
-                  className={`group relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                  className={`group relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
                     isCompact ? "justify-center px-0" : ""
                   } ${
                     active
                       ? "bg-blue-700 text-white"
-                      : "text-slate-200 hover:bg-slate-800 hover:text-white"
+                      : "text-slate-700 hover:bg-blue-50/80 hover:text-blue-700"
                   }`}
                 >
                   <span
                     className={`shrink-0 transition-colors ${
-                      active ? "text-white" : "text-slate-300 group-hover:text-white"
+                      active ? "text-white" : "text-slate-600 group-hover:text-blue-700"
                     }`}
                   >
                     {item.icon({ className: "h-4 w-4" })}
@@ -345,7 +365,7 @@ function AdminShell({ children }: { children: ReactNode }) {
                   )}
 
                   {isCompact && badgeCount > 0 && (
-                    <span className="absolute top-1.5 right-2.5 h-2 w-2 rounded-full bg-amber-500" />
+                    <span className="absolute top-1.5 right-2.5 h-2 w-2 rounded-full bg-amber-700" />
                   )}
                 </Link>
               );
@@ -355,15 +375,15 @@ function AdminShell({ children }: { children: ReactNode }) {
       </nav>
 
       {/* Footer link to Public LMS */}
-      <div className="shrink-0 border-t border-slate-800 p-3">
+      <div className="shrink-0 border-t border-slate-200/70 p-3">
         <Link
           href="/"
           title={isCompact ? "Về trang chủ công khai" : undefined}
-          className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+          className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-blue-50/80 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
             isCompact ? "justify-center px-0" : ""
           }`}
         >
-          <IconExternalLink className="h-4 w-4 shrink-0 text-slate-300" />
+          <IconExternalLink className="h-4 w-4 shrink-0 text-slate-600" />
           {!isCompact && <span className="truncate">Về trang chủ công khai</span>}
         </Link>
       </div>
@@ -373,24 +393,27 @@ function AdminShell({ children }: { children: ReactNode }) {
   return (
     <AdminToastProvider>
       <div className="bg-app-canvas flex min-h-screen text-slate-900">
-        {/* Desktop Sidebar (normal flex flow — never overlaps main content) */}
+        {/* Desktop Sidebar — Liquid Glass Transparent */}
         <aside
-          className={`hidden shrink-0 flex-col border-r border-slate-800 bg-slate-950 text-slate-100 transition-all duration-200 lg:sticky lg:top-0 lg:flex lg:h-screen ${
+          className={`liquid-glass-transparent hidden shrink-0 flex-col border-y-0 border-l-0 border-r border-slate-200/70 text-slate-900 transition-all duration-200 lg:sticky lg:top-0 lg:flex lg:h-screen ${
             collapsed ? "w-20" : "w-64"
           }`}
         >
           {renderSidebarContent(collapsed, false)}
         </aside>
 
-        {/* Mobile Drawer Sidebar */}
+        {/* Mobile Drawer Sidebar — Liquid Glass */}
         {mobileOpen && (
           <div className="fixed inset-0 z-50 flex lg:hidden">
             <div
               aria-hidden="true"
-              onClick={() => setMobileOpen(false)}
-              className="fixed inset-0 bg-slate-950/60"
+              onClick={() => {
+                setMobileOpen(false);
+                mobileTriggerRef.current?.focus();
+              }}
+              className="fixed inset-0 bg-slate-950/40 backdrop-blur-[2px]"
             />
-            <aside className="relative z-10 flex h-full w-64 flex-col border-r border-slate-800 bg-slate-950 text-slate-100 shadow-2xl">
+            <aside className="liquid-glass-elevated relative z-10 flex h-full w-64 flex-col border-y-0 border-l-0 border-r border-slate-200/80 text-slate-900">
               {renderSidebarContent(false, true)}
             </aside>
           </div>
@@ -398,11 +421,12 @@ function AdminShell({ children }: { children: ReactNode }) {
 
         {/* Main Workspace */}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Top Header — Liquid Glass */}
-          <header className="liquid-glass sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-x-0 border-t-0 border-b border-slate-200/70 px-4 sm:px-6 lg:px-8">
+          {/* Top Header — Liquid Glass (không sticky để tránh đè lên nội dung khi cuộn) */}
+          <header className="liquid-glass relative z-30 flex h-[76px] items-center justify-between gap-4 border-x-0 border-t-0 border-b border-slate-200/70 px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               {/* Mobile Sidebar Button */}
               <button
+                ref={mobileTriggerRef}
                 type="button"
                 onClick={() => setMobileOpen(true)}
                 aria-label="Mở menu quản trị"

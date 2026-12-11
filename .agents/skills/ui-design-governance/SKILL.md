@@ -110,21 +110,24 @@ Chấm phương án đã hiệu chỉnh theo bảng cổng chặn 6 tiêu chí:
 | **Chữ nghiêng (Italic)** | `Inter` | Regular Italic (`400i`) | `13px – 14px` | Line-height `1.4` | Trích dẫn, phụ đề, thời lượng, metadata (Bài tiếp theo...) |
 | **In hoa (Uppercase)** | `Inter` / `Plus Jakarta Sans` | SemiBold / Bold (`600–700`) | `11px – 12px` | Letter-spacing `+6%` đến `+8%` | Nhãn badge (`BEST SELLER`, `BÁN CHẠY NHẤT`, `ADMIN`, `TÍCH HỢP AI`) |
 
-### 0.2. Bắt Buộc Liquid Glass Transparent, Nền & Tài Nguyên Thương Hiệu (`EnglishLabAI.Web/public`)
+### 0.2. Bắt Buộc Liquid Glass Quang Học Đa Lớp, Nền & Tài Nguyên Thương Hiệu (`EnglishLabAI.Web/public`)
 
-Mọi component bề mặt cấp 1 (Navbar/Header/Footer, Card/Panel, KPI Strip, Table Container, Modal/Dialog, Dropdown, Form Auth) **bắt buộc sử dụng Liquid Glass Transparent** theo đúng 4 thông số chuẩn (`.liquid-glass` / `.liquid-glass-elevated` trong `globals.css`):
-- **Nền thẻ:** Trắng bán trong suốt `rgba(255, 255, 255, 0.70)` đến `0.80` (`.liquid-glass`: `0.75`, `.liquid-glass-elevated`: `0.80`).
-- **Độ mờ nền:** `backdrop-filter: blur(18px)`.
-- **Viền sáng:** `1px solid rgba(255, 255, 255, 0.40)`.
-- **Đổ bóng nhẹ:** `0 8px 32px rgba(15, 23, 42, 0.06)`.
-- **Kỷ luật bề mặt:** Đảm bảo tương phản chữ ≥ 4.5:1 và **không bao giờ lồng 2 lớp `.liquid-glass` / card chồng vào nhau** (nội dung bên trong panel kính tách bằng khoảng trắng & đường kẻ mảnh `1px`).
+Mọi component bề mặt cấp 1 (Navbar/Sidebar Admin/Header/Footer, Card/Panel, KPI Strip, Table Container, Modal/Dialog, Dropdown, Form Auth) **bắt buộc sử dụng hệ vật liệu Liquid Glass quang học đa lớp** trong `globals.css` (gradient kính chéo bán trong suốt + `backdrop-filter: blur(20–24px) saturate(175–190%)` + viền vát sáng trắng `inset` + viền khúc xạ ngoài Cool Slate mảnh `0 0 0 1px rgba(148, 163, 184, 0.22–0.28)`):
+- **`.liquid-glass`** (Navbar, Header, Footer, Card, KPI, Bảng): Gradient trắng `135deg` `0.56 → 0.28 → 0.42`, `blur(20px) saturate(180%)`.
+- **`.liquid-glass-transparent`** (Sidebar Admin): Gradient trắng `160deg` `0.44 → 0.18 → 0.30`, `blur(20px) saturate(185%)`.
+- **`.liquid-glass-auth`** (Form `/login`, `/register`): Gradient trắng `135deg` `0.46 → 0.16 → 0.32`, `blur(22px) saturate(190%)`, kèm vệt sáng mép trên `::before` và ô nhập **`.liquid-glass-input`** (`0.56 → 0.34`, focus `0.82`).
+- **`.liquid-glass-elevated`** (Modal, Dropdown, Mobile Drawer đè lên nội dung): Gradient trắng `135deg` `0.80 → 0.64 → 0.74`, `blur(24px) saturate(175%)`.
+- **Kỷ luật bề mặt & chống đè khi cuộn:**
+  - Tương phản chữ ≥ 4.5:1 và **không bao giờ lồng 2 lớp `.liquid-glass` / card chồng vào nhau** (nội dung trong panel kính tách bằng khoảng trắng & đường kẻ mảnh `1px`).
+  - **Không đặt Navbar / Top Header kính ở chế độ `sticky top-0`** đè lên nội dung đang cuộn; dùng `relative z-30/40` trôi tự nhiên theo trang (chỉ Sidebar đặt cạnh nội dung mới dùng `lg:sticky lg:top-0 lg:h-screen`).
+  - **Preloader (`<MascotPreloader />`):** Mascot SVG nổi trực tiếp trên nền canvas + thanh tải mảnh `#1D4ED8`, **không bọc thêm card**.
 
 **Bản đồ tài nguyên `EnglishLabAI.Web/public/` bắt buộc dùng đúng ngữ cảnh:**
 - `/admin_background.png` → Nền toàn trang Admin (`/admin/*`) và nền ứng dụng chung (`.bg-app-canvas`).
 - `/background_login.png` → Nền toàn khung cho `/login` và `/register` (`.bg-auth-canvas`).
-- `/logo_text.png` → Logo ngang đầy đủ cho Navbar & Auth (kèm `mix-blend-multiply` trên bề mặt kính sáng).
-- `/logo.png` → Logo biểu tượng (Sidebar Admin, Footer, mobile) và nguồn sinh Favicon (`src/app/favicon.ico`, `src/app/icon.png`, `src/app/apple-icon.png`).
-- `/mascot.svg` (component `<BrandMascot />`) → Mascot vector chính thức cho Hero, Auth và các điểm nhấn thương hiệu có chủ đích.
+- `/logo_text.png` → Logo ngang nổi bật cho Navbar (`h-14 lg:h-16`), Sidebar Admin mở rộng (`h-14`) & Auth (`h-16 sm:h-20`), kèm `mix-blend-multiply`.
+- `/logo.png` → Logo biểu tượng (Sidebar thu gọn `h-12 w-12`, Navbar mobile `h-12 w-12`, Footer `h-11 w-11`) và nguồn sinh Favicon (`src/app/favicon.ico`, `src/app/icon.png`, `src/app/apple-icon.png`).
+- `/mascot.svg` (component `<BrandMascot />`) → Mascot vector chính thức cho Hero trang chủ, `<MascotPreloader />` (không bọc card) hoặc Empty State nổi bật (không đặt ở form Đăng nhập/Đăng ký).
 
 ### 1. Luật Chống "UI AI", Bo Góc Quá Đà & Lồng Card
 

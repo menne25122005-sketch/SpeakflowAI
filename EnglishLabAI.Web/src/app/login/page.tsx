@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
-import { BrandMascot } from "@/components/BrandMascot";
+import { MascotPreloader } from "@/components/MascotPreloader";
 import { useAuth } from "@/hooks/useAuth";
 import { parseApiError } from "@/lib/format";
 
@@ -56,16 +56,13 @@ function LoginFormContent() {
 
   return (
     <div className="w-full max-w-md">
-      <div className="liquid-glass rounded-lg p-6 sm:p-8">
+      <div className="liquid-glass-auth rounded-lg p-6 sm:p-8">
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3 flex items-center gap-3">
-            <BrandMascot className="h-14 w-14" alt="Mascot SpeakFlow AI" />
-            <img
-              src="/logo_text.png"
-              alt="SpeakFlow AI"
-              className="h-10 w-auto object-contain mix-blend-multiply"
-            />
-          </div>
+          <img
+            src="/logo_text.png"
+            alt="SpeakFlow AI"
+            className="mb-3 h-16 w-auto object-contain mix-blend-multiply sm:h-20"
+          />
           <h1 className="font-heading text-[24px] leading-[1.3] font-semibold text-slate-900">
             Đăng nhập tài khoản
           </h1>
@@ -97,7 +94,7 @@ function LoginFormContent() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="hocvien@example.com"
-              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+              className="liquid-glass-input h-10 w-full rounded-md px-3.5 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
             />
           </div>
 
@@ -113,7 +110,7 @@ function LoginFormContent() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Nhập mật khẩu..."
-              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+              className="liquid-glass-input h-10 w-full rounded-md px-3.5 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
             />
           </div>
 
@@ -142,13 +139,7 @@ function LoginFormContent() {
 
 export default function LoginPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="mx-auto max-w-md py-12 text-center text-sm text-slate-700">
-          Đang tải trang đăng nhập...
-        </div>
-      }
-    >
+    <Suspense fallback={<MascotPreloader label="Đang tải trang đăng nhập..." />}>
       <LoginFormContent />
     </Suspense>
   );

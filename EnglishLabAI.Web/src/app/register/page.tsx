@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
-import { BrandMascot } from "@/components/BrandMascot";
 import { useAuth } from "@/hooks/useAuth";
 import { parseApiError } from "@/lib/format";
 
@@ -53,16 +52,13 @@ export default function RegisterPage() {
 
   return (
     <div className="w-full max-w-md">
-      <div className="liquid-glass rounded-lg p-6 sm:p-8">
+      <div className="liquid-glass-auth rounded-lg p-6 sm:p-8">
         <div className="mb-5 flex flex-col items-center text-center">
-          <div className="mb-3 flex items-center gap-3">
-            <BrandMascot className="h-14 w-14" alt="Mascot SpeakFlow AI" />
-            <img
-              src="/logo_text.png"
-              alt="SpeakFlow AI"
-              className="h-10 w-auto object-contain mix-blend-multiply"
-            />
-          </div>
+          <img
+            src="/logo_text.png"
+            alt="SpeakFlow AI"
+            className="mb-2.5 h-16 w-auto object-contain mix-blend-multiply sm:h-20"
+          />
           <h1 className="font-heading text-[24px] leading-[1.3] font-semibold text-slate-900">
             Đăng ký tài khoản học viên
           </h1>
@@ -95,7 +91,7 @@ export default function RegisterPage() {
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Nguyễn Văn A"
-              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+              className="liquid-glass-input h-10 w-full rounded-md px-3.5 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
             />
           </div>
 
@@ -111,7 +107,7 @@ export default function RegisterPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="hocvien@example.com"
-              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+              className="liquid-glass-input h-10 w-full rounded-md px-3.5 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
             />
           </div>
 
@@ -126,7 +122,7 @@ export default function RegisterPage() {
               value={phoneNumber}
               onChange={(e) => setPhoneNumber(e.target.value)}
               placeholder="0901234567"
-              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+              className="liquid-glass-input h-10 w-full rounded-md px-3.5 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
             />
           </div>
 
@@ -142,7 +138,7 @@ export default function RegisterPage() {
               maxLength={100}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+              className="liquid-glass-input h-10 w-full rounded-md px-3.5 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
             />
           </div>
 
@@ -157,7 +153,7 @@ export default function RegisterPage() {
               minLength={6}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+              className="liquid-glass-input h-10 w-full rounded-md px-3.5 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
             />
           </div>
 
