@@ -3,11 +3,13 @@ import { BrandMascot } from "./BrandMascot";
 interface MascotPreloaderProps {
   label?: string;
   fullScreen?: boolean;
+  canvasClass?: "bg-app-canvas" | "bg-student-canvas" | "bg-auth-canvas";
 }
 
 export function MascotPreloader({
   label = "Đang tải SpeakFlow AI...",
   fullScreen = false,
+  canvasClass = "bg-student-canvas",
 }: MascotPreloaderProps) {
   return (
     <div
@@ -15,7 +17,7 @@ export function MascotPreloader({
       aria-live="polite"
       className={
         fullScreen
-          ? "bg-app-canvas fixed inset-0 z-50 flex flex-col items-center justify-center px-4 text-center"
+          ? `${canvasClass} fixed inset-0 z-50 flex flex-col items-center justify-center px-4 text-center`
           : "flex min-h-[45vh] w-full flex-col items-center justify-center px-4 py-10 text-center"
       }
     >

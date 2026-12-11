@@ -79,7 +79,8 @@ Mọi component bề mặt cấp 1 trong toàn hệ thống (Navbar, Sidebar Adm
   - **Preloader (`<MascotPreloader />`):** Mascot SVG nổi trực tiếp trên nền canvas kèm thanh tiến trình mảnh `#1D4ED8`, **tuyệt đối không bọc thêm khung card/popup** quanh Mascot.
 
 **Ảnh nền & Tài nguyên nhận diện bắt buộc trong `EnglishLabAI.Web/public/`:**
-- **Nền khu vực Quản trị (`/admin/*`) & nền ứng dụng chung:** `/admin_background.png` (class `.bg-app-canvas`, `background-size: cover`, `background-attachment: fixed`).
+- **Nền khu vực Quản trị (`/admin/*`):** `/admin_background.png` (class `.bg-app-canvas`, `background-size: cover`, `background-attachment: fixed`).
+- **Nền khu vực Học viên & Công khai (`/`, `/courses`, `/my-courses`, `/learn/*`, `/my-orders`, `/my-certificates`, `/learning-history`, `/profile`):** `/hocvien_background.png` (class `.bg-student-canvas`, `background-size: cover`, `background-attachment: fixed`).
 - **Nền khu vực Xác thực (`/login`, `/register`):** `/background_login.png` (class `.bg-auth-canvas`, phủ toàn khung để panel kính nổi ở trung tâm).
 - **Logo đầy đủ có chữ (Navbar / Sidebar Admin mở rộng / Auth):** `/logo_text.png` (đã cắt sạch viền trắng thừa theo tỷ lệ `1200×293` để hiển thị to, sắc nét, rõ thương hiệu; dùng `mix-blend-multiply` trên nền kính sáng):
   - **Sidebar Admin mở rộng:** **Bắt buộc căn giữa** (`justify-center`) trong header `h-[76px]`, kích thước `w-full max-w-[216px] max-h-[54px]`.

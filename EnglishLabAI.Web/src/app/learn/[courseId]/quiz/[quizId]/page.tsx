@@ -100,7 +100,10 @@ function QuizRoomContent() {
   }, [quizIdNum, reviewAttemptId]);
 
   useEffect(() => {
-    void loadQuizOrReview();
+    const timer = window.setTimeout(() => {
+      void loadQuizOrReview();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadQuizOrReview]);
 
   const executeSubmit = useCallback(async () => {

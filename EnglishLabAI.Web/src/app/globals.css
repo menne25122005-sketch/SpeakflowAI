@@ -122,6 +122,15 @@
   background-attachment: fixed;
 }
 
+.bg-student-canvas {
+  background-color: var(--background);
+  background-image: url("/hocvien_background.png");
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
 .bg-auth-canvas {
   background-color: var(--background);
   background-image: url("/background_login.png");

@@ -22,6 +22,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     return (
       <MascotPreloader
         fullScreen
+        canvasClass={
+          isAdminRoute
+            ? "bg-app-canvas"
+            : isAuthRoute
+              ? "bg-auth-canvas"
+              : "bg-student-canvas"
+        }
         label={isAdminRoute ? "Đang tải khu vực quản trị..." : "Đang tải SpeakFlow AI..."}
       />
     );
@@ -29,7 +36,15 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (isAdminRoute) {
     return (
-      <Suspense fallback={<MascotPreloader fullScreen label="Đang tải khu vực quản trị..." />}>
+      <Suspense
+        fallback={
+          <MascotPreloader
+            fullScreen
+            canvasClass="bg-app-canvas"
+            label="Đang tải khu vực quản trị..."
+          />
+        }
+      >
         {children}
       </Suspense>
     );
@@ -38,7 +53,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div
       className={`flex h-dvh flex-col overflow-hidden print:h-auto print:overflow-visible ${
-        isAuthRoute ? "bg-auth-canvas" : "bg-app-canvas"
+        isAuthRoute ? "bg-auth-canvas" : "bg-student-canvas"
       }`}
     >
       <Navbar />

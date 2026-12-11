@@ -125,7 +125,8 @@ Mọi component bề mặt cấp 1 **bắt buộc sử dụng hệ vật liệu 
   - **Preloader (`<MascotPreloader />`):** Mascot SVG nổi trực tiếp trên nền canvas + thanh tải mảnh `#1D4ED8`, **không bọc thêm card**.
 
 **Bản đồ tài nguyên `EnglishLabAI.Web/public/` bắt buộc dùng đúng ngữ cảnh:**
-- `/admin_background.png` → Nền toàn trang Admin (`/admin/*`) và nền ứng dụng chung (`.bg-app-canvas`).
+- `/admin_background.png` → Nền toàn trang Quản trị Admin (`/admin/*`, `.bg-app-canvas`).
+- `/hocvien_background.png` → Nền toàn trang Học viên & Công khai (`/`, `/courses`, `/my-*`, `/learn/*`, `/profile`, `.bg-student-canvas`).
 - `/background_login.png` → Nền toàn khung cho `/login` và `/register` (`.bg-auth-canvas`).
 - `/logo_text.png` → Logo ngang đã cắt gọn viền trắng (`1200×293`, rõ thương hiệu, kèm `mix-blend-multiply`): Sidebar Admin mở rộng **căn giữa** (`w-full max-w-[216px] max-h-[54px]`), Navbar (`h-10 lg:h-11`), Auth căn giữa (`h-11 sm:h-12 max-w-[230px]`).
 - `/logo.png` → Logo biểu tượng đã cắt gọn (`512×481`; Sidebar thu gọn căn giữa `h-11 w-11`, Navbar mobile `h-10 w-10`, Footer `h-9 w-9`) và nguồn sinh Favicon (`src/app/favicon.ico`, `src/app/icon.png`, `src/app/apple-icon.png`).
