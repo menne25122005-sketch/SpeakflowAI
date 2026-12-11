@@ -76,12 +76,12 @@ export function Navbar() {
             <img
               src="/logo.png"
               alt="SpeakFlow AI"
-              className="h-12 w-12 object-contain mix-blend-multiply sm:hidden"
+              className="h-10 w-10 object-contain mix-blend-multiply sm:hidden"
             />
             <img
               src="/logo_text.png"
               alt="SpeakFlow AI"
-              className="hidden h-14 w-auto object-contain mix-blend-multiply sm:block lg:h-16"
+              className="hidden h-10 w-auto object-contain mix-blend-multiply sm:block lg:h-11"
             />
           </Link>
 

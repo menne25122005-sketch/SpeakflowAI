@@ -57,7 +57,7 @@ export default function RegisterPage() {
           <img
             src="/logo_text.png"
             alt="SpeakFlow AI"
-            className="-my-1 mb-2 h-14 w-auto object-contain mix-blend-multiply sm:h-16"
+            className="mb-3 h-11 w-auto max-w-[230px] object-contain mix-blend-multiply sm:h-12"
           />
           <h1 className="font-heading text-[22px] leading-[1.3] font-semibold text-slate-900">
             Đăng ký tài khoản học viên

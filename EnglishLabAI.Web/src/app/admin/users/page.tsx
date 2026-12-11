@@ -97,22 +97,23 @@ export default function AdminUsersPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void loadUsers(search, statusFilter, page);
-    }, 0);
+    }, search.trim() ? 300 : 0);
     return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page]);
+  }, [search, statusFilter, page, loadUsers]);
 
   function handleFilterSubmit(e: FormEvent) {
     e.preventDefault();
-    setPage(1);
-    void loadUsers(search, statusFilter, 1);
+    if (page !== 1) {
+      setPage(1);
+    } else {
+      void loadUsers(search, statusFilter, 1);
+    }
   }
 
   function handleReset() {
     setSearch("");
     setStatusFilter("");
     setPage(1);
-    void loadUsers("", "", 1);
   }
 
   async function handleOpenEdit(userId: number) {
@@ -213,7 +214,10 @@ export default function AdminUsersPage() {
             </label>
             <AdminSearchInput
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Nhập từ khóa tìm kiếm..."
             />
           </div>
@@ -222,7 +226,10 @@ export default function AdminUsersPage() {
             <label className="mb-1.5 block text-xs font-semibold text-slate-600">Trạng thái</label>
             <AdminSelect
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as UserStatus | "")}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as UserStatus | "");
+                setPage(1);
+              }}
             >
               <option value="">Tất cả trạng thái</option>
               <option value="Active">Đang hoạt động (Active)</option>
@@ -230,12 +237,12 @@ export default function AdminUsersPage() {
             </AdminSelect>
           </div>
 
-          <div className="flex items-end gap-2 md:col-span-3">
-            <AdminButton type="submit" size="md" className="flex-1">
-              Lọc
-            </AdminButton>
+          <div className="flex items-end justify-end gap-2 md:col-span-3">
             <AdminButton type="button" variant="secondary" size="md" onClick={handleReset}>
               Đặt lại
+            </AdminButton>
+            <AdminButton type="submit" size="md" className="flex-1">
+              Lọc
             </AdminButton>
           </div>
         </form>

@@ -112,10 +112,10 @@ export default function AdminCoursesPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void loadCourses("", "", "");
-    }, 0);
+      void loadCourses(search, statusFilter, levelFilter);
+    }, search.trim() ? 300 : 0);
     return () => window.clearTimeout(timer);
-  }, [loadCourses]);
+  }, [search, statusFilter, levelFilter, loadCourses]);
 
   const totalPages = Math.max(1, Math.ceil(courses.length / PAGE_SIZE));
   const pagedCourses = useMemo(() => {
@@ -132,7 +132,6 @@ export default function AdminCoursesPage() {
     setSearch("");
     setStatusFilter("");
     setLevelFilter("");
-    void loadCourses("", "", "");
   }
 
   async function handleChangeStatus(courseId: number, newStatus: CourseStatus) {
@@ -252,12 +251,12 @@ export default function AdminCoursesPage() {
             </AdminSelect>
           </div>
 
-          <div className="flex items-end gap-2 md:col-span-2">
-            <AdminButton type="submit" size="md" className="flex-1">
-              Lọc
-            </AdminButton>
+          <div className="flex items-end justify-end gap-2 md:col-span-2">
             <AdminButton type="button" variant="secondary" size="md" onClick={handleReset}>
               Đặt lại
+            </AdminButton>
+            <AdminButton type="submit" size="md" className="flex-1">
+              Lọc
             </AdminButton>
           </div>
         </form>

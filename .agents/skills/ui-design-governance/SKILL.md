@@ -112,21 +112,22 @@ Chấm phương án đã hiệu chỉnh theo bảng cổng chặn 6 tiêu chí:
 
 ### 0.2. Bắt Buộc Liquid Glass Phẳng Tinh Tế, Nền & Tài Nguyên Thương Hiệu (`EnglishLabAI.Web/public`)
 
-Mọi component bề mặt cấp 1 **bắt buộc sử dụng hệ vật liệu Liquid Glass phẳng, mảnh, bóng cực nhẹ** trong `globals.css` (**CẤM đổ bóng dày, CẤM viền vát nổi 3D nhiều lớp gây cảm giác nhựa**):
-- **`.liquid-glass`** (Card, KPI, Bảng): `rgba(255, 255, 255, 0.50)`, `blur(18px) saturate(155%)`, 1 viền mảnh `rgba(226, 232, 240, 0.80)`, bóng cực nhẹ `0 2px 12px rgba(15, 23, 42, 0.035)`.
-- **`.liquid-glass-transparent`** (Navbar, Sidebar Admin, Top Header Admin, Footer): `rgba(255, 255, 255, 0.42)`, `blur(18px) saturate(160%)`, **`box-shadow: none`** (không đổ bóng đục lên nội dung).
-- **`.liquid-glass-auth`** (Form `/login`, `/register`): `rgba(255, 255, 255, 0.36)`, `blur(18px) saturate(165%)`, viền sáng `rgba(255, 255, 255, 0.78)`, bóng nhẹ `0 6px 24px rgba(15, 23, 42, 0.05)`, kèm ô nhập **`.liquid-glass-input`** phẳng hoàn toàn (`box-shadow: none`).
-- **`.liquid-glass-elevated`** (Modal, Dropdown, Mobile Drawer): `rgba(255, 255, 255, 0.84)`, `blur(20px)`, bóng gọn `0 10px 28px rgba(15, 23, 42, 0.08)`.
-- **Kỷ luật bề mặt & chống đè khi cuộn:**
+Mọi component bề mặt cấp 1 **bắt buộc sử dụng hệ vật liệu Liquid Glass trong sáng, phẳng, nhẹ bóng** trong `globals.css` (**CẤM ám xám đục, CẤM đổ bóng dày/viền nhựa 3D**):
+- **`.liquid-glass`** (Card, KPI, Bảng, Form công khai): `rgba(255, 255, 255, 0.34)`, `blur(18px) saturate(175%) brightness(1.06)`, viền sáng trắng `rgba(255, 255, 255, 0.82)`, bóng cực nhẹ `0 2px 14px rgba(15, 23, 42, 0.035)`.
+- **`.liquid-glass-transparent`** (Navbar, Sidebar Admin, Top Header Admin, Footer): `rgba(255, 255, 255, 0.30)`, `blur(18px) saturate(175%) brightness(1.05)`, **`box-shadow: none`**.
+- **`.liquid-glass-auth`** (Form `/login`, `/register`): `rgba(255, 255, 255, 0.24)`, `blur(18px) saturate(180%) brightness(1.06)`, viền trắng `rgba(255, 255, 255, 0.88)`, bóng nhẹ `0 6px 24px rgba(15, 23, 42, 0.045)`, kèm ô nhập **`.liquid-glass-input`** phẳng sáng (`rgba(255, 255, 255, 0.50)`, `box-shadow: none`).
+- **`.liquid-glass-elevated`** (Dropdown Thông báo/Tài khoản, Menu `⋮`, Modal, Dialog, Mobile Drawer): **`rgba(255, 255, 255, 0.96)`**, `blur(20px)`, bóng gọn `0 12px 32px rgba(15, 23, 42, 0.12)` — bắt buộc đủ độ đục để **không bao giờ xuyên/đè chữ phía sau**.
+- **Kỷ luật bề mặt, Header & KPI Strip:**
   - Tương phản chữ ≥ 4.5:1 và **không bao giờ lồng 2 lớp `.liquid-glass` / card chồng vào nhau** (nội dung trong panel kính tách bằng khoảng trắng & đường kẻ mảnh `1px`).
+  - Cụm nút trên Top Header (Collapse, Thông báo, Tài khoản) bắt buộc cao đều `h-10`, nền kính nhẹ đồng bộ, không cắt tên cụt xấu; dải KPI 1 khối phải chia vạch `1px` đều ở mọi cột (không mất vạch hoặc lặp vạch `2px`).
   - **Cố định Navbar/Header không đè nội dung (App-Shell Scroll Container):** Dùng khung ngoài `h-dvh overflow-hidden` (`print:h-auto print:overflow-visible`), giữ Navbar/Top Header cố định `shrink-0 relative z-30/40` và cho phần nội dung cuộn độc lập bên dưới (`flex-1 min-h-0 overflow-y-auto`, reset `scrollTop = 0` khi đổi route) để thanh điều hướng luôn hiện mà nội dung không bao giờ trượt ra sau lớp kính.
   - **Preloader (`<MascotPreloader />`):** Mascot SVG nổi trực tiếp trên nền canvas + thanh tải mảnh `#1D4ED8`, **không bọc thêm card**.
 
 **Bản đồ tài nguyên `EnglishLabAI.Web/public/` bắt buộc dùng đúng ngữ cảnh:**
 - `/admin_background.png` → Nền toàn trang Admin (`/admin/*`) và nền ứng dụng chung (`.bg-app-canvas`).
 - `/background_login.png` → Nền toàn khung cho `/login` và `/register` (`.bg-auth-canvas`).
-- `/logo_text.png` → Logo ngang nổi bật cho Navbar (`h-14 lg:h-16`), Sidebar Admin mở rộng (`h-14`) & Auth (`h-16 sm:h-20`), kèm `mix-blend-multiply`.
-- `/logo.png` → Logo biểu tượng (Sidebar thu gọn `h-12 w-12`, Navbar mobile `h-12 w-12`, Footer `h-11 w-11`) và nguồn sinh Favicon (`src/app/favicon.ico`, `src/app/icon.png`, `src/app/apple-icon.png`).
+- `/logo_text.png` → Logo ngang đã cắt gọn viền trắng (`1200×293`, rõ thương hiệu, kèm `mix-blend-multiply`): Sidebar Admin mở rộng **căn giữa** (`w-full max-w-[216px] max-h-[54px]`), Navbar (`h-10 lg:h-11`), Auth căn giữa (`h-11 sm:h-12 max-w-[230px]`).
+- `/logo.png` → Logo biểu tượng đã cắt gọn (`512×481`; Sidebar thu gọn căn giữa `h-11 w-11`, Navbar mobile `h-10 w-10`, Footer `h-9 w-9`) và nguồn sinh Favicon (`src/app/favicon.ico`, `src/app/icon.png`, `src/app/apple-icon.png`).
 - `/mascot.svg` (component `<BrandMascot />`) → Mascot vector chính thức cho Hero trang chủ, `<MascotPreloader />` (không bọc card) hoặc Empty State nổi bật (không đặt ở form Đăng nhập/Đăng ký).
 
 ### 1. Luật Chống "UI AI", Bo Góc Quá Đà & Lồng Card
@@ -140,17 +141,16 @@ Mọi component bề mặt cấp 1 **bắt buộc sử dụng hệ vật liệu 
 | Eyebrow ALL-CAPS trên mọi tiêu đề, dấu `→` ở cuối mọi nút, emoji làm icon | Tiêu đề trực diện bằng sentence case, ngôn ngữ tự nhiên; icon SVG đồng bộ kích thước/nét vẽ (stroke) |
 | Hiệu ứng fade-in/slide-up từng khối, card nảy lên (`hover:-translate-y-1`) khi rê chuột | Chuyển đổi màu nền/viền tinh tế `100–150ms` để báo phản hồi tương tác; tôn trọng `prefers-reduced-motion` |
 
-### 2. Luật Thuận Tiện & Ít Thao Tác (Low-Friction UX)
-- **Ưu tiên 1–2 thao tác:** Hành động phổ biến nhất đặt ngay tầm mắt (primary button duy nhất mỗi vùng, inline action hoặc menu gọn không quá 1 tầng).
-- **Giữ nguyên ngữ cảnh:** Dùng slide-over drawer, inline expansion hoặc modal gọn cho tác vụ xem/sửa nhanh để người dùng không mất vị trí cuộn hay bộ lọc đang dùng.
-- **Tự động hóa thao tác lặp:**
-  - Tự động `focus` vào ô nhập đầu tiên khi mở form/modal hoặc khi nhấn nút thêm mới.
-  - Điền sẵn giá trị mặc định hợp lý (ví dụ: ngày hiện tại, khóa học đang chọn, trạng thái mặc định).
-  - Cho phép tìm kiếm/lọc ngay khi gõ (debounce nhẹ) hoặc bấm `Enter`, kèm nút xóa nhanh bộ lọc trong 1 click.
-- **Giảm tải nhận thức:**
-  - Hiển thị tiến trình/trạng thái rõ ràng (đang lưu, đã lưu, lỗi cụ thể ngay tại trường bị sai).
-  - Chỉ hỏi xác nhận (Confirm Dialog) với hành động phá hủy/rủi ro cao; không làm phiền bằng popup xác nhận cho thao tác an toàn.
-  - Ngôn ngữ nút hành động nhất quán và chủ động ("Lưu khóa học", "Xuất bản", "Hủy bỏ").
+### 2. Luật Thuận Tiện, Tìm Kiếm, Phân Trang & Thứ Tự Button Bắt Buộc
+- **Tìm kiếm thuận tiện nhất:** Mọi ô tìm kiếm dùng `AdminSearchInput` có phím tắt `/` hoặc `Ctrl+K` (gợi ý `<kbd>/</kbd>`), nút xóa nhanh `×`, `Esc` xóa nhanh/blur, và tự lọc debounce `300ms` khi gõ + lọc tức thì khi đổi Select.
+- **Chân bảng phân trang bắt buộc (Không cụt chân):** Mọi bảng dữ liệu bắt buộc gắn `footer={<AdminPagination ... />}` và **luôn hiển thị kể cả khi `totalPages <= 1`** (`Trang X / Y · Tổng Z <đối tượng>` bên trái; `[Trước]` → `[Số trang]` → `[Sau]` bên phải).
+- **Thứ tự Button BẮT BUỘC (tuyệt đối không đảo ngược):**
+  1. **Page Header (góc phải, trái → phải):** `[Phụ / Làm mới (Secondary)]` → `[Phụ nổi bật]` → **`[Hành động chính duy nhất (Primary — ngoài cùng phải)]`**.
+  2. **Filter Bar (trái → phải):** `[Ô tìm kiếm]` → `[Select lọc]` → **`[Đặt lại (Secondary)]`** → **`[Lọc / Xem báo cáo (Primary)]`**.
+  3. **Form / Modal / Drawer / Confirm Dialog Footer (căn phải):** `[Quay lại / Lưu nháp]` → **`[Hủy / Đóng (Secondary)]`** → **`[Lưu / Tạo / Xuất bản / Xóa (Primary/Danger — ngoài cùng phải)]`**.
+  4. **Row Action Menu (`⋮`, trên → dưới):** `Xem chi tiết` → `Chỉnh sửa / Nội dung` → `Nhân bản` → `Đổi trạng thái` → *(vạch ngăn `1px`)* → **`Hành động phá hủy màu đỏ (Xóa / Thu hồi)`**.
+  5. **Table Footer Pagination:** Trái `Trang X / Y · Tổng Z` | Phải `[Trước]` → `[Số trang]` → `[Sau]`.
+- **Ưu tiên 1–2 thao tác & Giảm tải nhận thức:** Auto-focus ô nhập đầu tiên khi mở form/modal; giữ nguyên ngữ cảnh cuộn; chỉ hỏi xác nhận (Confirm Dialog) cho hành động phá hủy/rủi ro cao.
 
 ### 3. Luật Thao Tác Bàn Phím & Phím Tắt (Keyboard-First Specification)
 

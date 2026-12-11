@@ -10,6 +10,7 @@ import {
   AdminEmptyState,
   AdminInput,
   AdminPageHeader,
+  AdminPagination,
   AdminSelect,
   AdminStatCard,
   AdminTableContainer,
@@ -175,6 +176,20 @@ export default function AdminReportsPage() {
   }
 
   // Computed real chart datasets from API response
+  const [courseReportPage, setCourseReportPage] = useState(1);
+  const COURSE_REPORT_PAGE_SIZE = 10;
+
+  const courseReportTotalPages = Math.max(
+    1,
+    Math.ceil((report?.courseReports.length ?? 0) / COURSE_REPORT_PAGE_SIZE),
+  );
+  const safeCourseReportPage = Math.min(courseReportPage, courseReportTotalPages);
+  const pagedCourseReports = useMemo(() => {
+    if (!report) return [];
+    const start = (safeCourseReportPage - 1) * COURSE_REPORT_PAGE_SIZE;
+    return report.courseReports.slice(start, start + COURSE_REPORT_PAGE_SIZE);
+  }, [report, safeCourseReportPage]);
+
   const maxPeriodRevenue = useMemo(
     () => (report ? Math.max(1, ...report.revenueByPeriod.map((p) => p.revenue)) : 1),
     [report],
@@ -934,7 +949,17 @@ export default function AdminReportsPage() {
           </section>
 
           {/* ==================== BẢNG CHI TIẾT THEO TỪNG KHÓA HỌC ==================== */}
-          <AdminTableContainer>
+          <AdminTableContainer
+            footer={
+              <AdminPagination
+                page={safeCourseReportPage}
+                totalPages={courseReportTotalPages}
+                totalItems={report.courseReports.length}
+                itemLabel="khóa học"
+                onPageChange={setCourseReportPage}
+              />
+            }
+          >
             <AdminCardHeader
               title="Bảng tổng hợp chi tiết theo từng khóa học"
               subtitle={`${report.courseReports.length} khóa học trong phạm vi báo cáo`}
@@ -968,7 +993,7 @@ export default function AdminReportsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {report.courseReports.map((item) => (
+                  {pagedCourseReports.map((item) => (
                     <tr key={item.courseId} className="transition-colors hover:bg-slate-50/80">
                       <td className="px-5 py-3.5">
                         <p className="font-semibold text-slate-900">{item.courseTitle}</p>
@@ -994,12 +1019,12 @@ export default function AdminReportsPage() {
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="mx-auto w-28">
-                          <div className="mb-1 text-center font-bold text-indigo-700 tabular-nums">
+                          <div className="mb-1 text-center font-bold text-blue-700 tabular-nums">
                             {item.completionRatePercent}%
                           </div>
                           <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                             <div
-                              className="h-full rounded-full bg-indigo-600"
+                              className="h-full rounded-full bg-blue-700"
                               style={{ width: `${Math.min(100, item.completionRatePercent)}%` }}
                             />
                           </div>

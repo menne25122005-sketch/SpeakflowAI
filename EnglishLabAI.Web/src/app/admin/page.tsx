@@ -95,64 +95,89 @@ export default function AdminDashboardPage() {
         description="Toàn cảnh doanh thu, học viên và hiệu quả khóa học trên SpeakFlow AI."
       />
 
-      {/* Unified KPI Metric Strip — 1 bề mặt kính phẳng, chia 4 cột bằng vạch mảnh 1px */}
-      <section className="liquid-glass rounded-lg">
-        <div className="grid divide-y divide-slate-200/75 sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x">
-          <div className="p-5 sm:border-r sm:border-b sm:border-slate-200/75 xl:border-r-0 xl:border-b-0">
-            <div className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              <p className="text-xs font-medium text-slate-700">Tổng doanh thu (Paid)</p>
+      {/* Unified KPI Metric Strip — 1 bề mặt kính phẳng, đủ vạch chia đều 1px giữa mọi cột */}
+      <section className="liquid-glass overflow-hidden rounded-lg">
+        <div className="grid grid-cols-1 divide-y divide-slate-200/80 sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4">
+          <Link
+            href="/admin/orders"
+            className="group block px-5 py-4 transition-colors hover:bg-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700 sm:border-r sm:border-b sm:border-slate-200/80 xl:border-b-0"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                Tổng doanh thu (Paid)
+              </span>
             </div>
-            <p className="mt-2 truncate text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+            <p className="font-heading mt-2.5 truncate text-[26px] leading-tight font-bold tracking-tight text-slate-900 tabular-nums transition-colors group-hover:text-blue-700">
               {data.totalRevenue > 0 ? formatCurrencyVnd(data.totalRevenue) : "0 đ"}
             </p>
             <p className="mt-1.5 text-xs text-slate-700">
               {data.paidOrders} / {data.totalOrders} đơn hàng đã thanh toán
             </p>
-          </div>
+          </Link>
 
-          <div className="p-5 sm:border-b sm:border-slate-200/75 xl:border-b-0">
-            <div className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-blue-700" />
-              <p className="text-xs font-medium text-slate-700">Lượt học đang hiệu lực</p>
+          <Link
+            href="/admin/reports"
+            className="group block px-5 py-4 transition-colors hover:bg-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700 sm:border-b sm:border-slate-200/80 xl:border-r xl:border-b-0"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                <span className="h-2 w-2 rounded-full bg-blue-700" />
+                Lượt học đang hiệu lực
+              </span>
             </div>
-            <p className="mt-2 truncate text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+            <p className="font-heading mt-2.5 truncate text-[26px] leading-tight font-bold tracking-tight text-slate-900 tabular-nums transition-colors group-hover:text-blue-700">
               {enrolledCount.toLocaleString("vi-VN")}
             </p>
             <p className="mt-1.5 text-xs text-slate-700">
               {inProgressCount} đang học · {completedCount} hoàn thành ({completionRate}%)
             </p>
-          </div>
+          </Link>
 
-          <div className="p-5 sm:border-r sm:border-slate-200/75 xl:border-r-0">
-            <div className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-blue-700" />
-              <p className="text-xs font-medium text-slate-700">Khóa học &amp; Học viên</p>
+          <Link
+            href="/admin/courses"
+            className="group block px-5 py-4 transition-colors hover:bg-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700 sm:border-r sm:border-slate-200/80"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                <span className="h-2 w-2 rounded-full bg-blue-700" />
+                Khóa học &amp; Học viên
+              </span>
             </div>
-            <p className="mt-2 truncate text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+            <p className="font-heading mt-2.5 truncate text-[26px] leading-tight font-bold tracking-tight text-slate-900 tabular-nums transition-colors group-hover:text-blue-700">
               {data.totalCourses} khóa · {data.totalStudents} HV
             </p>
             <p className="mt-1.5 text-xs text-slate-700">
               {data.publishedCourses} đang xuất bản · {data.activeStudents} HV hoạt động
             </p>
-          </div>
+          </Link>
 
-          <div className="p-5">
-            <div className="flex items-center gap-2">
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  data.pendingAiDrafts > 0 ? "bg-amber-700" : "bg-blue-700"
-                }`}
-              />
-              <p className="text-xs font-medium text-slate-700">AI Gemini &amp; Chứng chỉ</p>
+          <Link
+            href="/admin/ai-questions"
+            className="group block px-5 py-4 transition-colors hover:bg-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    data.pendingAiDrafts > 0 ? "bg-amber-700" : "bg-blue-700"
+                  }`}
+                />
+                AI Gemini &amp; Chứng chỉ
+              </span>
+              {data.pendingAiDrafts > 0 && (
+                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.06em] text-amber-800 uppercase">
+                  Cần duyệt
+                </span>
+              )}
             </div>
-            <p className="mt-2 truncate text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+            <p className="font-heading mt-2.5 truncate text-[26px] leading-tight font-bold tracking-tight text-slate-900 tabular-nums transition-colors group-hover:text-blue-700">
               {data.pendingAiDrafts} chờ duyệt
             </p>
             <p className="mt-1.5 text-xs text-slate-700">
               {data.totalCertificates} chứng chỉ hợp lệ đã cấp
             </p>
-          </div>
+          </Link>
         </div>
       </section>
 

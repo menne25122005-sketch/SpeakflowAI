@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type ChangeEvent,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -260,18 +261,115 @@ export function AdminStatCard({
 // FORM CONTROLS (INPUT, SEARCH, SELECT)
 // ============================================================================
 
+export interface AdminSearchInputProps extends InputHTMLAttributes<HTMLInputElement> {
+  onClear?: () => void;
+  enableShortcut?: boolean;
+}
+
 export function AdminSearchInput({
   className = "",
+  value,
+  onChange,
+  onClear,
+  onKeyDown,
+  enableShortcut = true,
   ...props
-}: InputHTMLAttributes<HTMLInputElement>) {
+}: AdminSearchInputProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const hasValue = typeof value === "string" ? value.length > 0 : Boolean(value);
+
+  useEffect(() => {
+    if (!enableShortcut) return;
+
+    function handleGlobalKeyDown(e: KeyboardEvent) {
+      if (e.isComposing || e.keyCode === 229) return;
+      const el = inputRef.current;
+      if (!el || el.offsetParent === null || el.disabled) return;
+
+      const openDialog = document.querySelector('[role="dialog"], [role="alertdialog"]');
+      if (openDialog && !openDialog.contains(el)) return;
+
+      const isCtrlK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k";
+      const isSlash = e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (!isCtrlK && !isSlash) return;
+
+      const target = e.target as HTMLElement | null;
+      if (
+        isSlash &&
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      e.preventDefault();
+      el.focus();
+      el.select();
+    }
+
+    window.addEventListener("keydown", handleGlobalKeyDown);
+    return () => window.removeEventListener("keydown", handleGlobalKeyDown);
+  }, [enableShortcut]);
+
+  function triggerClear() {
+    if (onClear) {
+      onClear();
+    } else if (onChange && inputRef.current) {
+      const synthetic = {
+        target: { value: "" },
+        currentTarget: { value: "" },
+      } as ChangeEvent<HTMLInputElement>;
+      onChange(synthetic);
+    }
+    inputRef.current?.focus();
+  }
+
   return (
     <div className={`relative ${className}`}>
       <IconSearch className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
       <input
+        ref={inputRef}
         type="text"
-        className="h-10 w-full rounded-md border border-slate-200 bg-white/90 pr-3.5 pl-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+        value={value}
+        onChange={onChange}
+        onKeyDown={(e) => {
+          onKeyDown?.(e);
+          if (e.defaultPrevented || e.nativeEvent.isComposing) return;
+          if (e.key === "Escape") {
+            if (hasValue) {
+              e.preventDefault();
+              triggerClear();
+            } else {
+              inputRef.current?.blur();
+            }
+          }
+        }}
+        className="h-10 w-full rounded-md border border-slate-200 bg-white/90 pr-10 pl-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
         {...props}
       />
+      {hasValue ? (
+        <button
+          type="button"
+          onClick={triggerClear}
+          aria-label="Xóa từ khóa tìm kiếm"
+          title="Xóa tìm kiếm (Esc)"
+          className="absolute top-1/2 right-2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+        >
+          <IconClose className="h-3.5 w-3.5" />
+        </button>
+      ) : (
+        enableShortcut && (
+          <kbd
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border border-slate-200 bg-slate-50/90 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 sm:inline-block"
+          >
+            /
+          </kbd>
+        )
+      )}
     </div>
   );
 }
@@ -324,6 +422,20 @@ export function AdminTableContainer({
   );
 }
 
+function buildPaginationPages(current: number, total: number): Array<number | "ellipsis"> {
+  if (total <= 5) {
+    return Array.from({ length: total }, (_, idx) => idx + 1);
+  }
+  const pages: Array<number | "ellipsis"> = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  if (start > 2) pages.push("ellipsis");
+  for (let p = start; p <= end; p += 1) pages.push(p);
+  if (end < total - 1) pages.push("ellipsis");
+  pages.push(total);
+  return pages;
+}
+
 export function AdminPagination({
   page,
   totalPages,
@@ -337,38 +449,66 @@ export function AdminPagination({
   itemLabel?: string;
   onPageChange: (nextPage: number) => void;
 }) {
-  if (totalPages <= 1) return null;
+  const safeTotalPages = Math.max(1, totalPages);
+  const safePage = Math.min(Math.max(1, page), safeTotalPages);
+  const pageNumbers = buildPaginationPages(safePage, safeTotalPages);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-4 py-3 text-xs text-slate-600">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/75 bg-white/40 px-4 py-3 text-xs text-slate-700">
       <span>
-        Trang <strong className="text-slate-900">{page}</strong> /{" "}
-        <strong className="text-slate-900">{totalPages}</strong> · Tổng{" "}
+        Trang <strong className="text-slate-900 tabular-nums">{safePage}</strong> /{" "}
+        <strong className="text-slate-900 tabular-nums">{safeTotalPages}</strong> · Tổng{" "}
         <strong className="text-slate-900 tabular-nums">{totalItems.toLocaleString("vi-VN")}</strong>{" "}
         {itemLabel}
       </span>
-      <div className="flex items-center gap-1.5">
+      <nav aria-label="Phân trang bảng dữ liệu" className="flex items-center gap-1">
         <AdminButton
           type="button"
           variant="secondary"
           size="xs"
-          disabled={page <= 1}
-          onClick={() => onPageChange(Math.max(1, page - 1))}
+          disabled={safePage <= 1}
+          onClick={() => onPageChange(Math.max(1, safePage - 1))}
         >
           <IconChevronLeft className="h-3.5 w-3.5" />
           <span>Trước</span>
         </AdminButton>
+
+        <div className="hidden items-center gap-1 sm:flex">
+          {pageNumbers.map((item, idx) =>
+            item === "ellipsis" ? (
+              <span key={`e-${idx}`} className="px-1.5 text-slate-500 select-none">
+                …
+              </span>
+            ) : (
+              <button
+                key={item}
+                type="button"
+                aria-current={item === safePage ? "page" : undefined}
+                disabled={item === safePage}
+                onClick={() => onPageChange(item)}
+                className={`inline-flex h-7 min-w-7 items-center justify-center rounded px-2 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                  item === safePage
+                    ? "bg-blue-700 text-white"
+                    : "border border-slate-200 bg-white/80 text-slate-700 hover:border-blue-700/40 hover:text-blue-700"
+                }`}
+              >
+                {item}
+              </button>
+            ),
+          )}
+        </div>
+
         <AdminButton
           type="button"
           variant="secondary"
           size="xs"
-          disabled={page >= totalPages}
-          onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+          disabled={safePage >= safeTotalPages}
+          onClick={() => onPageChange(Math.min(safeTotalPages, safePage + 1))}
         >
           <span>Sau</span>
           <IconChevronRight className="h-3.5 w-3.5" />
         </AdminButton>
-      </div>
+      </nav>
     </div>
   );
 }

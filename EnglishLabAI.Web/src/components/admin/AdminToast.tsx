@@ -36,24 +36,24 @@ const TOAST_STYLES: Record<
   { container: string; iconBg: string; titleColor: string }
 > = {
   success: {
-    container: "border-emerald-200 bg-white text-slate-800",
-    iconBg: "bg-emerald-100 text-emerald-700",
-    titleColor: "text-emerald-900",
+    container: "border-emerald-200 bg-white/95 text-slate-900",
+    iconBg: "bg-emerald-50 text-emerald-600",
+    titleColor: "text-emerald-800",
   },
   error: {
-    container: "border-rose-200 bg-white text-slate-800",
-    iconBg: "bg-rose-100 text-rose-700",
-    titleColor: "text-rose-900",
+    container: "border-red-200 bg-white/95 text-slate-900",
+    iconBg: "bg-red-50 text-red-600",
+    titleColor: "text-red-800",
   },
   warning: {
-    container: "border-amber-200 bg-white text-slate-800",
-    iconBg: "bg-amber-100 text-amber-700",
-    titleColor: "text-amber-900",
+    container: "border-amber-200 bg-white/95 text-slate-900",
+    iconBg: "bg-amber-100 text-amber-800",
+    titleColor: "text-amber-800",
   },
   info: {
-    container: "border-indigo-200 bg-white text-slate-800",
-    iconBg: "bg-indigo-100 text-indigo-700",
-    titleColor: "text-indigo-900",
+    container: "border-blue-200 bg-white/95 text-slate-900",
+    iconBg: "bg-blue-50 text-blue-700",
+    titleColor: "text-blue-800",
   },
 };
 
@@ -100,10 +100,10 @@ export function AdminToastProvider({ children }: { children: ReactNode }) {
             <div
               key={t.id}
               role="status"
-              className={`pointer-events-auto flex items-start gap-3 rounded-xl border p-3.5 shadow-lg ring-1 ring-slate-900/5 transition-all ${style.container}`}
+              className={`pointer-events-auto flex items-start gap-3 rounded-lg border p-3.5 shadow-lg backdrop-blur-md transition-all ${style.container}`}
             >
               <span
-                className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${style.iconBg}`}
+                className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${style.iconBg}`}
               >
                 {t.variant === "success" ? (
                   <IconCheck className="h-4 w-4" />

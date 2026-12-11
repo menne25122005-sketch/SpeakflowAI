@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import {
   COURSE_LEVELS,
@@ -28,6 +28,7 @@ export default function CoursesPage() {
   const [courses, setCourses] = useState<PublicCourseCardResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const loadCatalog = useCallback(async (qSearch: string, qLevel: string) => {
     setLoading(true);
@@ -46,8 +47,39 @@ export default function CoursesPage() {
   }, []);
 
   useEffect(() => {
-    void loadCatalog("", "");
-  }, [loadCatalog]);
+    const timer = window.setTimeout(() => {
+      void loadCatalog(search, level);
+    }, search.trim() ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [search, level, loadCatalog]);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.isComposing || e.keyCode === 229) return;
+      const isCtrlK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k";
+      const isSlash = e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (!isCtrlK && !isSlash) return;
+
+      const target = e.target as HTMLElement | null;
+      if (
+        isSlash &&
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      e.preventDefault();
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   function handleFilterSubmit(e: FormEvent) {
     e.preventDefault();
@@ -57,112 +89,167 @@ export default function CoursesPage() {
   function handleReset() {
     setSearch("");
     setLevel("");
-    void loadCatalog("", "");
-  }
-
-  function handleSelectProgramChip(levelValue: string) {
-    setLevel(levelValue);
-    void loadCatalog(search, levelValue);
   }
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Danh mục khóa học tiếng Anh</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Tìm kiếm khóa học theo chương trình, mục tiêu học và trình độ; xem trước video giới thiệu và bài học mẫu miễn phí.
+        <h1 className="font-heading text-[28px] leading-[1.25] font-bold tracking-tight text-slate-900 sm:text-[32px]">
+          Danh mục khóa học tiếng Anh
+        </h1>
+        <p className="mt-1 text-sm text-slate-700">
+          Tìm kiếm khóa học theo chương trình, mục tiêu học và trình độ; xem trước video giới thiệu và bài
+          học mẫu miễn phí.
         </p>
       </div>
 
-      {/* Quick Filter Chips: Chương trình / Mục tiêu học */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-xs font-semibold text-slate-500">Chương trình / Mục tiêu:</span>
-        {PROGRAM_QUICK_FILTERS.map((chip) => {
-          const active = level === chip.levelValue;
-          return (
-            <button
-              key={chip.label}
-              type="button"
-              onClick={() => handleSelectProgramChip(chip.levelValue)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                active
-                  ? "bg-indigo-700 text-white shadow-xs"
-                  : "border border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
-              }`}
-            >
-              {chip.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* Unified Glass Filter Surface (0 nested cards) */}
+      <section className="liquid-glass rounded-lg p-4 sm:p-5">
+        {/* Quick Program Filters */}
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200/70 pb-3.5">
+          <span className="mr-1.5 text-xs font-medium text-slate-700">Chương trình:</span>
+          {PROGRAM_QUICK_FILTERS.map((chip) => {
+            const active = level === chip.levelValue;
+            return (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={() => setLevel(chip.levelValue)}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                  active
+                    ? "bg-blue-700 text-white"
+                    : "border border-white/80 bg-white/45 text-slate-700 hover:bg-blue-50/90 hover:text-blue-700"
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+        </div>
 
-      <form
-        onSubmit={handleFilterSubmit}
-        className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs md:grid-cols-12"
-      >
-        <div className="md:col-span-6">
-          <label className="mb-1 block text-xs font-semibold text-slate-700">Từ khóa</label>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Nhập tên khóa học, kỹ năng tiếng Anh..."
-            className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-          />
-        </div>
-        <div className="md:col-span-3">
-          <label className="mb-1 block text-xs font-semibold text-slate-700">Trình độ</label>
-          <select
-            value={level}
-            onChange={(e) => setLevel(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-          >
-            <option value="">Tất cả trình độ</option>
-            {COURSE_LEVELS.map((lv) => (
-              <option key={lv} value={lv}>
-                {lv}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex items-end gap-2 md:col-span-3">
-          <button
-            type="submit"
-            className="flex-1 rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-800"
-          >
-            Tìm kiếm
-          </button>
-          <button
-            type="button"
-            onClick={handleReset}
-            className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-          >
-            Đặt lại
-          </button>
-        </div>
-      </form>
+        {/* Search & Level Form — Thứ tự nút chuẩn Rule: [Đặt lại (Secondary)] → [Tìm kiếm (Primary)] */}
+        <form onSubmit={handleFilterSubmit} className="mt-3.5 grid gap-3 md:grid-cols-12">
+          <div className="md:col-span-6">
+            <label htmlFor="course-search" className="mb-1 block text-xs font-medium text-slate-900">
+              Từ khóa
+            </label>
+            <div className="relative">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                ref={searchInputRef}
+                id="course-search"
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === "Escape") {
+                    if (search) {
+                      e.preventDefault();
+                      setSearch("");
+                    } else {
+                      searchInputRef.current?.blur();
+                    }
+                  }
+                }}
+                placeholder="Nhập tên khóa học, kỹ năng tiếng Anh..."
+                className="liquid-glass-input h-10 w-full rounded-md pr-10 pl-9.5 text-sm text-slate-900 placeholder:text-slate-600 transition-colors focus:outline-none"
+              />
+              {search ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    searchInputRef.current?.focus();
+                  }}
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  className="absolute top-1/2 right-2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-slate-600 transition-colors hover:bg-white/80 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-3.5 w-3.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              ) : (
+                <kbd
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border border-slate-200 bg-white/75 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 sm:inline-block"
+                >
+                  /
+                </kbd>
+              )}
+            </div>
+          </div>
+
+          <div className="md:col-span-3">
+            <label htmlFor="course-level" className="mb-1 block text-xs font-medium text-slate-900">
+              Trình độ
+            </label>
+            <select
+              id="course-level"
+              value={level}
+              onChange={(e) => setLevel(e.target.value)}
+              className="liquid-glass-input h-10 w-full rounded-md px-3 text-sm text-slate-900 transition-colors focus:outline-none"
+            >
+              <option value="">Tất cả trình độ</option>
+              {COURSE_LEVELS.map((lv) => (
+                <option key={lv} value={lv}>
+                  {lv}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-end justify-end gap-2 md:col-span-3">
+            <button
+              type="button"
+              onClick={handleReset}
+              className="h-10 rounded-md border border-slate-200 bg-white/75 px-3.5 text-sm font-medium text-slate-900 transition-colors hover:border-blue-700/40 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+            >
+              Đặt lại
+            </button>
+            <button
+              type="submit"
+              className="h-10 flex-1 rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1"
+            >
+              Tìm kiếm
+            </button>
+          </div>
+        </form>
+      </section>
 
       {error && <AlertMessage variant="error" message={error} />}
 
       {loading ? (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="h-80 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+            <div key={i} className="liquid-glass h-80 animate-pulse rounded-lg" />
           ))}
         </div>
       ) : courses.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
-          <p className="text-base font-semibold text-slate-800">Không tìm thấy khóa học phù hợp</p>
-          <p className="mt-1 text-sm text-slate-500">
+        <div className="liquid-glass rounded-lg px-6 py-14 text-center">
+          <p className="font-heading text-base font-semibold text-slate-900">
+            Không tìm thấy khóa học phù hợp
+          </p>
+          <p className="mt-1 text-sm text-slate-700">
             Hãy thử thay đổi từ khóa tìm kiếm hoặc chọn trình độ khác.
           </p>
         </div>
       ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {courses.map((course) => (
             <article
               key={course.courseId}
-              className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs transition hover:-translate-y-0.5 hover:shadow-md"
+              className="liquid-glass flex flex-col overflow-hidden rounded-lg transition-colors duration-150 hover:border-blue-700/35"
             >
               {course.thumbnailUrl ? (
                 <img
@@ -171,41 +258,46 @@ export default function CoursesPage() {
                   className="h-44 w-full object-cover"
                 />
               ) : (
-                <div className="flex h-44 w-full items-center justify-center bg-gradient-to-br from-indigo-100 to-slate-100 text-sm font-bold text-indigo-800">
+                <div className="flex h-44 w-full items-center justify-center bg-slate-100/70 text-sm font-semibold text-slate-700">
                   SpeakFlow AI · {course.level}
                 </div>
               )}
               <div className="flex flex-1 flex-col p-5">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                  <span className="rounded bg-blue-50 px-2 py-0.5 text-[11px] font-semibold tracking-[0.06em] text-blue-700 uppercase">
                     {course.level}
                   </span>
                   {course.isEnrolled && (
-                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                    <span className="inline-flex items-center gap-1.5 rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                       Đã đăng ký
                     </span>
                   )}
                 </div>
-                <h2 className="line-clamp-2 text-base font-bold text-slate-900">
-                  <Link href={`/courses/${course.slug}`} className="hover:text-indigo-700">
+                <h2 className="font-heading line-clamp-2 text-[18px] leading-[1.35] font-semibold text-slate-900">
+                  <Link
+                    href={`/courses/${course.slug}`}
+                    className="transition-colors hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                  >
                     {course.title}
                   </Link>
                 </h2>
-                <p className="mt-2 line-clamp-3 flex-1 text-sm text-slate-600">
-                  {course.description || "Khóa học tiếng Anh trực tuyến với hệ thống video bài giảng và đánh giá."}
+                <p className="mt-2 line-clamp-3 flex-1 text-sm leading-[1.5] text-slate-700">
+                  {course.description ||
+                    "Khóa học tiếng Anh trực tuyến với hệ thống video bài giảng và đánh giá."}
                 </p>
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                <div className="mt-4 flex items-center justify-between border-t border-slate-200/75 pt-3">
                   <div>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-[13px] italic text-slate-700">
                       {course.lessonCount} bài học · {formatTotalDurationLabel(course.totalDurationSeconds)}
                     </p>
-                    <p className="text-base font-bold text-indigo-700">
+                    <p className="text-base font-bold text-blue-700 tabular-nums">
                       {formatCurrencyVnd(course.price)}
                     </p>
                   </div>
                   <Link
                     href={`/courses/${course.slug}`}
-                    className="rounded-lg bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-800"
+                    className="rounded-md bg-blue-700 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1"
                   >
                     {course.isEnrolled ? "Vào học" : "Xem chi tiết"}
                   </Link>

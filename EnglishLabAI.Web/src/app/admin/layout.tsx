@@ -279,27 +279,25 @@ function AdminShell({ children }: { children: ReactNode }) {
 
   const renderSidebarContent = (isCompact: boolean, isMobile = false) => (
     <>
-      {/* Brand Logo */}
-      <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-slate-200/70 px-3.5">
+      {/* Brand Logo — căn giữa, kích thước lớn rõ thương hiệu */}
+      <div className="relative flex h-[76px] shrink-0 items-center justify-center border-b border-slate-200/70 px-3">
         <Link
           href="/admin"
           onClick={() => setMobileOpen(false)}
-          aria-label="SpeakFlow AI — Admin Console"
-          className={`flex items-center overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
-            isCompact ? "mx-auto" : "w-full"
-          }`}
+          aria-label="English Lab AI — Admin Console"
+          className="flex w-full items-center justify-center overflow-hidden rounded-md px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
         >
           {isCompact ? (
             <img
               src="/logo.png"
-              alt="SpeakFlow AI"
-              className="h-12 w-12 shrink-0 object-contain mix-blend-multiply"
+              alt="English Lab AI"
+              className="h-11 w-11 shrink-0 object-contain mix-blend-multiply"
             />
           ) : (
             <img
               src="/logo_text.png"
-              alt="SpeakFlow AI Admin"
-              className="h-14 w-auto max-w-[224px] object-contain mix-blend-multiply"
+              alt="English Lab AI"
+              className="h-auto max-h-[54px] w-full max-w-[216px] object-contain mix-blend-multiply"
             />
           )}
         </Link>
@@ -312,7 +310,7 @@ function AdminShell({ children }: { children: ReactNode }) {
               mobileTriggerRef.current?.focus();
             }}
             aria-label="Đóng thanh điều hướng"
-            className="rounded-md p-1.5 text-slate-600 transition-colors hover:bg-slate-200/60 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+            className="absolute right-2 rounded-md p-1.5 text-slate-600 transition-colors hover:bg-slate-200/60 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
           >
             <IconClose className="h-4 w-4" />
           </button>
@@ -435,7 +433,7 @@ function AdminShell({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={() => setMobileOpen(true)}
                 aria-label="Mở menu quản trị"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-white/80 text-slate-700 transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 lg:hidden"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-white/80 bg-white/45 text-slate-700 transition-colors hover:bg-white/80 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 lg:hidden"
               >
                 <IconMenu className="h-4 w-4" />
               </button>
@@ -446,7 +444,7 @@ function AdminShell({ children }: { children: ReactNode }) {
                 onClick={toggleCollapsed}
                 aria-label={collapsed ? "Mở rộng thanh điều hướng" : "Thu gọn thanh điều hướng"}
                 title={collapsed ? "Mở rộng sidebar" : "Thu gọn sidebar"}
-                className="hidden h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-white/80 text-slate-700 transition-colors hover:bg-white hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 lg:inline-flex"
+                className="hidden h-10 w-10 items-center justify-center rounded-md border border-white/80 bg-white/45 text-slate-700 transition-colors hover:bg-white/80 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 lg:inline-flex"
               >
                 <IconPanelLeft className="h-4 w-4" />
               </button>
@@ -474,20 +472,24 @@ function AdminShell({ children }: { children: ReactNode }) {
               </div>
             </div>
 
-            {/* Right Actions: Notifications & Account Dropdown */}
-            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            {/* Right Actions: Notifications & Account Dropdown — đồng bộ chiều cao h-10 */}
+            <div className="flex shrink-0 items-center gap-2">
               {/* Real API Notifications Popover */}
               <AdminDropdown
                 widthClass="w-80"
-                trigger={() => (
+                trigger={(open) => (
                   <button
                     type="button"
                     aria-label="Thông báo hệ thống"
-                    className="relative inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-white/80 text-slate-700 transition-colors hover:bg-white hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                    className={`relative inline-flex h-10 w-10 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                      open
+                        ? "border-blue-700/40 bg-blue-50/90 text-blue-700"
+                        : "border-white/80 bg-white/45 text-slate-700 hover:bg-white/80 hover:text-slate-900"
+                    }`}
                   >
                     <IconBell className="h-4 w-4" />
                     {pendingAiDrafts > 0 && (
-                      <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-700 ring-2 ring-white" />
+                      <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-amber-700 ring-2 ring-white" />
                     )}
                   </button>
                 )}
@@ -561,28 +563,28 @@ function AdminShell({ children }: { children: ReactNode }) {
 
               {/* Admin Account Dropdown */}
               <AdminDropdown
-                widthClass="w-60"
+                widthClass="w-64"
                 trigger={(open) => (
                   <button
                     type="button"
-                    className={`flex items-center gap-2.5 rounded-md border px-2.5 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                    className={`flex h-10 items-center gap-2.5 rounded-md border px-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
                       open
-                        ? "border-blue-700/40 bg-blue-50/80"
-                        : "border-slate-200 bg-white/80 hover:bg-white"
+                        ? "border-blue-700/40 bg-blue-50/90"
+                        : "border-white/80 bg-white/45 hover:bg-white/80"
                     }`}
                   >
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-blue-700 text-[11px] font-bold text-white">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-blue-700 text-[11px] font-bold text-white">
                       {initials}
                     </span>
                     {user && (
-                      <div className="hidden max-w-[140px] sm:block">
+                      <div className="hidden max-w-[210px] leading-tight sm:block">
                         <p className="truncate text-xs font-semibold text-slate-900">
                           {user.fullName}
                         </p>
-                        <p className="truncate text-[10px] text-slate-700">Quản trị viên</p>
+                        <p className="truncate text-[11px] text-slate-700">Quản trị viên</p>
                       </div>
                     )}
-                    <IconChevronDown className="hidden h-3.5 w-3.5 text-slate-700 sm:block" />
+                    <IconChevronDown className="hidden h-3.5 w-3.5 shrink-0 text-slate-700 sm:block" />
                   </button>
                 )}
               >
