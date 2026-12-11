@@ -32,7 +32,7 @@ Trước khi phân tích thiết kế, kiểm tra và đọc các skill UI đang
 ### Vòng 1 — Dự Kiến Thiết Kế (Design Proposal)
 Trả lời rõ 5 nội dung:
 1. **Bối cảnh & Tác vụ cốt lõi (Primary Job):** Ai dùng màn hình này? Hành động quan trọng nhất chiếm 80% thời gian của họ là gì?
-2. **Kiến trúc thông tin & Bố cục dự kiến:** Phân vùng màn hình (ASCII wireframe hoặc sơ đồ khối 1–3 dòng), thứ tự quét mắt từ trên xuống dưới / trái sang phải, cấu trúc bề mặt phẳng (chỉ rõ đâu là vùng nội dung chính, đâu là đường phân cách — không vẽ card lồng card).
+2. **Kiến trúc thông tin & Bố cục Mobile-First dự kiến:** Thiết kế **từ mobile (`360px–390px`) trước** rồi mở rộng lên `sm:` / `md:` / `lg:` / `xl:` (ASCII wireframe hoặc sơ đồ khối), thứ tự quét mắt, cấu trúc bề mặt phẳng (0 card lồng card).
 3. **Hệ thị giác dự kiến:** Tuân thủ tuyệt đối bảng màu đã khóa (`#1D4ED8` / `#B45309` / Cool Slate / `#10B981`), cặp font chuẩn (`Plus Jakarta Sans` cho H1–H4 + `Inter` cho Body/UI đúng thang kích thước/weight), thông số `.liquid-glass` nếu dùng bề mặt kính cấp 1, thang bo góc (`2px–6px` / `6px–8px`) và chỉ liệt kê icon thật sự có chức năng.
 4. **Ngân sách thao tác (Click Budget):** Đếm số thao tác dự kiến cho từng tác vụ chính (mục tiêu ≤ 2 thao tác cho tác vụ thường xuyên).
 5. **Bản đồ bàn phím dự kiến:** Liệt kê thứ tự `Tab`, hành động `Enter` / `Esc`, điều hướng mũi tên và phím tắt nhanh cho màn hình này.
@@ -53,8 +53,9 @@ Tự đặt vai **Design Lead khó tính + Người dùng thao tác hàng ngày*
    - Nếu rút chuột ra, người dùng có hoàn thành 100% tác vụ chính không?
    - Modal/drawer/dropdown có bẫy focus, đóng bằng `Esc` và trả focus đúng chỗ không?
    - Phím tắt có xung đột với ô nhập liệu hoặc bộ gõ tiếng Việt (Telex/VNI IME) không?
-4. **Soi dữ liệu thực & Trường hợp biên:**
-   - Khi bảng/danh sách rỗng, đang tải, lỗi API, hoặc có tiêu đề tiếng Việt dài 2–3 dòng thì bố cục có vỡ, bị cắt chữ hoặc nhảy layout (CLS) không?
+4. **Soi Mobile-First, Dữ liệu thực & Trường hợp biên:**
+   - Ở chiều rộng `360px–390px` (mobile), bố cục có phát sinh cuộn ngang ngoài ý muốn, nút bấm bị nhỏ dưới `40px`, hành động bị giấu sau `:hover`, hay nhãn tiếng Việt dài 2–3 dòng làm vỡ khung không?
+   - Khi bảng/danh sách rỗng, đang tải, lỗi API thì bố cục có giật layout (CLS) không?
 
 > **Đầu ra bắt buộc của Vòng 2:** Danh sách cụ thể các điểm yếu phát hiện được và **quyết định chỉnh sửa / cắt bỏ** tương ứng (nếu không tìm ra gì để cắt giảm hay cải thiện, nghĩa là phản biện chưa đủ sâu — phải soi lại).
 
@@ -68,7 +69,7 @@ Chấm phương án đã hiệu chỉnh theo bảng cổng chặn 6 tiêu chí:
 | 3 | **Kỷ luật bo góc** | Bo góc nhỏ, sắc nét, phân cấp rõ (`2–6px` control, ≤ `8px` panel/modal); không bo tròn đồng loạt `rounded-2xl/3xl` | ĐẠT / CHƯA |
 | 4 | **Thuận tiện & Ít thao tác** | Tác vụ chính ≤ 2 bước; có smart default, auto-focus, inline/quick action, không có hộp thoại thừa | ĐẠT / CHƯA |
 | 5 | **Thao tác bàn phím đầy đủ** | Chạy trọn vẹn bằng `Tab`/`Enter`/`Esc`/Mũi tên + phím tắt thao tác nhanh an toàn với IME + focus ring rõ | ĐẠT / CHƯA |
-| 6 | **Typography, Liquid Glass, Khả năng đọc & Responsive** | Đúng font `Plus Jakarta Sans` (H1–H4) & `Inter` (Body/UI) theo thang chuẩn; đúng thông số `.liquid-glass` nếu dùng; tương phản ≥ 4.5:1 (WCAG AA), tiếng Việt không vỡ dòng/tràn khung, responsive tốt | ĐẠT / CHƯA |
+| 6 | **Mobile-First, Typography, Liquid Glass & Khả năng đọc** | Thiết kế & viết code Mobile-First (`360px` → `sm:`/`md:`/`lg:`/`xl:`), 0 tràn ngang, vùng chạm ≥ `40px`, không phụ thuộc `:hover`; đúng font `Plus Jakarta Sans` + `Inter` & `.liquid-glass`; tương phản ≥ 4.5:1 (WCAG AA) | ĐẠT / CHƯA |
 
 - **Quy tắc cổng chặn:** Chỉ chuyển sang viết code khi **6/6 tiêu chí đều ĐẠT**. Nếu còn bất kỳ mục nào `CHƯA`, quay lại điều chỉnh và đánh giá ở **Vòng 4** trước khi code.
 
@@ -175,6 +176,11 @@ Mọi trang/component mới hoặc nâng cấp phải đáp ứng đầy đủ b
    - Bỏ qua phím đơn khi `target` là `input`, `textarea`, `select`, hoặc `isContentEditable` (trừ `Esc` và `Ctrl+Enter` / `Ctrl+K`).
 4. **Focus Trap & Restore:** Khi mở Modal/Drawer, focus tự động vào phần tử đầu tiên (hoặc nút đóng/ô nhập chính), giữ `Tab` bên trong Modal/Drawer, và khi đóng phải trả focus lại chính xác phần tử đã kích hoạt nó.
 
+### 4. Luật Thiết Kế & Lập Trình Mobile-First (Bắt Buộc)
+- **Từ nhỏ lên lớn (`360px` → `xl:`):** Class Tailwind mặc định (không tiền tố) luôn viết cho Mobile (`grid-cols-1`, `flex-col`, `w-full`, `px-4`), sau đó mới tăng cột/chuyển hàng ngang ở `sm:` / `md:` / `lg:` / `xl:`. Tuyệt đối không đặt chiều rộng cố định gây cuộn ngang toàn trang.
+- **Vùng chạm & cảm ứng:** Chiều cao nút/input/mục tương tác tối thiểu `40px–44px` (`h-10` / `min-h-11`), khoảng cách tối thiểu `8px` (`gap-2`); không giấu hành động chính sau `:hover`.
+- **Khung di động an toàn:** Dùng `h-dvh` cho app-shell; bảng luôn bọc `overflow-x-auto` + `AdminPagination` `flex-wrap`; Modal/Drawer có `p-4` và `max-h-[90dvh]` cuộn độc lập.
+
 ---
 
 ## Checklist Tự Kiểm Tra Trước Khi Bàn Giao UI
@@ -182,6 +188,7 @@ Mọi trang/component mới hoặc nâng cấp phải đáp ứng đầy đủ b
 Trước khi báo cáo hoàn thành bất kỳ thay đổi UI nào, xác nhận nhanh toàn bộ các điểm sau:
 - [ ] Đã kích hoạt và tham chiếu các skill UI (`ui-design-governance`, `frontend-design`, `ui-ux-pro-max`).
 - [ ] Đã hoàn tất đủ 3 vòng phân tích (**Dự kiến → Phản biện → Đánh giá UI**) và đạt 6/6 tiêu chí.
+- [ ] Đã thiết kế & lập trình theo **Mobile-First** (`360px` → `sm:`/`md:`/`lg:`/`xl:`), 0 tràn ngang, vùng chạm ≥ `40px`, không giấu thao tác sau `:hover`.
 - [ ] Không có card lồng trong card; bo góc gọn, sắc nét, phân cấp nhất quán.
 - [ ] Tuân thủ tuyệt đối bảng màu khóa (`#1D4ED8` / `#B45309` / Cool Slate / `#10B981`), không có màu lạ ngoài bảng.
 - [ ] Tuân thủ đúng cặp font `Plus Jakarta Sans` (H1–H4) + `Inter` (Body/UI) theo thang kích thước/weight và thông số `.liquid-glass` (nếu áp dụng).

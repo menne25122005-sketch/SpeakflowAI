@@ -1,5 +1,5 @@
 ---
-description: Quy tắc bắt buộc áp dụng các UI Skill, phân tích tối thiểu 3 vòng trước khi thiết kế, chống UI kiểu AI/bo góc tràn lan/lồng card, tối ưu ít thao tác và hỗ trợ đầy đủ bàn phím cho mọi tác vụ giao diện.
+description: Quy tắc bắt buộc áp dụng các UI Skill, thiết kế & lập trình Mobile-First, phân tích tối thiểu 3 vòng trước khi thiết kế, chống UI kiểu AI/bo góc tràn lan/lồng card, tối ưu ít thao tác và hỗ trợ đầy đủ bàn phím cho mọi tác vụ giao diện.
 ---
 
 # Quy Tắc Bắt Buộc Khi Thiết Kế & Chỉnh Sửa Giao Diện (UI/UX Governance)
@@ -122,3 +122,17 @@ Mọi màn hình, biểu mẫu, hộp thoại và thanh công cụ **BẮT BUỘ
   - Hỗ trợ đầy đủ `Tab` / `Shift+Tab`, `Enter` / `Space`, `Esc` (đóng modal/drawer/dropdown và trả focus về đúng phần tử kích hoạt), phím mũi tên `↑` `↓` `←` `→` cho menu/tab/danh sách.
   - Luôn có `focus-visible` rõ nét và focus trap trong modal/drawer; tuyệt đối không tắt outline mà không có trạng thái focus thay thế.
   - Bổ sung phím tắt cho hành động thường dùng (`/` hoặc `Ctrl+K` tìm kiếm, `Ctrl+Enter` lưu/gửi biểu mẫu, `Esc` đóng/hủy), đồng thời **bắt buộc bỏ qua phím tắt đơn ký tự** khi focus đang ở input/textarea/select hoặc đang gõ bộ gõ tiếng Việt (`event.isComposing`).
+
+## 7. Quy Tắc Bắt Buộc Thiết Kế & Lập Trình Mobile-First
+
+Mọi trang, layout, biểu mẫu, bảng dữ liệu và component **BẮT BUỘC được thiết kế và viết code theo tư duy Mobile-First** (xây từ màn hình nhỏ `360px–390px` lên, sau đó mở rộng dần bằng `sm:` → `md:` → `lg:` → `xl:`):
+
+- **Lớp Tailwind gốc luôn cho Mobile:** Mặc định không tiền tố là bố cục di động (`grid-cols-1`, `flex-col`, `w-full`, padding gọn `px-4`, chữ vừa mắt không tràn dòng); chỉ tăng số cột, chuyển `flex-row`, tăng padding và tách sidebar ở `sm:` (`640px`), `md:` (`768px`), `lg:` (`1024px`), `xl:` (`1280px`). **CẤM** code kiểu Desktop-first rồi vá lỗi co bóp hoặc đặt chiều rộng cố định (`w-[500px]`, `min-w-[...]`) ngoài vùng cuộn gây thanh cuộn ngang (`horizontal overflow`) trên mobile.
+- **Vùng chạm (Touch Target) & thao tác cảm ứng:**
+  - Nút bấm, ô nhập, tab, mục menu trên mobile phải đạt chiều cao vùng chạm tối thiểu **`40px–44px`** (`h-10` / `min-h-11`), khoảng cách giữa các phần tử tương tác liền kề tối thiểu **`8px`** (`gap-2`).
+  - **Không ẩn hành động quan trọng sau `:hover`:** mọi thao tác cốt lõi phải hiển thị và chạm được trực tiếp trên màn hình cảm ứng.
+- **Khung trang, Bảng, Bộ lọc & Modal trên Mobile:**
+  - Dùng `h-dvh` thay vì `h-screen` cho app-shell để không bị thanh địa chỉ trình duyệt di động che đáy màn hình.
+  - Thanh bộ lọc & form tự xếp 1 cột trên mobile, chỉ ghép 2+ cột từ `sm:`/`md:`; bảng dữ liệu bắt buộc có `overflow-x-auto` mượt trong khung bảng và `AdminPagination` tự `flex-wrap` gọn.
+  - Modal / Drawer luôn có đệm viền an toàn (`p-4`), giới hạn `max-h-[90dvh]` và cuộn độc lập trong thân modal; thanh điều hướng quản trị chuyển sang Mobile Drawer gọn nhẹ ở dưới `lg:`.
+- **Cổng kiểm soát Mobile-First trong 3 vòng phân tích:** Vòng 1 bắt buộc mô tả bố cục mobile trước rồi mới nâng cấp lên desktop; Vòng 2 bắt buộc kiểm tra tràn ngang, cắt chữ tiếng Việt và kích thước vùng chạm ở `360px–390px`; Vòng 3 chỉ ĐẠT khi đạt chuẩn Mobile-First 100%.
