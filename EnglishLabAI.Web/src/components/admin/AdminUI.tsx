@@ -54,8 +54,8 @@ const BUTTON_VARIANTS: Record<AdminButtonVariant, string> = {
 };
 
 const BUTTON_SIZES: Record<AdminButtonSize, string> = {
-  xs: "h-7 px-2.5 text-xs rounded gap-1.5",
-  sm: "h-9 px-3.5 text-xs rounded-md gap-1.5",
+  xs: "h-9 sm:h-7 px-3 sm:px-2.5 text-xs rounded gap-1.5",
+  sm: "h-10 sm:h-9 px-3.5 text-xs rounded-md gap-1.5",
   md: "h-10 px-4 text-sm rounded-md gap-2",
 };
 
@@ -486,7 +486,7 @@ export function AdminPagination({
                 aria-current={item === safePage ? "page" : undefined}
                 disabled={item === safePage}
                 onClick={() => onPageChange(item)}
-                className={`inline-flex h-7 min-w-7 items-center justify-center rounded px-2 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                className={`inline-flex h-9 min-w-9 items-center justify-center rounded px-2 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:h-7 sm:min-w-7 ${
                   item === safePage
                     ? "bg-blue-700 text-white"
                     : "border border-slate-200 bg-white/80 text-slate-700 hover:border-blue-700/40 hover:text-blue-700"
@@ -598,9 +598,9 @@ export function AdminModal({
       }}
     >
       <div
-        className={`liquid-glass-elevated flex max-h-[92vh] w-full flex-col overflow-hidden rounded-lg border border-slate-200/80 ${maxWidthClass}`}
+        className={`liquid-glass-elevated flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-lg border border-slate-200/80 ${maxWidthClass}`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200/70 px-6 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200/70 px-4 py-3.5 sm:px-6 sm:py-4">
           <div className="min-w-0">
             <h2 className="font-heading text-base font-semibold text-slate-900">{title}</h2>
             {subtitle && <p className="mt-0.5 text-xs text-slate-700">{subtitle}</p>}
@@ -609,16 +609,16 @@ export function AdminModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng hộp thoại"
-            className="rounded-md p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:h-8 sm:w-8"
           >
             <IconClose className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">{children}</div>
 
         {footer && (
-          <div className="flex items-center justify-end gap-2.5 border-t border-slate-200/70 bg-slate-50/70 px-6 py-3.5">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200/70 bg-slate-50/70 px-4 py-3 sm:gap-2.5 sm:px-6 sm:py-3.5">
             {footer}
           </div>
         )}
@@ -715,7 +715,7 @@ export function AdminDropdown({
   trigger,
   children,
   align = "right",
-  widthClass = "w-64",
+  widthClass = "sm:w-64",
 }: {
   trigger: (isOpen: boolean) => ReactNode;
   children: (close: () => void) => ReactNode;
@@ -752,8 +752,8 @@ export function AdminDropdown({
       <div onClick={() => setOpen((prev) => !prev)}>{trigger(open)}</div>
       {open && (
         <div
-          className={`liquid-glass-elevated absolute z-50 mt-2 overflow-hidden rounded-lg border border-slate-200/80 ${
-            align === "right" ? "right-0" : "left-0"
+          className={`liquid-glass-elevated fixed inset-x-3 top-[80px] z-50 overflow-hidden rounded-lg border border-slate-200/80 sm:absolute sm:inset-x-auto sm:top-auto sm:mt-2 ${
+            align === "right" ? "sm:right-0" : "sm:left-0"
           } ${widthClass}`}
         >
           {children(() => setOpen(false))}
@@ -847,7 +847,7 @@ export function AdminRowActionMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={handleToggle}
-        className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:opacity-50 ${
+        className={`inline-flex h-10 w-10 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:w-8 ${
           open
             ? "border-blue-700/40 bg-blue-50 text-blue-700"
             : "border-transparent text-slate-600 hover:border-slate-200 hover:bg-slate-100 hover:text-slate-900"

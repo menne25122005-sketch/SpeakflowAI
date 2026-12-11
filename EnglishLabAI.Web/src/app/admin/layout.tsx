@@ -476,7 +476,7 @@ function AdminShell({ children }: { children: ReactNode }) {
             <div className="flex shrink-0 items-center gap-2">
               {/* Real API Notifications Popover */}
               <AdminDropdown
-                widthClass="w-80"
+                widthClass="sm:w-80"
                 trigger={(open) => (
                   <button
                     type="button"
@@ -563,7 +563,7 @@ function AdminShell({ children }: { children: ReactNode }) {
 
               {/* Admin Account Dropdown */}
               <AdminDropdown
-                widthClass="w-64"
+                widthClass="sm:w-64"
                 trigger={(open) => (
                   <button
                     type="button"

@@ -58,7 +58,7 @@ export function Navbar() {
   }
 
   const navLinkClass = (href: string) =>
-    `rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 ${
+    `inline-flex min-h-11 items-center rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 md:min-h-0 ${
       isActive(href)
         ? "bg-blue-50 text-blue-700"
         : "text-slate-700 hover:bg-slate-100/80 hover:text-blue-700"
@@ -228,7 +228,7 @@ export function Navbar() {
           onClick={() => setMobileOpen((prev) => !prev)}
           aria-label={mobileOpen ? "Đóng menu điều hướng" : "Mở menu điều hướng"}
           aria-expanded={mobileOpen}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-white/80 text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 md:hidden"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-200 bg-white/80 text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 md:hidden"
         >
           {mobileOpen ? (
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2}>
@@ -294,7 +294,7 @@ export function Navbar() {
                     type="button"
                     disabled={loggingOut}
                     onClick={handleLogout}
-                    className="rounded-md px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50"
+                    className="min-h-11 rounded-md px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50"
                   >
                     Đăng xuất
                   </button>
@@ -304,14 +304,14 @@ export function Navbar() {
                   <Link
                     href="/login"
                     onClick={() => setMobileOpen(false)}
-                    className="flex-1 rounded-md border border-slate-200 bg-white px-3 py-2 text-center text-sm font-medium text-slate-900"
+                    className="inline-flex h-11 flex-1 items-center justify-center rounded-md border border-slate-200 bg-white px-3 text-center text-sm font-medium text-slate-900"
                   >
                     Đăng nhập
                   </Link>
                   <Link
                     href="/register"
                     onClick={() => setMobileOpen(false)}
-                    className="flex-1 rounded-md bg-blue-700 px-3 py-2 text-center text-sm font-medium text-white"
+                    className="inline-flex h-11 flex-1 items-center justify-center rounded-md bg-blue-700 px-3 text-center text-sm font-medium text-white"
                   >
                     Đăng ký
                   </Link>

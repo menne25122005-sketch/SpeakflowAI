@@ -526,7 +526,7 @@ function QuizRoomContent() {
               Nhấn vào số câu để di chuyển nhanh.
             </p>
 
-            <div className="mt-4 grid grid-cols-5 gap-2">
+            <div className="mt-4 grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-5">
               {session.questions.map((q) => {
                 const isDone = Boolean(answers[q.questionId]);
                 return (

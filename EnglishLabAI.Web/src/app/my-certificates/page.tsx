@@ -36,7 +36,10 @@ function MyCertificatesContent() {
   }, []);
 
   useEffect(() => {
-    void loadData();
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadData]);
 
   async function handleClaim(courseId: number) {
@@ -64,16 +67,18 @@ function MyCertificatesContent() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Chứng chỉ của tôi</h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <h1 className="font-heading text-[24px] leading-[1.3] font-semibold text-slate-900 sm:text-[28px]">
+            Chứng chỉ của tôi
+          </h1>
+          <p className="mt-1 text-sm text-slate-700">
             Xem, xác thực và in / lưu PDF các chứng chỉ hoàn thành khóa học từ SpeakFlow AI.
           </p>
         </div>
         <Link
           href="/my-courses"
-          className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          className="inline-flex h-10 w-full items-center justify-center rounded-md border border-slate-200 bg-white/75 px-4 text-sm font-medium text-slate-900 transition-colors hover:border-blue-700/40 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:w-auto"
         >
           Khóa học của tôi
         </Link>
@@ -83,61 +88,65 @@ function MyCertificatesContent() {
       {notice && <AlertMessage variant="info" message={notice} onClose={() => setNotice(null)} />}
 
       {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {[1, 2].map((i) => (
-            <div key={i} className="h-44 animate-pulse rounded-2xl bg-white" />
+            <div key={i} className="liquid-glass h-44 animate-pulse rounded-lg" />
           ))}
         </div>
       ) : (
         <>
           {/* Issued Certificates */}
           <section className="space-y-4">
-            <h2 className="text-lg font-bold text-slate-900">
+            <h2 className="font-heading text-[18px] leading-[1.35] font-semibold text-slate-900">
               Chứng chỉ đã đạt được ({certificates.length})
             </h2>
 
             {certificates.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-                <p className="text-sm font-semibold text-slate-700">
-                  Bạn chưa có chứng chỉ nào được cấp.
+              <div className="liquid-glass rounded-lg px-6 py-12 text-center">
+                <p className="font-heading text-base font-semibold text-slate-900">
+                  Bạn chưa có chứng chỉ nào được cấp
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Hoàn thành 100% các bài học tính tiến độ và vượt qua bài kiểm tra bắt buộc (nếu có) để tự động nhận chứng chỉ SpeakFlow AI.
+                <p className="mt-1 text-sm text-slate-700">
+                  Hoàn thành 100% các bài học tính tiến độ và vượt qua bài kiểm tra bắt buộc (nếu có)
+                  để nhận chứng chỉ SpeakFlow AI.
                 </p>
               </div>
             ) : (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {certificates.map((cert) => (
                   <article
                     key={cert.certificateId}
-                    className="flex flex-col justify-between rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-white via-indigo-50/30 to-amber-50/30 p-6 shadow-2xs"
+                    className="liquid-glass flex flex-col justify-between rounded-lg p-5 sm:p-6"
                   >
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                          ✓ Chứng chỉ hợp lệ
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          Chứng chỉ hợp lệ
                         </span>
-                        <span className="font-mono text-xs font-semibold text-indigo-700">
+                        <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-bold tracking-[0.04em] text-amber-800">
                           {cert.certificateCode}
                         </span>
                       </div>
 
-                      <h3 className="text-lg font-bold text-indigo-950">{cert.courseTitle}</h3>
-                      <p className="text-xs text-slate-600">
+                      <h3 className="font-heading text-[18px] leading-[1.35] font-semibold text-slate-900">
+                        {cert.courseTitle}
+                      </h3>
+                      <p className="text-sm text-slate-700">
                         Học viên: <strong className="text-slate-900">{cert.studentName}</strong> ·
-                        Trình độ: <strong>{cert.courseLevel}</strong>
+                        Trình độ: <strong className="text-slate-900">{cert.courseLevel}</strong>
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs italic text-slate-700">
                         Ngày cấp: {formatDateTime(cert.issuedAt)}
                       </p>
                     </div>
 
-                    <div className="mt-5 flex flex-wrap gap-2 border-t border-indigo-100 pt-4">
+                    <div className="mt-5 flex justify-end border-t border-slate-200/75 pt-4">
                       <Link
                         href={`/certificates/${encodeURIComponent(cert.certificateCode)}`}
-                        className="rounded-xl bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800"
+                        className="inline-flex h-10 w-full items-center justify-center rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 sm:w-auto"
                       >
-                        Xem &amp; In / Xuất PDF →
+                        Xem &amp; In PDF
                       </Link>
                     </div>
                   </article>
@@ -146,36 +155,34 @@ function MyCertificatesContent() {
             )}
           </section>
 
-          {/* Courses In Progress - Claim Check */}
+          {/* Courses In Progress — 1 bề mặt kính phẳng chia hàng bằng divide-y */}
           {pendingCourses.length > 0 && (
             <section className="space-y-3">
-              <h2 className="text-lg font-bold text-slate-900">
+              <h2 className="font-heading text-[18px] leading-[1.35] font-semibold text-slate-900">
                 Kiểm tra điều kiện nhận chứng chỉ ({pendingCourses.length} khóa học đang học)
               </h2>
 
-              <div className="space-y-3">
+              <div className="liquid-glass divide-y divide-slate-200/75 overflow-hidden rounded-lg">
                 {pendingCourses.map((course) => (
                   <div
                     key={course.courseId}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
+                    className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
-                      <p className="truncate text-sm font-bold text-slate-900">{course.title}</p>
-                      <div className="flex items-center gap-3 text-xs text-slate-600">
-                        <span>
-                          Tiến độ bài học:{" "}
-                          <strong className="text-indigo-700">
-                            {course.completedLessons}/{course.totalRequiredLessons} (
-                            {course.progressPercent}%)
-                          </strong>
-                        </span>
-                      </div>
+                      <p className="truncate text-sm font-semibold text-slate-900">{course.title}</p>
+                      <p className="text-xs text-slate-700">
+                        Tiến độ bài học:{" "}
+                        <strong className="text-blue-700 tabular-nums">
+                          {course.completedLessons}/{course.totalRequiredLessons} ({course.progressPercent}%)
+                        </strong>
+                      </p>
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
+                    {/* Thứ tự nút chuẩn Rule: [Tiếp tục học (Secondary — trái)] → [Kiểm tra & Nhận (Primary — phải)] */}
+                    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
                       <Link
                         href={`/learn/${course.courseId}`}
-                        className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        className="inline-flex h-10 items-center justify-center rounded-md border border-slate-200 bg-white/75 px-3.5 text-sm font-medium text-slate-900 transition-colors hover:border-blue-700/40 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                       >
                         Tiếp tục học
                       </Link>
@@ -183,7 +190,7 @@ function MyCertificatesContent() {
                         type="button"
                         disabled={claimingCourseId === course.courseId}
                         onClick={() => void handleClaim(course.courseId)}
-                        className="rounded-xl bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800 disabled:opacity-50"
+                        className="inline-flex h-10 items-center justify-center rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 disabled:opacity-50"
                       >
                         {claimingCourseId === course.courseId
                           ? "Đang kiểm tra..."

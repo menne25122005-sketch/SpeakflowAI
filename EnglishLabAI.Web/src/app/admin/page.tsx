@@ -208,42 +208,52 @@ export default function AdminDashboardPage() {
                 </p>
               </div>
             ) : (
-              <div className="flex h-48 items-end gap-3 border-b border-slate-200/75 px-2 pt-4 pb-2">
-                {revenuePeriods.map((item) => {
-                  const heightPct = Math.max(12, Math.round((item.revenue / maxRevenue) * 100));
-                  return (
-                    <div
-                      key={item.periodKey}
-                      className="group flex h-full flex-1 flex-col items-center justify-end gap-2"
-                    >
-                      <span className="text-[11px] font-medium text-slate-700 transition-colors group-hover:text-blue-700 tabular-nums">
-                        {item.paidOrderCount} đơn
-                      </span>
-                      <div className="flex w-full max-w-[40px] flex-1 items-end">
-                        <div
-                          title={`${item.periodLabel}: ${formatCurrencyVnd(item.revenue)} (${item.paidOrderCount} đơn)`}
-                          className="w-full rounded-t bg-blue-700 transition-colors duration-150 group-hover:bg-blue-800"
-                          style={{ height: `${heightPct}%` }}
-                        />
+              <div className="overflow-x-auto pb-1">
+                <div className="flex h-48 min-w-[320px] items-end gap-3 border-b border-slate-200/75 px-2 pt-4 pb-2">
+                  {revenuePeriods.map((item) => {
+                    const heightPct = Math.max(12, Math.round((item.revenue / maxRevenue) * 100));
+                    return (
+                      <div
+                        key={item.periodKey}
+                        className="group flex h-full flex-1 flex-col items-center justify-end gap-2"
+                      >
+                        <span className="text-[11px] font-medium text-slate-700 transition-colors group-hover:text-blue-700 tabular-nums">
+                          {item.paidOrderCount} đơn
+                        </span>
+                        <div className="flex w-full max-w-[40px] flex-1 items-end">
+                          <div
+                            title={`${item.periodLabel}: ${formatCurrencyVnd(item.revenue)} (${item.paidOrderCount} đơn)`}
+                            className="w-full rounded-t bg-blue-700 transition-colors duration-150 group-hover:bg-blue-800"
+                            style={{ height: `${heightPct}%` }}
+                          />
+                        </div>
+                        <span className="truncate text-[11px] text-slate-700">
+                          {item.periodLabel}
+                        </span>
                       </div>
-                      <span className="truncate text-[11px] text-slate-700">
-                        {item.periodLabel}
-                      </span>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             )}
 
-            {/* Order Status Breakdown — hàng phẳng phân tách bằng đường kẻ mảnh */}
+            {/* Order Status Breakdown — Mobile-First 1 cột → 2 cột (sm) → 4 cột (lg) với vạch chia đều */}
             {report && (
-              <div className="mt-5 grid grid-cols-2 divide-y divide-slate-200/70 border-t border-slate-200/75 pt-4 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+              <div className="mt-5 grid grid-cols-1 divide-y divide-slate-200/70 border-t border-slate-200/75 pt-4 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4">
                 {report.orderStatusBreakdown.map((item, idx) => {
                   const meta = getOrderStatusLabel(item.status);
+                  const borderClass =
+                    idx === 0
+                      ? "sm:border-r sm:border-b sm:border-slate-200/70 lg:border-b-0"
+                      : idx === 1
+                        ? "sm:border-b sm:border-slate-200/70 lg:border-r lg:border-b-0"
+                        : idx === 2
+                          ? "sm:border-r sm:border-slate-200/70"
+                          : "";
                   return (
                     <div
                       key={item.status}
-                      className={`py-2 sm:py-0 ${idx > 0 ? "sm:pl-4" : ""} sm:pr-4`}
+                      className={`py-2.5 sm:px-3 sm:py-2.5 lg:py-0 ${idx === 0 ? "sm:pl-0" : ""} ${borderClass}`}
                     >
                       <AdminBadge variant={meta.variant} dot>
                         {meta.label}

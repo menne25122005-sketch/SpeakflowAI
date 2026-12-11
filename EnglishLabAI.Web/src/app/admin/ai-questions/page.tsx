@@ -640,7 +640,7 @@ export default function AdminAIQuestionsPage() {
                   variant="ai"
                   size="md"
                   loading={generating}
-                  className="min-w-[220px] whitespace-nowrap"
+                  className="w-full whitespace-nowrap sm:w-auto sm:min-w-[220px]"
                 >
                   <IconSparkles className="h-4 w-4 shrink-0" />
                   <span>
