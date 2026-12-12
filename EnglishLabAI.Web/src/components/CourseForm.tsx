@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
-import { COURSE_LEVELS, parseApiError } from "@/lib/format";
+import {
+  DEFAULT_COURSE_LEVEL_OPTIONS,
+  mergeCurrentOption,
+  useCategoryOptions,
+} from "@/hooks/useCategoryOptions";
+import { parseApiError } from "@/lib/format";
 import { categoryService } from "@/services";
 import type {
   AdminCourseDetailResponse,
@@ -26,6 +31,11 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
   const [description, setDescription] = useState(initialData?.description ?? "");
   const [objectives, setObjectives] = useState(initialData?.objectives ?? "");
   const [level, setLevel] = useState(initialData?.level ?? "Beginner");
+  const { options: rawLevelOptions } = useCategoryOptions(
+    "COURSE_LEVEL",
+    DEFAULT_COURSE_LEVEL_OPTIONS,
+  );
+  const levelOptions = mergeCurrentOption(rawLevelOptions, level);
   const [programDetailId, setProgramDetailId] = useState<string>(
     initialData?.programDetailId ? String(initialData.programDetailId) : "",
   );
@@ -89,7 +99,7 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs"
+      className="space-y-6 liquid-glass rounded-lg p-5 sm:p-6"
     >
       {errorInfo && (
         <AlertMessage
@@ -113,7 +123,7 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Ví dụ: Tiếng Anh Giao Tiếp Thực Chiến A1-A2"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className="w-full rounded-md border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
             />
           </div>
 
@@ -127,7 +137,7 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
               placeholder="tieng-anh-giao-tiep-thuc-chien"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className="w-full rounded-md border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
             />
           </div>
 
@@ -138,7 +148,7 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Giới thiệu tổng quan về khóa học..."
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className="w-full rounded-md border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
             />
           </div>
 
@@ -151,7 +161,7 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
               value={objectives}
               onChange={(e) => setObjectives(e.target.value)}
               placeholder="Nắm vững phát âm chuẩn IPA&#10;Tự tin giao tiếp tình huống công sở"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className="w-full rounded-md border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
             />
           </div>
         </div>
@@ -187,11 +197,11 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
             <select
               value={level}
               onChange={(e) => setLevel(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-indigo-500"
+              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3 text-sm text-slate-900 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
             >
-              {COURSE_LEVELS.map((lv) => (
-                <option key={lv} value={lv}>
-                  {lv}
+              {levelOptions.map((lv) => (
+                <option key={lv.value} value={lv.value}>
+                  {lv.label}
                 </option>
               ))}
             </select>
@@ -209,7 +219,7 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
               required
               value={price}
               onChange={(e) => setPrice(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-500"
+              className="w-full rounded-md border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-700"
             />
           </div>
 
@@ -220,7 +230,7 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value as CourseStatus)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-indigo-500"
+              className="w-full rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-blue-700"
             >
               <option value="Draft">Bản nháp (Draft)</option>
               {mode === "edit" && <option value="Published">Xuất bản (Published)</option>}
@@ -239,7 +249,7 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
               type="file"
               accept=".jpg,.jpeg,.png,.webp"
               onChange={(e) => setThumbnailFile(e.target.files?.[0] ?? null)}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs"
+              className="w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs"
             />
             {thumbnailUrl && !thumbnailFile && (
               <div className="mt-2">
@@ -265,7 +275,7 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
             <select
               value={previewVideoType}
               onChange={(e) => setPreviewVideoType(e.target.value as VideoSourceType | "")}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-indigo-500"
+              className="w-full rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-blue-700"
             >
               <option value="">-- Không sử dụng --</option>
               <option value="YouTube">Link YouTube</option>
@@ -283,7 +293,7 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
                 type="file"
                 accept=".mp4"
                 onChange={(e) => setPreviewVideoFile(e.target.files?.[0] ?? null)}
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs"
+                className="w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs"
               />
               {initialData?.previewVideoType === "Upload" && initialData.previewVideoUrl && (
                 <p className="mt-1 text-xs text-slate-500">
@@ -306,7 +316,7 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
                     ? "https://www.youtube.com/watch?v=..."
                     : "https://.../preview.mp4"
                 }
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-500"
+                className="w-full rounded-md border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-700"
               />
             </div>
           ) : null}
@@ -324,13 +334,13 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-xl bg-indigo-700 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-800 disabled:opacity-60"
+          className="rounded-md bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-800 disabled:opacity-60"
         >
           {submitting ? "Đang lưu..." : submitLabel}
         </button>
         <Link
           href="/admin/courses"
-          className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          className="rounded-md border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
         >
           Hủy
         </Link>

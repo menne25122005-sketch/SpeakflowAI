@@ -79,7 +79,7 @@ function MyCoursesContent() {
             Bạn chưa đăng ký khóa học nào đang hoạt động
           </p>
           <p className="mt-1 text-sm text-slate-700">
-            Hãy khám phá danh mục khóa học tiếng Anh qua video của SpeakFlow AI.
+            Hãy khám phá danh mục khóa học tiếng Anh qua video của English Lab AI.
           </p>
           <Link
             href="/courses"
@@ -103,7 +103,7 @@ function MyCoursesContent() {
                 />
               ) : (
                 <div className="flex h-40 items-center justify-center bg-slate-100/75 text-sm font-semibold text-slate-700">
-                  SpeakFlow AI · {course.level}
+                  English Lab AI · {course.level}
                 </div>
               )}
 

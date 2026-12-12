@@ -60,7 +60,7 @@ function LoginFormContent() {
         <div className="mb-4 flex flex-col items-center text-center">
           <img
             src="/logo_text.png?v=2"
-            alt="SpeakFlow AI"
+            alt="English Lab AI"
             className="mb-3 h-11 w-auto max-w-[230px] object-contain sm:h-12"
           />
           <h1 className="font-heading text-[22px] leading-[1.3] font-semibold text-slate-900">

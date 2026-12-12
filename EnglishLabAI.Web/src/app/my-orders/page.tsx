@@ -77,7 +77,7 @@ function MyOrdersContent() {
             Đơn hàng của tôi
           </h1>
           <p className="mt-1 text-sm text-slate-700">
-            Theo dõi lịch sử đăng ký khóa học và trạng thái thanh toán trên SpeakFlow AI.
+            Theo dõi lịch sử đăng ký khóa học và trạng thái thanh toán trên English Lab AI.
           </p>
         </div>
         <Link
@@ -102,7 +102,7 @@ function MyOrdersContent() {
             Bạn chưa có đơn hàng nào
           </p>
           <p className="mt-1 text-sm text-slate-700">
-            Chọn một khóa học tiếng Anh phù hợp để bắt đầu hành trình học tập cùng SpeakFlow AI.
+            Chọn một khóa học tiếng Anh phù hợp để bắt đầu hành trình học tập cùng English Lab AI.
           </p>
           <Link
             href="/courses"

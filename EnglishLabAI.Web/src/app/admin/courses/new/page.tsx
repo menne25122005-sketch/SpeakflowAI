@@ -13,7 +13,7 @@ export default function AdminCreateCoursePage() {
         actions={
           <Link
             href="/admin/courses"
-            className="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
+            className="inline-flex h-9 items-center rounded-md border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
           >
             ← Danh sách khóa học
           </Link>

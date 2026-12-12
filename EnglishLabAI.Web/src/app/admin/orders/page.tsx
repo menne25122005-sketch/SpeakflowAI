@@ -6,21 +6,13 @@ import { AlertMessage } from "@/components/AlertMessage";
 import {
   AdminBadge,
   AdminButton,
-  AdminCard,
   AdminConfirmDialog,
-  AdminEmptyState,
+  AdminMetricStrip,
   AdminModal,
   AdminPageHeader,
   AdminPagination,
   AdminSearchInput,
   AdminSelect,
-  AdminStatCard,
-  AdminTableContainer,
-  AdminTableSkeleton,
-  IconAlertTriangle,
-  IconClock,
-  IconOrders,
-  IconWallet,
   useAdminToast,
 } from "@/components/admin";
 import { formatCurrencyVnd, formatDateTime, parseApiError } from "@/lib/format";
@@ -87,9 +79,11 @@ export default function AdminOrdersPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void loadOrders();
-    }, 0);
+    }, orderSearch.trim() ? 300 : 0);
     return () => window.clearTimeout(timer);
-  }, [loadOrders]);
+  }, [loadOrders, orderSearch]);
+
+  const hasFilters = Boolean(orderSearch.trim() || orderStatusFilter);
 
   const ordersList = useMemo(() => orderData?.orders ?? [], [orderData]);
   const totalPages = Math.max(1, Math.ceil(ordersList.length / PAGE_SIZE));
@@ -120,7 +114,7 @@ export default function AdminOrdersPage() {
     setError(null);
     try {
       const updated = await orderService.confirmOrderByAdmin(order.orderId, {
-        note: "Xác nhận thanh toán thủ công bởi Quản trị viên SpeakFlow AI",
+        note: "Xác nhận thanh toán thủ công bởi Quản trị viên English Lab AI",
       });
       toast.success(
         updated.alreadyActivated
@@ -143,23 +137,32 @@ export default function AdminOrdersPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <AdminPageHeader
         title="Quản lý đơn hàng"
         description="Tra cứu đơn hàng theo mã đơn, học viên, khóa học, trạng thái thanh toán, lịch sử giao dịch và xác nhận thủ công."
         actions={
           <>
-            <Link
-              href="/admin/reports"
-              className="inline-flex h-9 items-center rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+            <AdminButton
+              type="button"
+              variant="secondary"
+              size="md"
+              loading={loading}
+              onClick={() => void loadOrders()}
             >
-              Báo cáo doanh thu →
-            </Link>
+              Làm mới
+            </AdminButton>
             <Link
               href="/admin/certificates"
-              className="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
+              className="inline-flex h-10 items-center rounded-md border border-slate-200 bg-white/85 px-4 text-sm font-medium text-slate-700 transition hover:bg-white"
             >
               Quản lý chứng chỉ
+            </Link>
+            <Link
+              href="/admin/reports"
+              className="inline-flex h-10 items-center rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition hover:bg-blue-800"
+            >
+              Báo cáo doanh thu →
             </Link>
           </>
         }
@@ -167,52 +170,66 @@ export default function AdminOrdersPage() {
 
       {error && <AlertMessage variant="error" message={error} onClose={() => setError(null)} />}
 
-      {/* KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <AdminStatCard
-          label="Tổng doanh thu (Paid)"
-          value={
-            orderData && orderData.totalPaidRevenue > 0
-              ? formatCurrencyVnd(orderData.totalPaidRevenue)
-              : "0 đ"
-          }
-          subtext={`Từ ${orderData?.paidOrders ?? 0} đơn đã thanh toán`}
-          tone="emerald"
-          icon={<IconWallet className="h-5 w-5" />}
-        />
-        <AdminStatCard
-          label="Tổng số đơn hàng"
-          value={(orderData?.totalOrders ?? 0).toLocaleString("vi-VN")}
-          subtext="Tất cả trạng thái giao dịch"
-          tone="indigo"
-          icon={<IconOrders className="h-5 w-5" />}
-        />
-        <AdminStatCard
-          label="Đơn chờ thanh toán"
-          value={(orderData?.pendingOrders ?? 0).toLocaleString("vi-VN")}
-          subtext="Hỗ trợ xác nhận thanh toán thủ công"
-          tone="amber"
-          icon={<IconClock className="h-5 w-5" />}
-        />
-        <AdminStatCard
-          label="Thất bại / Đã hủy"
-          value={(orderData?.failedOrders ?? 0).toLocaleString("vi-VN")}
-          subtext="Không tính vào doanh thu thực tế"
-          tone="rose"
-          icon={<IconAlertTriangle className="h-5 w-5" />}
-        />
-      </div>
+      {/* KPI Metric Strip */}
+      <AdminMetricStrip
+        ariaLabel="Thống kê đơn hàng"
+        items={[
+          {
+            label: "Tổng doanh thu (Paid)",
+            value:
+              orderData && orderData.totalPaidRevenue > 0
+                ? formatCurrencyVnd(orderData.totalPaidRevenue)
+                : "0 đ",
+            subtext: `Từ ${orderData?.paidOrders ?? 0} đơn đã thanh toán`,
+            tone: "emerald",
+          },
+          {
+            label: "Tổng số đơn hàng",
+            value: orderData?.totalOrders ?? 0,
+            subtext: "Tất cả trạng thái giao dịch",
+            tone: "blue",
+          },
+          {
+            label: "Đơn chờ thanh toán",
+            value: orderData?.pendingOrders ?? 0,
+            subtext: "Hỗ trợ xác nhận thanh toán thủ công",
+            tone: "amber",
+          },
+          {
+            label: "Thất bại / Đã hủy",
+            value: orderData?.failedOrders ?? 0,
+            subtext: "Không tính vào doanh thu thực tế",
+            tone: "red",
+          },
+        ]}
+      />
 
-      {/* Filters */}
-      <AdminCard className="p-4">
-        <div className="grid gap-3 sm:grid-cols-3">
+      {/* Khối dữ liệu thống nhất */}
+      <section className="liquid-glass overflow-hidden rounded-lg">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/75 px-4 py-3.5 sm:px-5">
+          <div className="min-w-0">
+            <h2 className="font-heading text-[18px] font-semibold leading-snug text-slate-900">
+              Danh sách đơn hàng
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Tra cứu trạng thái thanh toán, lịch sử giao dịch và xác nhận kích hoạt khóa học.
+            </p>
+          </div>
+          <AdminBadge variant="indigo">
+            {ordersList.length.toLocaleString("vi-VN")} đơn hàng
+          </AdminBadge>
+        </div>
+
+        <div className="flex flex-col gap-2 border-b border-slate-200/75 bg-white/30 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
           <AdminSearchInput
-            className="sm:col-span-2"
+            className="flex-1"
             value={orderSearch}
             onChange={(e) => setOrderSearch(e.target.value)}
             placeholder="Tìm mã đơn, tên/email học viên, khóa học..."
           />
           <AdminSelect
+            aria-label="Lọc theo trạng thái đơn hàng"
+            className="sm:w-52"
             value={orderStatusFilter}
             onChange={(e) => setOrderStatusFilter(e.target.value)}
           >
@@ -222,110 +239,166 @@ export default function AdminOrdersPage() {
             <option value="Failed">Thất bại (Failed)</option>
             <option value="Cancelled">Đã hủy (Cancelled)</option>
           </AdminSelect>
+          {hasFilters && (
+            <AdminButton
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                setOrderSearch("");
+                setOrderStatusFilter("");
+              }}
+            >
+              Đặt lại
+            </AdminButton>
+          )}
         </div>
-      </AdminCard>
 
-      {/* Orders Table */}
-      {loading ? (
-        <AdminTableSkeleton rows={6} columns={7} />
-      ) : ordersList.length === 0 ? (
-        <AdminEmptyState
-          icon={<IconOrders className="h-6 w-6" />}
-          title="Chưa có đơn hàng nào khớp bộ lọc"
-          description="Khi học viên đăng ký hoặc đặt mua khóa học, đơn hàng sẽ hiển thị tại đây."
-        />
-      ) : (
-        <AdminTableContainer
-          footer={
-            <AdminPagination
-              page={page}
-              totalPages={totalPages}
-              totalItems={ordersList.length}
-              itemLabel="đơn hàng"
-              onPageChange={setPage}
-            />
-          }
-        >
-          <table className="min-w-full divide-y divide-slate-100 text-left text-xs">
-            <thead className="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200/80 text-left text-xs">
+            <thead className="bg-slate-50/75 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-700">
               <tr>
-                <th className="px-5 py-3.5">Mã đơn</th>
-                <th className="px-4 py-3.5">Học viên</th>
-                <th className="px-4 py-3.5">Khóa học</th>
-                <th className="px-4 py-3.5 text-right">Số tiền</th>
-                <th className="px-4 py-3.5">Trạng thái</th>
-                <th className="px-4 py-3.5">Thời gian</th>
-                <th className="px-5 py-3.5 text-right">Thao tác</th>
+                <th className="px-5 py-3">Mã đơn</th>
+                <th className="px-4 py-3">Học viên</th>
+                <th className="px-4 py-3">Khóa học</th>
+                <th className="px-4 py-3 text-right">Số tiền</th>
+                <th className="px-4 py-3">Trạng thái</th>
+                <th className="px-4 py-3">Thời gian</th>
+                <th className="px-5 py-3 text-right">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {pagedOrders.map((order) => {
-                const badge = getOrderBadge(order.status);
-                const canManualConfirm = order.status !== "Paid";
-
-                return (
-                  <tr key={order.orderId} className="transition-colors hover:bg-slate-50/80">
+            <tbody className="divide-y divide-slate-200/70 bg-white/35">
+              {loading ? (
+                Array.from({ length: 5 }).map((_, idx) => (
+                  <tr key={idx} className="animate-pulse">
                     <td className="px-5 py-3.5">
-                      <p className="font-mono font-bold text-slate-900">{order.orderCode}</p>
-                      <p className="mt-0.5 text-[10px] text-slate-400">{order.paymentMethod}</p>
+                      <div className="h-4 w-24 rounded bg-slate-200/80" />
                     </td>
                     <td className="px-4 py-3.5">
-                      <p className="font-semibold text-slate-900">{order.studentName}</p>
-                      <p className="text-[11px] text-slate-500">{order.studentEmail}</p>
-                    </td>
-                    <td className="max-w-xs px-4 py-3.5 font-medium text-slate-800">
-                      {order.courseTitle}
-                    </td>
-                    <td className="px-4 py-3.5 text-right font-bold text-slate-900 tabular-nums">
-                      {formatCurrencyVnd(order.totalAmount)}
+                      <div className="h-4 w-32 rounded bg-slate-200/80" />
                     </td>
                     <td className="px-4 py-3.5">
-                      <AdminBadge variant={badge.variant} dot>
-                        {badge.label}
-                      </AdminBadge>
-                      {order.hasActiveEnrollment && (
-                        <span className="mt-1 block text-[10px] font-medium text-emerald-700">
-                          ✓ Đã cấp quyền học
-                        </span>
-                      )}
+                      <div className="h-4 w-44 rounded bg-slate-200/70" />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-slate-500 tabular-nums">
-                      <p>Tạo: {formatDateTime(order.createdAt)}</p>
-                      {order.paidAt && (
-                        <p className="text-emerald-700">TT: {formatDateTime(order.paidAt)}</p>
-                      )}
+                    <td className="px-4 py-3.5">
+                      <div className="ml-auto h-4 w-20 rounded bg-slate-200/70" />
                     </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                    <td className="px-4 py-3.5">
+                      <div className="h-5 w-24 rounded bg-slate-200/70" />
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <div className="h-4 w-28 rounded bg-slate-200/70" />
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="ml-auto h-7 w-20 rounded bg-slate-200/70" />
+                    </td>
+                  </tr>
+                ))
+              ) : ordersList.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-12 text-center">
+                    <p className="font-heading text-sm font-semibold text-slate-800">
+                      Chưa có đơn hàng nào khớp bộ lọc
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      {hasFilters
+                        ? "Thử thay đổi từ khóa tìm kiếm hoặc đặt lại bộ lọc trạng thái."
+                        : "Khi học viên đăng ký hoặc đặt mua khóa học, đơn hàng sẽ hiển thị tại đây."}
+                    </p>
+                    {hasFilters && (
+                      <div className="mt-4 flex justify-center">
                         <AdminButton
                           type="button"
                           variant="secondary"
-                          size="xs"
-                          loading={loadingDetailId === order.orderId}
-                          onClick={() => void handleViewDetail(order.orderId)}
+                          size="sm"
+                          onClick={() => {
+                            setOrderSearch("");
+                            setOrderStatusFilter("");
+                          }}
                         >
-                          Giao dịch
+                          Đặt lại bộ lọc
                         </AdminButton>
-                        {canManualConfirm && (
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ) : (
+                pagedOrders.map((order) => {
+                  const badge = getOrderBadge(order.status);
+                  const canManualConfirm = order.status !== "Paid";
+
+                  return (
+                    <tr key={order.orderId} className="transition-colors hover:bg-blue-50/40">
+                      <td className="px-5 py-3.5">
+                        <p className="font-mono font-bold text-slate-900">{order.orderCode}</p>
+                        <p className="mt-0.5 text-[10px] text-slate-500">{order.paymentMethod}</p>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <p className="font-semibold text-slate-900">{order.studentName}</p>
+                        <p className="text-[11px] text-slate-500">{order.studentEmail}</p>
+                      </td>
+                      <td className="max-w-xs px-4 py-3.5 font-medium text-slate-800">
+                        {order.courseTitle}
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-bold text-slate-900 tabular-nums">
+                        {formatCurrencyVnd(order.totalAmount)}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <AdminBadge variant={badge.variant} dot>
+                          {badge.label}
+                        </AdminBadge>
+                        {order.hasActiveEnrollment && (
+                          <span className="mt-1 block text-[10px] font-medium text-emerald-700">
+                            ✓ Đã cấp quyền học
+                          </span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-slate-500 tabular-nums">
+                        <p>Tạo: {formatDateTime(order.createdAt)}</p>
+                        {order.paidAt && (
+                          <p className="text-emerald-700">TT: {formatDateTime(order.paidAt)}</p>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <div className="inline-flex flex-wrap justify-end gap-1.5">
                           <AdminButton
                             type="button"
-                            variant="success"
+                            variant="secondary"
                             size="xs"
-                            disabled={confirmingOrderId === order.orderId}
-                            onClick={() => setConfirmTarget(order)}
+                            loading={loadingDetailId === order.orderId}
+                            onClick={() => void handleViewDetail(order.orderId)}
                           >
-                            Xác nhận TT
+                            Giao dịch
                           </AdminButton>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                          {canManualConfirm && (
+                            <AdminButton
+                              type="button"
+                              variant="success"
+                              size="xs"
+                              disabled={confirmingOrderId === order.orderId}
+                              onClick={() => setConfirmTarget(order)}
+                            >
+                              Xác nhận TT
+                            </AdminButton>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
-        </AdminTableContainer>
-      )}
+        </div>
+
+        <AdminPagination
+          page={page}
+          totalPages={totalPages}
+          totalItems={ordersList.length}
+          itemLabel="đơn hàng"
+          onPageChange={setPage}
+        />
+      </section>
 
       {/* Order Detail & Transactions Modal */}
       <AdminModal
@@ -345,7 +418,7 @@ export default function AdminOrdersPage() {
       >
         {detailOrder && (
           <div className="space-y-5">
-            <div className="grid gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4 text-xs sm:grid-cols-2">
+            <div className="grid gap-3 rounded-md border border-slate-100 bg-slate-50/70 p-4 text-xs sm:grid-cols-2">
               <div>
                 <span className="text-slate-500">Số tiền:</span>{" "}
                 <strong className="text-slate-900 tabular-nums">
@@ -391,11 +464,11 @@ export default function AdminOrdersPage() {
                 Lịch sử giao dịch thanh toán ({detailOrder.transactions.length})
               </h3>
               {detailOrder.transactions.length === 0 ? (
-                <p className="mt-2 rounded-xl border border-dashed border-slate-200 p-5 text-center text-xs text-slate-500">
+                <p className="mt-2 rounded-md border border-dashed border-slate-200 p-5 text-center text-xs text-slate-500">
                   Đơn hàng này chưa có bản ghi giao dịch thanh toán nào.
                 </p>
               ) : (
-                <div className="mt-2.5 overflow-x-auto rounded-xl border border-slate-200">
+                <div className="mt-2.5 overflow-x-auto rounded-md border border-slate-200">
                   <table className="min-w-full divide-y divide-slate-100 text-left text-xs">
                     <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
                       <tr>

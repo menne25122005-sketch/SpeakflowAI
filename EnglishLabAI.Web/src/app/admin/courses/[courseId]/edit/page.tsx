@@ -63,14 +63,14 @@ export default function AdminEditCoursePage() {
             {!Number.isNaN(courseId) && (
               <Link
                 href={`/admin/courses/${courseId}/content`}
-                className="inline-flex h-9 items-center rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                className="inline-flex h-9 items-center rounded-md border border-blue-200 bg-blue-50 px-3.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
               >
                 Quản lý chương &amp; bài học
               </Link>
             )}
             <Link
               href="/admin/courses"
-              className="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
+              className="inline-flex h-9 items-center rounded-md border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
             >
               ← Danh sách khóa học
             </Link>
@@ -79,7 +79,7 @@ export default function AdminEditCoursePage() {
       />
 
       {loading ? (
-        <div className="h-96 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+        <div className="liquid-glass h-96 animate-pulse rounded-lg" />
       ) : error || !course ? (
         <AlertMessage variant="error" message={error || "Không tìm thấy khóa học."} />
       ) : (

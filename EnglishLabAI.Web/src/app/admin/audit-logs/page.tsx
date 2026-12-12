@@ -5,16 +5,12 @@ import { AlertMessage } from "@/components/AlertMessage";
 import {
   AdminBadge,
   AdminButton,
-  AdminCard,
-  AdminEmptyState,
+  AdminMetricStrip,
   AdminModal,
   AdminPageHeader,
   AdminPagination,
   AdminSearchInput,
   AdminSelect,
-  AdminTableContainer,
-  AdminTableSkeleton,
-  IconShield,
 } from "@/components/admin";
 import { formatDateTime, parseApiError } from "@/lib/format";
 import { adminService } from "@/services";
@@ -66,33 +62,89 @@ export default function AdminAuditLogsPage() {
     }
   }
 
+  const hasFilters = Boolean(search.trim() || actionFilter || objectTypeFilter);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <AdminPageHeader
         title="Nhật ký hệ thống"
         description="Tra cứu toàn bộ lịch sử thao tác quản trị quan trọng (AuditLog): quản lý khóa học, duyệt câu hỏi AI, đơn hàng, chứng chỉ và tài khoản."
         actions={
-          data ? (
-            <AdminBadge variant="neutral" className="px-3 py-1 text-xs">
-              {data.totalCount.toLocaleString("vi-VN")} bản ghi
-            </AdminBadge>
-          ) : null
+          <AdminButton
+            type="button"
+            variant="secondary"
+            size="md"
+            disabled={loading}
+            onClick={() => void loadLogs()}
+            className="w-full sm:w-auto"
+          >
+            Làm mới
+          </AdminButton>
         }
+      />
+
+      <AdminMetricStrip
+        ariaLabel="Thống kê nhật ký hệ thống"
+        items={[
+          {
+            label: "Tổng bản ghi nhật ký",
+            value: loading ? "—" : (data?.totalCount ?? 0),
+            subtext: "Toàn bộ thao tác quản trị",
+            tone: "blue",
+          },
+          {
+            label: "Loại hành động",
+            value: loading ? "—" : (data?.availableActions.length ?? 0),
+            subtext: "Nhóm thao tác đã ghi nhận",
+            tone: "emerald",
+          },
+          {
+            label: "Đối tượng tác động",
+            value: loading ? "—" : (data?.availableObjectTypes.length ?? 0),
+            subtext: "Phân hệ dữ liệu liên quan",
+            tone: "amber",
+          },
+          {
+            label: "Trang hiện tại",
+            value: loading ? "—" : `${data?.page ?? 1} / ${Math.max(1, data?.totalPages ?? 1)}`,
+            subtext: `${data?.items.length ?? 0} bản ghi đang hiển thị`,
+            tone: "slate",
+          },
+        ]}
       />
 
       {error && <AlertMessage variant="error" message={error} onClose={() => setError(null)} />}
 
-      {/* Filter Bar */}
-      <AdminCard className="p-4">
-        <div className="grid gap-3 sm:grid-cols-4">
+      {/* Khối dữ liệu thống nhất */}
+      <section aria-label="Bảng nhật ký hệ thống" className="liquid-glass overflow-hidden rounded-lg">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/75 px-4 py-3.5 sm:px-5">
+          <div>
+            <h2 className="font-heading text-[18px] leading-[1.35] font-semibold text-slate-900">
+              Lịch sử thao tác quản trị
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-700">
+              Lọc nhanh theo hành động, đối tượng tác động hoặc từ khóa tìm kiếm.
+            </p>
+          </div>
+          <AdminBadge variant="indigo">
+            {(data?.totalCount ?? 0).toLocaleString("vi-VN")} bản ghi
+          </AdminBadge>
+        </div>
+
+        <div className="flex flex-col gap-2 border-b border-slate-200/75 bg-white/30 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:px-5">
           <AdminSearchInput
-            className="sm:col-span-2"
+            className="w-full sm:min-w-[220px] sm:flex-1"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
               setPage(1);
             }}
+            onClear={() => {
+              setSearch("");
+              setPage(1);
+            }}
             placeholder="Tìm theo hành động, đối tượng, Admin hoặc nội dung chi tiết..."
+            aria-label="Tìm kiếm nhật ký hệ thống"
           />
 
           <AdminSelect
@@ -101,6 +153,8 @@ export default function AdminAuditLogsPage() {
               setActionFilter(e.target.value);
               setPage(1);
             }}
+            aria-label="Lọc theo hành động"
+            className="w-full sm:w-48"
           >
             <option value="">Tất cả hành động</option>
             {(data?.availableActions ?? []).map((act) => (
@@ -116,6 +170,8 @@ export default function AdminAuditLogsPage() {
               setObjectTypeFilter(e.target.value);
               setPage(1);
             }}
+            aria-label="Lọc theo đối tượng"
+            className="w-full sm:w-48"
           >
             <option value="">Tất cả đối tượng</option>
             {(data?.availableObjectTypes ?? []).map((obj) => (
@@ -124,43 +180,59 @@ export default function AdminAuditLogsPage() {
               </option>
             ))}
           </AdminSelect>
-        </div>
-      </AdminCard>
 
-      {/* Table */}
-      {loading ? (
-        <AdminTableSkeleton rows={8} columns={6} />
-      ) : !data || data.items.length === 0 ? (
-        <AdminEmptyState
-          icon={<IconShield className="h-6 w-6" />}
-          title="Chưa có bản ghi nhật ký phù hợp"
-          description="Thử xóa bộ lọc hoặc tìm kiếm với từ khóa khác."
-        />
-      ) : (
-        <AdminTableContainer
-          footer={
-            <AdminPagination
-              page={data.page}
-              totalPages={data.totalPages}
-              totalItems={data.totalCount}
-              itemLabel="thao tác"
-              onPageChange={setPage}
-            />
-          }
-        >
-          <table className="min-w-full divide-y divide-slate-100 text-left text-xs">
-            <thead className="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          {hasFilters && (
+            <AdminButton
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                setSearch("");
+                setActionFilter("");
+                setObjectTypeFilter("");
+                setPage(1);
+              }}
+              className="w-full shrink-0 sm:w-auto"
+            >
+              Đặt lại
+            </AdminButton>
+          )}
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200/80 text-left text-xs">
+            <thead className="bg-slate-50/75 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-700">
               <tr>
-                <th className="px-5 py-3.5">ID</th>
-                <th className="px-4 py-3.5">Người thực hiện</th>
-                <th className="px-4 py-3.5">Hành động</th>
-                <th className="px-4 py-3.5">Đối tượng tác động</th>
-                <th className="px-4 py-3.5">Chi tiết</th>
-                <th className="px-5 py-3.5 text-right">Thời gian</th>
+                <th className="px-5 py-3">ID</th>
+                <th className="px-4 py-3">Người thực hiện</th>
+                <th className="px-4 py-3">Hành động</th>
+                <th className="px-4 py-3">Đối tượng tác động</th>
+                <th className="px-4 py-3">Chi tiết</th>
+                <th className="px-5 py-3 text-right">Thời gian</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {data.items.map((log) => (
+            <tbody className="divide-y divide-slate-200/70">
+              {loading ? (
+                Array.from({ length: 6 }).map((_, idx) => (
+                  <tr key={idx}>
+                    <td colSpan={6} className="px-4 py-4">
+                      <div className="h-5 w-full animate-pulse rounded bg-slate-200/60" />
+                    </td>
+                  </tr>
+                ))
+              ) : !data || data.items.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-12 text-center">
+                    <p className="font-heading text-sm font-semibold text-slate-900">
+                      Chưa có bản ghi nhật ký phù hợp
+                    </p>
+                    <p className="mt-1 text-xs text-slate-700">
+                      Thử xóa bộ lọc hoặc tìm kiếm với từ khóa khác.
+                    </p>
+                  </td>
+                </tr>
+              ) : (
+                data.items.map((log) => (
                 <tr key={log.logId} className="transition-colors hover:bg-slate-50/80">
                   <td className="px-5 py-3.5 font-mono text-slate-400">#{log.logId}</td>
                   <td className="px-4 py-3.5">
@@ -194,11 +266,20 @@ export default function AdminAuditLogsPage() {
                     {formatDateTime(log.createdAt)}
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
-        </AdminTableContainer>
-      )}
+        </div>
+
+        <AdminPagination
+          page={data?.page ?? 1}
+          totalPages={data?.totalPages ?? 1}
+          totalItems={data?.totalCount ?? 0}
+          itemLabel="thao tác"
+          onPageChange={setPage}
+        />
+      </section>
 
       {/* Detail JSON Modal */}
       <AdminModal
@@ -218,7 +299,7 @@ export default function AdminAuditLogsPage() {
         }
       >
         {selectedLog && (
-          <pre className="max-h-96 overflow-auto rounded-xl bg-slate-950 p-4 font-mono text-xs leading-relaxed text-emerald-300">
+          <pre className="max-h-96 overflow-auto rounded-md bg-slate-950 p-4 font-mono text-xs leading-relaxed text-emerald-300">
             {formatPrettyJson(selectedLog.detailJson)}
           </pre>
         )}

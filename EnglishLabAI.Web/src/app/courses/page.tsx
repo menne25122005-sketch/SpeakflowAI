@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import {
-  COURSE_LEVELS,
+  DEFAULT_COURSE_LEVEL_OPTIONS,
+  useCategoryOptions,
+} from "@/hooks/useCategoryOptions";
+import {
   formatCurrencyVnd,
   formatTotalDurationLabel,
   parseApiError,
@@ -15,6 +18,10 @@ import type { CategoryDetailItemResponse, PublicCourseCardResponse } from "@/typ
 export default function CoursesPage() {
   const [search, setSearch] = useState("");
   const [level, setLevel] = useState("");
+  const { options: levelOptions } = useCategoryOptions(
+    "COURSE_LEVEL",
+    DEFAULT_COURSE_LEVEL_OPTIONS,
+  );
   const [programDetailId, setProgramDetailId] = useState<number | null>(null);
   const [programs, setPrograms] = useState<CategoryDetailItemResponse[]>([]);
   const [courses, setCourses] = useState<PublicCourseCardResponse[]>([]);
@@ -188,9 +195,11 @@ export default function CoursesPage() {
                   }
                 }}
                 placeholder="Nhập tên khóa học, kỹ năng tiếng Anh..."
-                className="liquid-glass-input h-10 w-full rounded-md pr-10 pl-9.5 text-sm text-slate-900 placeholder:text-slate-600 transition-colors focus:outline-none"
+                className={`liquid-glass-input h-10 w-full rounded-md pl-9.5 text-sm text-slate-900 placeholder:text-slate-600 transition-colors focus:outline-none ${
+                  search ? "pr-9" : "pr-3.5"
+                }`}
               />
-              {search ? (
+              {search && (
                 <button
                   type="button"
                   onClick={() => {
@@ -204,13 +213,6 @@ export default function CoursesPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
                   </svg>
                 </button>
-              ) : (
-                <kbd
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border border-slate-200 bg-white/75 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 sm:inline-block"
-                >
-                  /
-                </kbd>
               )}
             </div>
           </div>
@@ -226,9 +228,9 @@ export default function CoursesPage() {
               className="liquid-glass-input h-10 w-full rounded-md px-3 text-sm text-slate-900 transition-colors focus:outline-none"
             >
               <option value="">Tất cả trình độ</option>
-              {COURSE_LEVELS.map((lv) => (
-                <option key={lv} value={lv}>
-                  {lv}
+              {levelOptions.map((lv) => (
+                <option key={lv.value} value={lv.value}>
+                  {lv.label}
                 </option>
               ))}
             </select>
@@ -284,7 +286,7 @@ export default function CoursesPage() {
                 />
               ) : (
                 <div className="flex h-44 w-full items-center justify-center bg-slate-100/70 text-sm font-semibold text-slate-700">
-                  SpeakFlow AI · {course.level}
+                  English Lab AI · {course.level}
                 </div>
               )}
               <div className="flex flex-1 flex-col p-5">

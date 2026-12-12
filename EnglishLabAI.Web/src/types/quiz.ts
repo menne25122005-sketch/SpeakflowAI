@@ -1,5 +1,5 @@
-export type QuestionTopic = "Vocabulary" | "Grammar" | "Reading";
-export type QuestionDifficulty = "Easy" | "Medium" | "Hard";
+export type QuestionTopic = string;
+export type QuestionDifficulty = string;
 export type QuestionOptionKey = "A" | "B" | "C" | "D";
 export type QuestionOptionsMap = Record<QuestionOptionKey, string>;
 

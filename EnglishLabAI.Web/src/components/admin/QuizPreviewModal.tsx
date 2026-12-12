@@ -53,41 +53,41 @@ export function QuizPreviewModal({
     >
       {loading || !quiz ? (
         <div className="space-y-3 py-6">
-          <div className="h-24 animate-pulse rounded-2xl bg-slate-100" />
-          <div className="h-40 animate-pulse rounded-2xl bg-slate-100" />
-          <div className="h-40 animate-pulse rounded-2xl bg-slate-100" />
+          <div className="h-24 animate-pulse rounded-lg bg-slate-100" />
+          <div className="h-40 animate-pulse rounded-lg bg-slate-100" />
+          <div className="h-40 animate-pulse rounded-lg bg-slate-100" />
         </div>
       ) : (
         <div className="space-y-5">
           {/* Student Quiz Banner */}
-          <div className="rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-950 to-indigo-900 p-5 text-white">
+          <div className="rounded-lg border border-blue-200 bg-blue-700 p-5 text-white">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-indigo-200">
+                <p className="text-xs font-medium text-blue-200">
                   {quiz.courseTitle}
                   {quiz.lessonTitle ? ` · ${quiz.lessonTitle}` : ""}
                 </p>
                 <h3 className="text-lg font-bold">{quiz.title}</h3>
                 {quiz.description && (
-                  <p className="text-xs leading-relaxed text-indigo-100/90">{quiz.description}</p>
+                  <p className="text-xs leading-relaxed text-blue-100/90">{quiz.description}</p>
                 )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-1.5 font-semibold">
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-white/15 px-3 py-1.5 font-semibold">
                   <IconClock className="h-3.5 w-3.5" />
                   <span>
                     {quiz.durationMinutes ? `${quiz.durationMinutes}:00` : "Không giới hạn"}
                   </span>
                 </span>
-                <span className="rounded-xl bg-emerald-500/20 px-3 py-1.5 font-semibold text-emerald-200">
+                <span className="rounded-md bg-emerald-500/20 px-3 py-1.5 font-semibold text-emerald-200">
                   Đạt ≥ {quiz.passScore}%
                 </span>
               </div>
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3 text-xs">
-              <span className="text-indigo-200">
+              <span className="text-blue-200">
                 Đã chọn thử:{" "}
                 <strong className="text-white">
                   {answeredCount}/{quiz.questions.length}
@@ -95,12 +95,12 @@ export function QuizPreviewModal({
                 câu hỏi · Tổng điểm: <strong className="text-white">{quiz.totalScore}</strong>
               </span>
 
-              <label className="flex cursor-pointer items-center gap-2 text-indigo-100">
+              <label className="flex cursor-pointer items-center gap-2 text-blue-100">
                 <input
                   type="checkbox"
                   checked={showCorrectKey}
                   onChange={(e) => setShowCorrectKey(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-indigo-300"
+                  className="h-3.5 w-3.5 rounded border-blue-600"
                 />
                 <span>Hiện đáp án đúng &amp; giải thích (chế độ kiểm tra Admin)</span>
               </label>
@@ -108,7 +108,7 @@ export function QuizPreviewModal({
           </div>
 
           {quiz.questions.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center text-xs text-slate-500">
+            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-10 text-center text-xs text-slate-500">
               Bài kiểm tra này chưa có câu hỏi nào.
             </div>
           ) : (
@@ -118,11 +118,11 @@ export function QuizPreviewModal({
                 return (
                   <div
                     key={q.questionId}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs"
+                    className="liquid-glass rounded-lg p-5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="rounded-lg bg-indigo-600 px-2.5 py-0.5 text-xs font-bold text-white">
+                        <span className="rounded-lg bg-blue-700 px-2.5 py-0.5 text-xs font-bold text-white">
                           Câu {idx + 1}
                         </span>
                         <AdminBadge variant="indigo">{q.topic}</AdminBadge>
@@ -149,11 +149,11 @@ export function QuizPreviewModal({
                             onClick={() =>
                               setSelectedAnswers((prev) => ({ ...prev, [q.questionId]: key }))
                             }
-                            className={`flex items-start justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
+                            className={`flex items-start justify-between gap-2 rounded-md border px-3.5 py-2.5 text-left text-xs transition ${
                               highlightCorrect
                                 ? "border-emerald-400 bg-emerald-50 font-semibold text-emerald-950"
                                 : isPicked
-                                  ? "border-indigo-500 bg-indigo-50 font-semibold text-indigo-950"
+                                  ? "border-blue-700 bg-blue-50 font-semibold text-blue-800"
                                   : "border-slate-200 bg-slate-50/70 text-slate-700 hover:border-slate-300 hover:bg-slate-50"
                             }`}
                           >
@@ -173,8 +173,8 @@ export function QuizPreviewModal({
                     </div>
 
                     {showCorrectKey && q.explanation && (
-                      <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3.5 py-2.5 text-xs text-slate-700">
-                        <strong className="text-indigo-900">Giải thích:</strong> {q.explanation}
+                      <div className="mt-3 rounded-md border border-blue-100 bg-blue-50/50 px-3.5 py-2.5 text-xs text-slate-700">
+                        <strong className="text-blue-800">Giải thích:</strong> {q.explanation}
                       </div>
                     )}
                   </div>

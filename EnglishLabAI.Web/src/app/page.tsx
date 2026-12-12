@@ -102,7 +102,7 @@ export default function HomePage() {
           <div className="flex justify-center lg:col-span-4 lg:justify-end">
             <BrandMascot
               className="h-48 w-48 sm:h-56 sm:w-56"
-              alt="Mascot SpeakFlow AI — Trợ lý học tiếng Anh"
+              alt="Mascot English Lab AI — Trợ lý học tiếng Anh"
             />
           </div>
         </div>
@@ -192,7 +192,7 @@ export default function HomePage() {
                   />
                 ) : (
                   <div className="flex h-44 w-full items-center justify-center bg-slate-100/80 text-sm font-semibold text-slate-700">
-                    SpeakFlow AI · {course.level}
+                    English Lab AI · {course.level}
                   </div>
                 )}
                 <div className="flex flex-1 flex-col p-5">

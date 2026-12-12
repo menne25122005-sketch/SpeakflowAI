@@ -70,17 +70,17 @@ export function Navbar() {
         <div className="flex items-center gap-6">
           <Link
             href="/"
-            aria-label="SpeakFlow AI — Trang chủ"
+            aria-label="English Lab AI — Trang chủ"
             className="flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"
           >
             <img
               src="/logo.png?v=2"
-              alt="SpeakFlow AI"
+              alt="English Lab AI"
               className="h-10 w-10 object-contain sm:hidden"
             />
             <img
               src="/logo_text.png?v=2"
-              alt="SpeakFlow AI"
+              alt="English Lab AI"
               className="hidden h-10 w-auto object-contain sm:block lg:h-11"
             />
           </Link>

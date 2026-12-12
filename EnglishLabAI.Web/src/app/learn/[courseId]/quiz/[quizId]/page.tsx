@@ -243,7 +243,7 @@ function QuizRoomContent() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider opacity-90">
-                  Kết quả bài kiểm tra · SpeakFlow AI
+                  Kết quả bài kiểm tra · English Lab AI
                 </p>
                 <h1 className="mt-1 text-xl font-bold sm:text-2xl">{result.quizTitle}</h1>
               </div>
@@ -374,12 +374,12 @@ function QuizRoomContent() {
                 </div>
               )}
 
-              {/* SpeakFlow AI Wrong-Answer Explanation Box */}
+              {/* English Lab AI Wrong-Answer Explanation Box */}
               {!ans.isCorrect && result.showAnswersAfterSubmit && (
                 <div className="mt-3 rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50 to-violet-50 p-4">
                   <div className="flex items-center gap-2 text-xs font-bold text-indigo-900">
                     <span>✨</span>
-                    <span>Phân tích &amp; Giải thích từ SpeakFlow AI</span>
+                    <span>Phân tích &amp; Giải thích từ English Lab AI</span>
                   </div>
                   {ans.aiExplanation && ans.aiExplanationStatus === "Success" ? (
                     <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-slate-800">
@@ -455,7 +455,7 @@ function QuizRoomContent() {
 
       {submitting && (
         <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-sm font-medium text-indigo-900">
-          ⏳ Hệ thống đang chấm điểm tự động và nhờ <strong>SpeakFlow AI (Google Gemini)</strong> phân tích các câu trả lời sai (nếu có)... Vui lòng chờ trong giây lát.
+          ⏳ Hệ thống đang chấm điểm tự động và nhờ <strong>English Lab AI (Google Gemini)</strong> phân tích các câu trả lời sai (nếu có)... Vui lòng chờ trong giây lát.
         </div>
       )}
 

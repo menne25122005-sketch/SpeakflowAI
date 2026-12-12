@@ -323,7 +323,7 @@ export default function CourseDetailPage() {
                   Bài kiểm tra đánh giá ({courseQuizzes.length})
                 </h2>
                 <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-                  ✨ Tích hợp giải thích lỗi sai bằng SpeakFlow AI
+                  ✨ Tích hợp giải thích lỗi sai bằng English Lab AI
                 </span>
               </div>
               <div className="space-y-3">
@@ -389,7 +389,7 @@ export default function CourseDetailPage() {
               />
             ) : (
               <div className="flex h-48 items-center justify-center bg-gradient-to-br from-indigo-900 to-indigo-600 text-sm font-bold text-white">
-                SpeakFlow AI · {course.level}
+                English Lab AI · {course.level}
               </div>
             )}
             <div className="space-y-4 p-5">

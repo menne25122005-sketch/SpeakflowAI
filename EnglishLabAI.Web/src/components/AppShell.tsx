@@ -63,7 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <MascotPreloader
           fullScreen
           canvasClass={isAuthRoute ? "bg-auth-canvas" : "bg-student-canvas"}
-          label="Đang tải SpeakFlow AI..."
+          label="Đang tải English Lab AI..."
         />
       )}
     </div>

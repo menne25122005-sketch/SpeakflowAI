@@ -5,28 +5,28 @@ import { AlertMessage } from "@/components/AlertMessage";
 import {
   AdminBadge,
   AdminButton,
-  AdminCard,
   AdminConfirmDialog,
-  AdminEmptyState,
   AdminInput,
+  AdminMetricStrip,
   AdminModal,
   AdminPageHeader,
   AdminPagination,
   AdminRowActionMenu,
   AdminSearchInput,
   AdminSelect,
-  AdminStatCard,
-  AdminTableContainer,
-  AdminTableSkeleton,
   IconCheck,
-  IconClock,
   IconPlus,
   IconQuestionBank,
   IconSparkles,
-  IconUser,
   useAdminToast,
   type AdminBadgeVariant,
 } from "@/components/admin";
+import {
+  DEFAULT_QUESTION_DIFFICULTY_OPTIONS,
+  DEFAULT_QUESTION_TOPIC_OPTIONS,
+  mergeCurrentOption,
+  useCategoryOptions,
+} from "@/hooks/useCategoryOptions";
 import { formatDateTime, parseApiError } from "@/lib/format";
 import { courseService, quizService } from "@/services";
 import type {
@@ -43,12 +43,6 @@ const TOPICS: { value: QuestionTopic; label: string }[] = [
   { value: "Vocabulary", label: "Từ vựng (Vocabulary)" },
   { value: "Grammar", label: "Ngữ pháp (Grammar)" },
   { value: "Reading", label: "Đọc hiểu (Reading)" },
-];
-
-const DIFFICULTIES: { value: QuestionDifficulty; label: string }[] = [
-  { value: "Easy", label: "Cơ bản (Easy)" },
-  { value: "Medium", label: "Trung bình (Medium)" },
-  { value: "Hard", label: "Nâng cao (Hard)" },
 ];
 
 const OPTION_KEYS: QuestionOptionKey[] = ["A", "B", "C", "D"];
@@ -109,6 +103,16 @@ function getQuestionStatusBadge(status: string): { label: string; variant: Admin
 export default function AdminQuestionsPage() {
   const toast = useAdminToast();
   const [activeTab, setActiveTab] = useState<"bank" | "drafts">("bank");
+
+  // Dynamic options từ Quản lý danh mục (QUESTION_TOPIC, QUESTION_DIFFICULTY)
+  const { options: topicOptions } = useCategoryOptions(
+    "QUESTION_TOPIC",
+    DEFAULT_QUESTION_TOPIC_OPTIONS,
+  );
+  const { options: difficultyOptions } = useCategoryOptions(
+    "QUESTION_DIFFICULTY",
+    DEFAULT_QUESTION_DIFFICULTY_OPTIONS,
+  );
 
   // Reference data
   const [courses, setCourses] = useState<AdminCourseListItemResponse[]>([]);
@@ -267,9 +271,9 @@ export default function AdminQuestionsPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void loadData();
-    }, 0);
+    }, search.trim() ? 300 : 0);
     return () => window.clearTimeout(timer);
-  }, [loadData]);
+  }, [loadData, search]);
 
   // Real statistics computed strictly from API response
   const stats = useMemo(() => {
@@ -505,7 +509,7 @@ export default function AdminQuestionsPage() {
       setDraftStatusFilter("Pending");
       setDraftPage(1);
       toast.success(
-        `SpeakFlow AI (${res.modelName}) đã sinh ${res.generatedCount} câu hỏi nháp ở trạng thái Chờ duyệt${
+        `English Lab AI (${res.modelName}) đã sinh ${res.generatedCount} câu hỏi nháp ở trạng thái Chờ duyệt${
           res.latencyMs ? ` (${(res.latencyMs / 1000).toFixed(1)}s)` : ""
         }.`,
       );
@@ -539,13 +543,13 @@ export default function AdminQuestionsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* A. Header — đúng 2 nút hành động nằm cùng 1 hàng trên desktop */}
       <AdminPageHeader
         title="Ngân hàng câu hỏi & AI Gemini"
         description="Quản lý câu hỏi trắc nghiệm chính thức và kiểm duyệt các bản nháp sinh tự động từ Google Gemini AI."
         actions={
-          <div className="flex flex-wrap items-center gap-2.5 sm:flex-nowrap">
+          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
             <AdminButton
               type="button"
               variant="secondary"
@@ -553,7 +557,7 @@ export default function AdminQuestionsPage() {
               className="whitespace-nowrap"
               onClick={() => void openCreateModal()}
             >
-              <IconPlus className="h-4 w-4 text-indigo-600" />
+              <IconPlus className="h-4 w-4 text-blue-700" />
               <span>Tạo câu hỏi thủ công</span>
             </AdminButton>
             <AdminButton
@@ -572,593 +576,661 @@ export default function AdminQuestionsPage() {
 
       {error && <AlertMessage variant="error" message={error} onClose={() => setError(null)} />}
 
-      {/* B. 4 Thẻ thống kê (100% dữ liệu thực từ API) */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <AdminStatCard
-          label="Tổng số câu hỏi chính thức"
-          value={loading ? "—" : stats.totalOfficial.toLocaleString("vi-VN")}
-          subtext="Câu hỏi đã lưu trong bảng Questions"
-          tone="indigo"
-          icon={<IconQuestionBank className="h-5 w-5" />}
-        />
-        <AdminStatCard
-          label="Câu hỏi tạo thủ công"
-          value={loading ? "—" : stats.manualCount.toLocaleString("vi-VN")}
-          subtext="Biên soạn trực tiếp bởi quản trị viên"
-          tone="sky"
-          icon={<IconUser className="h-5 w-5" />}
-        />
-        <AdminStatCard
-          label="Câu hỏi được duyệt từ AI"
-          value={loading ? "—" : stats.aiApprovedCount.toLocaleString("vi-VN")}
-          subtext="Đã kiểm duyệt từ bản nháp Gemini AI"
-          tone="violet"
-          icon={<IconSparkles className="h-5 w-5" />}
-        />
-        <AdminStatCard
-          label="Bản nháp AI chờ duyệt"
-          value={loading ? "—" : stats.pendingAiDrafts.toLocaleString("vi-VN")}
-          subtext="Cần Admin kiểm duyệt trước khi đưa vào đề"
-          tone="amber"
-          icon={<IconClock className="h-5 w-5" />}
-        />
-      </div>
+      {/* B. Dải thống kê phẳng 1 khối (100% dữ liệu thực từ API) */}
+      <AdminMetricStrip
+        ariaLabel="Thống kê ngân hàng câu hỏi"
+        items={[
+          {
+            label: "Tổng số câu hỏi chính thức",
+            value: loading ? "—" : stats.totalOfficial,
+            subtext: "Câu hỏi đã lưu trong bảng Questions",
+            tone: "blue",
+          },
+          {
+            label: "Câu hỏi tạo thủ công",
+            value: loading ? "—" : stats.manualCount,
+            subtext: "Biên soạn trực tiếp bởi quản trị viên",
+            tone: "slate",
+          },
+          {
+            label: "Câu hỏi được duyệt từ AI",
+            value: loading ? "—" : stats.aiApprovedCount,
+            subtext: "Đã kiểm duyệt từ bản nháp Gemini AI",
+            tone: "emerald",
+          },
+          {
+            label: "Bản nháp AI chờ duyệt",
+            value: loading ? "—" : stats.pendingAiDrafts,
+            subtext: "Cần Admin kiểm duyệt trước khi đưa vào đề",
+            tone: "amber",
+          },
+        ]}
+      />
 
-      {/* C. Khu vực Tab */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab("bank")}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
-              activeTab === "bank"
-                ? "bg-white text-indigo-700 shadow-2xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <IconQuestionBank className="h-4 w-4" />
-            <span>Ngân hàng câu hỏi chính thức</span>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 tabular-nums">
-              {stats.totalOfficial}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("drafts")}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
-              activeTab === "drafts"
-                ? "bg-white text-violet-700 shadow-2xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <IconSparkles className="h-4 w-4" />
-            <span>Bản nháp AI chờ duyệt</span>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                pendingCount > 0 ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"
+      {/* C–F. Khối dữ liệu thống nhất (Tabs + Bộ lọc + Bảng / Danh sách + Phân trang) */}
+      <section className="liquid-glass overflow-hidden rounded-lg">
+        {/* Header tích hợp Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/75 px-4 py-3.5 sm:px-5">
+          <div className="inline-flex flex-wrap rounded-md border border-slate-200/80 bg-white/55 p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab("bank")}
+              className={`inline-flex items-center gap-2 rounded px-3.5 py-1.5 text-xs font-semibold transition ${
+                activeTab === "bank"
+                  ? "bg-blue-700 text-white"
+                  : "text-slate-700 hover:bg-white/80 hover:text-slate-900"
               }`}
             >
-              {pendingCount}
-            </span>
-          </button>
+              <IconQuestionBank className="h-4 w-4" />
+              <span>Ngân hàng câu hỏi chính thức</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                  activeTab === "bank"
+                    ? "bg-white/20 text-white"
+                    : "bg-slate-100 text-slate-700"
+                }`}
+              >
+                {stats.totalOfficial}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("drafts")}
+              className={`inline-flex items-center gap-2 rounded px-3.5 py-1.5 text-xs font-semibold transition ${
+                activeTab === "drafts"
+                  ? "bg-blue-700 text-white"
+                  : "text-slate-700 hover:bg-white/80 hover:text-slate-900"
+              }`}
+            >
+              <IconSparkles className="h-4 w-4" />
+              <span>Bản nháp AI chờ duyệt</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                  activeTab === "drafts"
+                    ? "bg-white/20 text-white"
+                    : pendingCount > 0
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {pendingCount}
+              </span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <AdminBadge variant="indigo">
+              {activeTab === "bank"
+                ? `${questions.length.toLocaleString("vi-VN")} câu hỏi`
+                : `${drafts.length.toLocaleString("vi-VN")} bản nháp`}
+            </AdminBadge>
+          </div>
         </div>
 
-        {hasActiveFilters && (
-          <AdminButton type="button" variant="ghost" size="xs" onClick={handleResetFilters}>
-            Đặt lại bộ lọc
-          </AdminButton>
-        )}
-      </div>
-
-      {/* D. Bộ lọc — nhãn rõ ràng, đủ độ rộng không bị cắt chữ, responsive hợp lý */}
-      <AdminCard className="p-4 sm:p-5">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-12">
-          <div className="sm:col-span-2 lg:col-span-4">
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-              Tìm nội dung câu hỏi
-            </label>
-            <AdminSearchInput
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setBankPage(1);
-                setDraftPage(1);
-              }}
-              placeholder="Nhập từ khóa nội dung câu hỏi..."
-            />
-          </div>
-
-          <div className="lg:col-span-4">
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">Khóa học</label>
-            <AdminSelect
-              value={courseFilter}
-              onChange={(e) => void handleCourseFilterChange(e.target.value)}
-            >
-              <option value="">Tất cả khóa học</option>
-              {courses.map((c) => (
-                <option key={c.courseId} value={c.courseId}>
-                  {c.title}
-                </option>
-              ))}
-            </AdminSelect>
-          </div>
-
-          <div className="lg:col-span-4">
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">Bài học</label>
-            <AdminSelect
-              value={lessonFilter}
-              onChange={(e) => {
-                setLessonFilter(e.target.value);
-                setBankPage(1);
-                setDraftPage(1);
-              }}
-              disabled={!courseFilter}
-            >
-              <option value="">
-                {courseFilter ? "Tất cả bài học" : "Chọn khóa học trước"}
-              </option>
-              {filterLessons.map((l) => (
-                <option key={l.lessonId} value={l.lessonId}>
-                  {l.title}
-                </option>
-              ))}
-            </AdminSelect>
-          </div>
-
-          <div className="lg:col-span-4">
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">Chủ đề</label>
-            <AdminSelect
-              value={topicFilter}
-              onChange={(e) => {
-                setTopicFilter(e.target.value);
-                setBankPage(1);
-                setDraftPage(1);
-              }}
-            >
-              <option value="">Tất cả chủ đề</option>
-              {TOPICS.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </AdminSelect>
-          </div>
-
-          {activeTab === "bank" ? (
-            <>
-              <div className="lg:col-span-4">
-                <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-                  Trạng thái
-                </label>
-                <AdminSelect
-                  value={statusFilter}
-                  onChange={(e) => {
-                    setStatusFilter(e.target.value);
-                    setBankPage(1);
-                  }}
-                >
-                  <option value="">Tất cả trạng thái</option>
-                  <option value="Active">Đang dùng (Active)</option>
-                  <option value="Inactive">Tạm ẩn (Inactive)</option>
-                  <option value="Archived">Lưu trữ (Archived)</option>
-                </AdminSelect>
-              </div>
-
-              <div className="lg:col-span-4">
-                <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-                  Nguồn câu hỏi
-                </label>
-                <AdminSelect
-                  value={sourceTypeFilter}
-                  onChange={(e) => {
-                    setSourceTypeFilter(e.target.value);
-                    setBankPage(1);
-                  }}
-                >
-                  <option value="">Tất cả nguồn</option>
-                  <option value="Manual">Thủ công (Manual)</option>
-                  <option value="AI">Gemini AI (Đã duyệt)</option>
-                </AdminSelect>
-              </div>
-            </>
-          ) : (
-            <div className="sm:col-span-1 lg:col-span-4">
-              <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-                Trạng thái kiểm duyệt
-              </label>
-              <AdminSelect
-                value={draftStatusFilter}
+        {/* Thanh bộ lọc tích hợp */}
+        <div className="border-b border-slate-200/75 bg-white/30 px-4 py-3 sm:px-5">
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+            <div className="sm:col-span-2 lg:col-span-4">
+              <AdminSearchInput
+                aria-label="Tìm nội dung câu hỏi"
+                value={search}
                 onChange={(e) => {
-                  setDraftStatusFilter(e.target.value);
+                  setSearch(e.target.value);
+                  setBankPage(1);
+                  setDraftPage(1);
+                }}
+                placeholder="Tìm nội dung câu hỏi..."
+              />
+            </div>
+
+            <div className="lg:col-span-4">
+              <AdminSelect
+                aria-label="Lọc theo khóa học"
+                value={courseFilter}
+                onChange={(e) => void handleCourseFilterChange(e.target.value)}
+              >
+                <option value="">Tất cả khóa học</option>
+                {courses.map((c) => (
+                  <option key={c.courseId} value={c.courseId}>
+                    {c.title}
+                  </option>
+                ))}
+              </AdminSelect>
+            </div>
+
+            <div className="lg:col-span-4">
+              <AdminSelect
+                aria-label="Lọc theo bài học"
+                value={lessonFilter}
+                onChange={(e) => {
+                  setLessonFilter(e.target.value);
+                  setBankPage(1);
+                  setDraftPage(1);
+                }}
+                disabled={!courseFilter}
+              >
+                <option value="">
+                  {courseFilter ? "Tất cả bài học" : "Chọn khóa học trước"}
+                </option>
+                {filterLessons.map((l) => (
+                  <option key={l.lessonId} value={l.lessonId}>
+                    {l.title}
+                  </option>
+                ))}
+              </AdminSelect>
+            </div>
+
+            <div className="lg:col-span-4">
+              <AdminSelect
+                aria-label="Lọc theo chủ đề"
+                value={topicFilter}
+                onChange={(e) => {
+                  setTopicFilter(e.target.value);
+                  setBankPage(1);
                   setDraftPage(1);
                 }}
               >
-                <option value="Pending">Chờ duyệt (Pending)</option>
-                <option value="Approved">Đã duyệt (Approved)</option>
-                <option value="Rejected">Đã từ chối (Rejected)</option>
-                <option value="">Tất cả trạng thái</option>
+                <option value="">Tất cả chủ đề</option>
+                {topicOptions.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
               </AdminSelect>
             </div>
-          )}
-        </div>
-      </AdminCard>
 
-      {/* E & F. Content: Table for Official Question Bank / Review Cards for AI Drafts */}
-      {loading ? (
-        <AdminTableSkeleton rows={5} columns={7} />
-      ) : activeTab === "bank" ? (
-        questions.length === 0 ? (
-          <AdminEmptyState
-            icon={<IconQuestionBank className="h-6 w-6 text-indigo-500" />}
-            title={
-              hasActiveFilters
-                ? "Không tìm thấy câu hỏi nào khớp với bộ lọc"
-                : "Chưa có câu hỏi nào trong ngân hàng chính thức"
-            }
-            description={
-              hasActiveFilters
-                ? "Thử thay đổi điều kiện lọc hoặc đặt lại bộ lọc để xem toàn bộ câu hỏi hiện có."
-                : "Bắt đầu xây dựng ngân hàng câu hỏi bằng cách tạo thủ công hoặc dùng Google Gemini AI sinh bản nháp từ nội dung bài học."
-            }
-            action={
-              <div className="flex flex-wrap items-center justify-center gap-2.5">
-                <AdminButton
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void openCreateModal()}
-                >
-                  <IconPlus className="h-4 w-4 text-indigo-600" />
-                  <span>Tạo câu hỏi thủ công</span>
-                </AdminButton>
-                <AdminButton type="button" variant="ai" size="sm" onClick={openAiModal}>
-                  <IconSparkles className="h-4 w-4" />
-                  <span>Sinh câu hỏi bằng AI</span>
-                </AdminButton>
-              </div>
-            }
-          />
-        ) : (
-          <AdminTableContainer
-            footer={
-              <AdminPagination
-                page={safeBankPage}
-                totalPages={bankTotalPages}
-                totalItems={questions.length}
-                itemLabel="câu hỏi"
-                onPageChange={setBankPage}
-              />
-            }
-          >
-            <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-              <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th className="min-w-[280px] px-5 py-3.5">Nội dung câu hỏi</th>
-                  <th className="min-w-[180px] px-4 py-3.5">Khóa học / Bài học</th>
-                  <th className="whitespace-nowrap px-4 py-3.5">Chủ đề</th>
-                  <th
-                    className="whitespace-nowrap px-4 py-3.5 text-center"
-                    title="CSDL Questions hiện tại chưa lưu trường mức độ"
+            {activeTab === "bank" ? (
+              <>
+                <div className="lg:col-span-4">
+                  <AdminSelect
+                    aria-label="Lọc theo trạng thái"
+                    value={statusFilter}
+                    onChange={(e) => {
+                      setStatusFilter(e.target.value);
+                      setBankPage(1);
+                    }}
                   >
-                    Mức độ
-                  </th>
-                  <th className="whitespace-nowrap px-4 py-3.5 text-center">Nguồn</th>
-                  <th className="whitespace-nowrap px-4 py-3.5 text-center">Trạng thái</th>
-                  <th className="whitespace-nowrap px-4 py-3.5">Ngày tạo</th>
-                  <th className="w-20 whitespace-nowrap px-4 py-3.5 text-center">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {pagedQuestions.map((q) => {
-                  const statusBadge = getQuestionStatusBadge(q.status);
-                  const isUsedInQuiz = q.quizUsageCount > 0;
-                  return (
-                    <tr key={q.questionId} className="transition-colors hover:bg-slate-50/80">
-                      <td className="max-w-[360px] px-5 py-4">
-                        <button
-                          type="button"
-                          onClick={() => setDetailQuestion(q)}
-                          className="text-left"
-                        >
-                          <p
-                            className="line-clamp-2 text-sm font-semibold text-slate-900 transition hover:text-indigo-600"
-                            title={q.content}
-                          >
-                            {q.content}
-                          </p>
-                        </button>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                          <span className="font-mono font-semibold text-slate-400">
-                            #{q.questionId}
-                          </span>
-                          <span>·</span>
-                          <span className="font-semibold text-emerald-700">
-                            Đáp án đúng: {q.correctAnswer}
-                          </span>
-                          {isUsedInQuiz && (
-                            <>
-                              <span>·</span>
-                              <span className="text-indigo-600">
-                                Đang dùng trong {q.quizUsageCount} đề thi
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      </td>
-
-                      <td className="max-w-[240px] px-4 py-4">
-                        {q.sourceCourseTitle || q.sourceLessonTitle ? (
-                          <div className="space-y-0.5">
-                            {q.sourceCourseTitle && (
-                              <p
-                                className="line-clamp-1 font-medium text-slate-800"
-                                title={q.sourceCourseTitle}
-                              >
-                                {q.sourceCourseTitle}
-                              </p>
-                            )}
-                            {q.sourceLessonTitle && (
-                              <p
-                                className="line-clamp-1 text-[11px] text-slate-500"
-                                title={q.sourceLessonTitle}
-                              >
-                                Bài: {q.sourceLessonTitle}
-                              </p>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="italic text-slate-400">Chưa gắn khóa học</span>
-                        )}
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4">
-                        <AdminBadge variant="indigo">{getTopicLabel(q.topic)}</AdminBadge>
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4 text-center text-slate-400">
-                        <span title="API/CSDL hiện tại chưa lưu trường mức độ cho câu hỏi chính thức">
-                          —
-                        </span>
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4 text-center">
-                        <AdminBadge variant={q.sourceType === "AI" ? "violet" : "sky"}>
-                          {q.sourceType === "AI" ? "AI" : "Manual"}
-                        </AdminBadge>
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4 text-center">
-                        <AdminBadge variant={statusBadge.variant} dot>
-                          {statusBadge.label}
-                        </AdminBadge>
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4 text-slate-600 tabular-nums">
-                        {formatDateTime(q.createdAt)}
-                      </td>
-
-                      <td className="px-4 py-4 text-center">
-                        <AdminRowActionMenu
-                          ariaLabel={`Thao tác với câu hỏi #${q.questionId}`}
-                          disabled={busyId === q.questionId}
-                          widthClass="w-52"
-                        >
-                          {(close) => (
-                            <div className="space-y-0.5 text-left text-xs">
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  close();
-                                  setDetailQuestion(q);
-                                }}
-                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
-                              >
-                                <span>Xem chi tiết</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  close();
-                                  void openEditQuestionModal(q);
-                                }}
-                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-indigo-700 transition hover:bg-indigo-50"
-                              >
-                                <span>Chỉnh sửa câu hỏi</span>
-                              </button>
-
-                              <div className="my-1 border-t border-slate-100" />
-
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  close();
-                                  setConfirmState({ type: "deleteQuestion", question: q });
-                                }}
-                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-semibold text-rose-600 transition hover:bg-rose-50"
-                              >
-                                <span>
-                                  {isUsedInQuiz ? "Chuyển sang Lưu trữ" : "Xóa / Lưu trữ"}
-                                </span>
-                              </button>
-                            </div>
-                          )}
-                        </AdminRowActionMenu>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </AdminTableContainer>
-        )
-      ) : drafts.length === 0 ? (
-        <AdminEmptyState
-          icon={<IconSparkles className="h-6 w-6 text-violet-500" />}
-          title="Chưa có bản nháp câu hỏi AI nào ở trạng thái đã chọn"
-          description="Câu hỏi sinh từ Google Gemini AI sẽ luôn lưu dưới dạng bản nháp chờ Admin kiểm duyệt trước khi đưa vào ngân hàng chính thức."
-          action={
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              <AdminButton
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => void openCreateModal()}
-              >
-                <IconPlus className="h-4 w-4 text-indigo-600" />
-                <span>Tạo câu hỏi thủ công</span>
-              </AdminButton>
-              <AdminButton type="button" variant="ai" size="sm" onClick={openAiModal}>
-                <IconSparkles className="h-4 w-4" />
-                <span>Sinh câu hỏi bằng AI</span>
-              </AdminButton>
-            </div>
-          }
-        />
-      ) : (
-        <div className="space-y-4">
-          {pagedDrafts.map((d) => {
-            const badge = getReviewBadge(d.reviewStatus);
-            const isPending = d.reviewStatus === "Pending";
-
-            return (
-              <AdminCard
-                key={d.draftId}
-                className={`p-5 ${
-                  isPending ? "border-amber-200 ring-1 ring-amber-100/70" : ""
-                }`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-lg bg-violet-100 px-2 py-0.5 font-mono text-xs font-bold text-violet-800">
-                      AI Draft #{d.draftId}
-                    </span>
-                    <AdminBadge variant="indigo">{getTopicLabel(d.topic)}</AdminBadge>
-                    <AdminBadge variant={badge.variant} dot>
-                      {badge.label}
-                    </AdminBadge>
-                    {d.approvedQuestionId && (
-                      <AdminBadge variant="emerald">→ Câu hỏi #{d.approvedQuestionId}</AdminBadge>
-                    )}
-                  </div>
-
-                  {isPending && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <AdminButton
-                        type="button"
-                        variant="secondary"
-                        size="xs"
-                        onClick={() => void openApproveDraftModal(d)}
-                      >
-                        Sửa &amp; Duyệt
-                      </AdminButton>
-                      <AdminButton
-                        type="button"
-                        variant="success"
-                        size="xs"
-                        loading={busyId === d.draftId}
-                        onClick={() => void handleQuickApprove(d)}
-                      >
-                        <IconCheck className="h-3.5 w-3.5" />
-                        <span>Duyệt ngay</span>
-                      </AdminButton>
-                      <AdminButton
-                        type="button"
-                        variant="dangerSoft"
-                        size="xs"
-                        disabled={busyId === d.draftId}
-                        onClick={() => setConfirmState({ type: "rejectDraft", draft: d })}
-                      >
-                        Từ chối
-                      </AdminButton>
-                    </div>
-                  )}
+                    <option value="">Tất cả trạng thái</option>
+                    <option value="Active">Đang dùng (Active)</option>
+                    <option value="Inactive">Tạm ẩn (Inactive)</option>
+                    <option value="Archived">Lưu trữ (Archived)</option>
+                  </AdminSelect>
                 </div>
 
-                {d.validationWarning && (
-                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-800">
-                    <strong>Cảnh báo kiểm tra tự động:</strong> {d.validationWarning}
-                  </div>
+                <div className="flex items-center gap-2 lg:col-span-4">
+                  <AdminSelect
+                    aria-label="Lọc theo nguồn câu hỏi"
+                    className="flex-1"
+                    value={sourceTypeFilter}
+                    onChange={(e) => {
+                      setSourceTypeFilter(e.target.value);
+                      setBankPage(1);
+                    }}
+                  >
+                    <option value="">Tất cả nguồn</option>
+                    <option value="Manual">Thủ công (Manual)</option>
+                    <option value="AI">Gemini AI (Đã duyệt)</option>
+                  </AdminSelect>
+                  {hasActiveFilters && (
+                    <AdminButton
+                      type="button"
+                      variant="secondary"
+                      size="md"
+                      onClick={handleResetFilters}
+                    >
+                      Đặt lại
+                    </AdminButton>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center gap-2 sm:col-span-1 lg:col-span-8">
+                <AdminSelect
+                  aria-label="Lọc theo trạng thái kiểm duyệt"
+                  className="sm:w-56"
+                  value={draftStatusFilter}
+                  onChange={(e) => {
+                    setDraftStatusFilter(e.target.value);
+                    setDraftPage(1);
+                  }}
+                >
+                  <option value="Pending">Chờ duyệt (Pending)</option>
+                  <option value="Approved">Đã duyệt (Approved)</option>
+                  <option value="Rejected">Đã từ chối (Rejected)</option>
+                  <option value="">Tất cả trạng thái</option>
+                </AdminSelect>
+                {hasActiveFilters && (
+                  <AdminButton
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    onClick={handleResetFilters}
+                  >
+                    Đặt lại
+                  </AdminButton>
                 )}
+              </div>
+            )}
+          </div>
+        </div>
 
-                <p className="mt-3.5 whitespace-pre-line text-sm font-semibold leading-relaxed text-slate-900">
-                  {d.generatedContent}
-                </p>
-
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {OPTION_KEYS.map((key) => {
-                    const isSuggested = d.suggestedAnswer === key;
-                    return (
-                      <div
-                        key={key}
-                        className={`flex items-start justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
-                          isSuggested
-                            ? "border-emerald-300 bg-emerald-50 font-semibold text-emerald-900"
-                            : "border-slate-200 bg-slate-50 text-slate-700"
-                        }`}
-                      >
-                        <div>
-                          <span className="mr-1.5 font-bold">{key}.</span>
-                          {d.options[key]}
+        {/* Nội dung Tab */}
+        {activeTab === "bank" ? (
+          <>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-slate-200/80 text-left text-xs">
+                <thead className="bg-slate-50/75 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-700">
+                  <tr>
+                    <th className="min-w-[280px] px-5 py-3">Nội dung câu hỏi</th>
+                    <th className="min-w-[180px] px-4 py-3">Khóa học / Bài học</th>
+                    <th className="whitespace-nowrap px-4 py-3">Chủ đề</th>
+                    <th
+                      className="whitespace-nowrap px-4 py-3 text-center"
+                      title="CSDL Questions hiện tại chưa lưu trường mức độ"
+                    >
+                      Mức độ
+                    </th>
+                    <th className="whitespace-nowrap px-4 py-3 text-center">Nguồn</th>
+                    <th className="whitespace-nowrap px-4 py-3 text-center">Trạng thái</th>
+                    <th className="whitespace-nowrap px-4 py-3">Ngày tạo</th>
+                    <th className="w-20 whitespace-nowrap px-4 py-3 text-center">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/70 bg-white/35">
+                  {loading ? (
+                    Array.from({ length: 5 }).map((_, idx) => (
+                      <tr key={idx} className="animate-pulse">
+                        <td className="px-5 py-3.5">
+                          <div className="h-4 w-64 rounded bg-slate-200/80" />
+                          <div className="mt-1.5 h-3 w-40 rounded bg-slate-200/60" />
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="h-4 w-36 rounded bg-slate-200/70" />
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="h-5 w-24 rounded bg-slate-200/70" />
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="mx-auto h-4 w-8 rounded bg-slate-200/70" />
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="mx-auto h-5 w-16 rounded bg-slate-200/70" />
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="mx-auto h-5 w-20 rounded bg-slate-200/70" />
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="h-4 w-24 rounded bg-slate-200/70" />
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="mx-auto h-8 w-8 rounded bg-slate-200/70" />
+                        </td>
+                      </tr>
+                    ))
+                  ) : questions.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-12 text-center">
+                        <p className="font-heading text-sm font-semibold text-slate-800">
+                          {hasActiveFilters
+                            ? "Không tìm thấy câu hỏi nào khớp với bộ lọc"
+                            : "Chưa có câu hỏi nào trong ngân hàng chính thức"}
+                        </p>
+                        <p className="mx-auto mt-1 max-w-lg text-xs text-slate-600">
+                          {hasActiveFilters
+                            ? "Thử thay đổi điều kiện lọc hoặc đặt lại bộ lọc để xem toàn bộ câu hỏi hiện có."
+                            : "Bắt đầu xây dựng ngân hàng câu hỏi bằng cách tạo thủ công hoặc dùng Google Gemini AI sinh bản nháp từ nội dung bài học."}
+                        </p>
+                        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                          <AdminButton
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => void openCreateModal()}
+                          >
+                            <IconPlus className="h-4 w-4 text-blue-700" />
+                            <span>Tạo câu hỏi thủ công</span>
+                          </AdminButton>
+                          <AdminButton type="button" variant="ai" size="sm" onClick={openAiModal}>
+                            <IconSparkles className="h-4 w-4" />
+                            <span>Sinh câu hỏi bằng AI</span>
+                          </AdminButton>
                         </div>
-                        {isSuggested && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                            <IconCheck className="h-3 w-3" />
-                            AI đề xuất
+                      </td>
+                    </tr>
+                  ) : (
+                    pagedQuestions.map((q) => {
+                      const statusBadge = getQuestionStatusBadge(q.status);
+                      const isUsedInQuiz = q.quizUsageCount > 0;
+                      return (
+                        <tr key={q.questionId} className="transition-colors hover:bg-blue-50/40">
+                          <td className="max-w-[360px] px-5 py-3.5">
+                            <button
+                              type="button"
+                              onClick={() => setDetailQuestion(q)}
+                              className="text-left"
+                            >
+                              <p
+                                className="line-clamp-2 text-sm font-semibold text-slate-900 transition hover:text-blue-700"
+                                title={q.content}
+                              >
+                                {q.content}
+                              </p>
+                            </button>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                              <span className="font-mono font-semibold text-slate-400">
+                                #{q.questionId}
+                              </span>
+                              <span>·</span>
+                              <span className="font-semibold text-emerald-700">
+                                Đáp án đúng: {q.correctAnswer}
+                              </span>
+                              {isUsedInQuiz && (
+                                <>
+                                  <span>·</span>
+                                  <span className="text-blue-700">
+                                    Đang dùng trong {q.quizUsageCount} đề thi
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="max-w-[240px] px-4 py-3.5">
+                            {q.sourceCourseTitle || q.sourceLessonTitle ? (
+                              <div className="space-y-0.5">
+                                {q.sourceCourseTitle && (
+                                  <p
+                                    className="line-clamp-1 font-medium text-slate-800"
+                                    title={q.sourceCourseTitle}
+                                  >
+                                    {q.sourceCourseTitle}
+                                  </p>
+                                )}
+                                {q.sourceLessonTitle && (
+                                  <p
+                                    className="line-clamp-1 text-[11px] text-slate-500"
+                                    title={q.sourceLessonTitle}
+                                  >
+                                    Bài: {q.sourceLessonTitle}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="italic text-slate-400">Chưa gắn khóa học</span>
+                            )}
+                          </td>
+
+                          <td className="whitespace-nowrap px-4 py-3.5">
+                            <AdminBadge variant="indigo">{getTopicLabel(q.topic)}</AdminBadge>
+                          </td>
+
+                          <td className="whitespace-nowrap px-4 py-3.5 text-center text-slate-400">
+                            <span title="API/CSDL hiện tại chưa lưu trường mức độ cho câu hỏi chính thức">
+                              —
+                            </span>
+                          </td>
+
+                          <td className="whitespace-nowrap px-4 py-3.5 text-center">
+                            <AdminBadge variant={q.sourceType === "AI" ? "violet" : "sky"}>
+                              {q.sourceType === "AI" ? "AI" : "Manual"}
+                            </AdminBadge>
+                          </td>
+
+                          <td className="whitespace-nowrap px-4 py-3.5 text-center">
+                            <AdminBadge variant={statusBadge.variant} dot>
+                              {statusBadge.label}
+                            </AdminBadge>
+                          </td>
+
+                          <td className="whitespace-nowrap px-4 py-3.5 text-slate-600 tabular-nums">
+                            {formatDateTime(q.createdAt)}
+                          </td>
+
+                          <td className="px-4 py-3.5 text-center">
+                            <AdminRowActionMenu
+                              ariaLabel={`Thao tác với câu hỏi #${q.questionId}`}
+                              disabled={busyId === q.questionId}
+                              widthClass="w-52"
+                            >
+                              {(close) => (
+                                <div className="space-y-0.5 text-left text-xs">
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      close();
+                                      setDetailQuestion(q);
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
+                                  >
+                                    <span>Xem chi tiết</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      close();
+                                      void openEditQuestionModal(q);
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 font-medium text-blue-700 transition hover:bg-blue-50"
+                                  >
+                                    <span>Chỉnh sửa câu hỏi</span>
+                                  </button>
+
+                                  <div className="my-1 border-t border-slate-100" />
+
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      close();
+                                      setConfirmState({ type: "deleteQuestion", question: q });
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 font-semibold text-red-600 transition hover:bg-red-50"
+                                  >
+                                    <span>
+                                      {isUsedInQuiz ? "Chuyển sang Lưu trữ" : "Xóa / Lưu trữ"}
+                                    </span>
+                                  </button>
+                                </div>
+                              )}
+                            </AdminRowActionMenu>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <AdminPagination
+              page={safeBankPage}
+              totalPages={bankTotalPages}
+              totalItems={questions.length}
+              itemLabel="câu hỏi"
+              onPageChange={setBankPage}
+            />
+          </>
+        ) : (
+          <>
+            <div className="divide-y divide-slate-200/75 bg-white/35">
+              {loading ? (
+                Array.from({ length: 3 }).map((_, idx) => (
+                  <div key={idx} className="animate-pulse space-y-3 px-4 py-5 sm:px-5">
+                    <div className="flex gap-2">
+                      <div className="h-5 w-24 rounded bg-slate-200/80" />
+                      <div className="h-5 w-28 rounded bg-slate-200/70" />
+                    </div>
+                    <div className="h-4 w-3/4 rounded bg-slate-200/80" />
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="h-10 rounded bg-slate-200/60" />
+                      <div className="h-10 rounded bg-slate-200/60" />
+                    </div>
+                  </div>
+                ))
+              ) : drafts.length === 0 ? (
+                <div className="px-4 py-12 text-center">
+                  <p className="font-heading text-sm font-semibold text-slate-800">
+                    Chưa có bản nháp câu hỏi AI nào ở trạng thái đã chọn
+                  </p>
+                  <p className="mx-auto mt-1 max-w-lg text-xs text-slate-600">
+                    Câu hỏi sinh từ Google Gemini AI sẽ luôn lưu dưới dạng bản nháp chờ Admin kiểm duyệt trước khi đưa vào ngân hàng chính thức.
+                  </p>
+                  <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                    <AdminButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void openCreateModal()}
+                    >
+                      <IconPlus className="h-4 w-4 text-blue-700" />
+                      <span>Tạo câu hỏi thủ công</span>
+                    </AdminButton>
+                    <AdminButton type="button" variant="ai" size="sm" onClick={openAiModal}>
+                      <IconSparkles className="h-4 w-4" />
+                      <span>Sinh câu hỏi bằng AI</span>
+                    </AdminButton>
+                  </div>
+                </div>
+              ) : (
+                pagedDrafts.map((d) => {
+                  const badge = getReviewBadge(d.reviewStatus);
+                  const isPending = d.reviewStatus === "Pending";
+
+                  return (
+                    <div key={d.draftId} className="px-4 py-4 sm:px-5">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded bg-blue-50 px-2 py-0.5 font-mono text-xs font-bold text-blue-800">
+                            AI Draft #{d.draftId}
+                          </span>
+                          <AdminBadge variant="indigo">{getTopicLabel(d.topic)}</AdminBadge>
+                          <AdminBadge variant={badge.variant} dot>
+                            {badge.label}
+                          </AdminBadge>
+                          {d.approvedQuestionId && (
+                            <AdminBadge variant="emerald">
+                              → Câu hỏi #{d.approvedQuestionId}
+                            </AdminBadge>
+                          )}
+                        </div>
+
+                        {isPending && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <AdminButton
+                              type="button"
+                              variant="secondary"
+                              size="xs"
+                              onClick={() => void openApproveDraftModal(d)}
+                            >
+                              Sửa &amp; Duyệt
+                            </AdminButton>
+                            <AdminButton
+                              type="button"
+                              variant="success"
+                              size="xs"
+                              loading={busyId === d.draftId}
+                              onClick={() => void handleQuickApprove(d)}
+                            >
+                              <IconCheck className="h-3.5 w-3.5" />
+                              <span>Duyệt ngay</span>
+                            </AdminButton>
+                            <AdminButton
+                              type="button"
+                              variant="dangerSoft"
+                              size="xs"
+                              disabled={busyId === d.draftId}
+                              onClick={() => setConfirmState({ type: "rejectDraft", draft: d })}
+                            >
+                              Từ chối
+                            </AdminButton>
+                          </div>
+                        )}
+                      </div>
+
+                      {d.validationWarning && (
+                        <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-800">
+                          <strong>Cảnh báo kiểm tra tự động:</strong> {d.validationWarning}
+                        </div>
+                      )}
+
+                      <p className="mt-3 whitespace-pre-line text-sm font-semibold leading-relaxed text-slate-900">
+                        {d.generatedContent}
+                      </p>
+
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        {OPTION_KEYS.map((key) => {
+                          const isSuggested = d.suggestedAnswer === key;
+                          return (
+                            <div
+                              key={key}
+                              className={`flex items-start justify-between gap-2 rounded-md border px-3.5 py-2.5 text-xs ${
+                                isSuggested
+                                  ? "border-emerald-300 bg-emerald-50/90 font-semibold text-emerald-900"
+                                  : "border-slate-200/80 bg-white/60 text-slate-700"
+                              }`}
+                            >
+                              <div>
+                                <span className="mr-1.5 font-bold">{key}.</span>
+                                {d.options[key]}
+                              </div>
+                              {isSuggested && (
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                  <IconCheck className="h-3 w-3" />
+                                  AI đề xuất
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {d.suggestedExplanation && (
+                        <div className="mt-3 rounded-md border border-blue-200/70 bg-blue-50/60 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700">
+                          <strong className="text-blue-800">Giải thích AI đề xuất:</strong>{" "}
+                          {d.suggestedExplanation}
+                        </div>
+                      )}
+
+                      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                        {d.sourceCourseTitle && (
+                          <span>
+                            Khóa học:{" "}
+                            <strong className="text-slate-700">{d.sourceCourseTitle}</strong>
+                          </span>
+                        )}
+                        {d.sourceLessonTitle && (
+                          <span>
+                            Bài học nguồn:{" "}
+                            <strong className="text-slate-700">{d.sourceLessonTitle}</strong>
+                          </span>
+                        )}
+                        <span>Tạo lúc: {formatDateTime(d.createdAt)}</span>
+                        {d.reviewerName && d.reviewedAt && (
+                          <span>
+                            Duyệt bởi {d.reviewerName} lúc {formatDateTime(d.reviewedAt)}
                           </span>
                         )}
                       </div>
-                    );
-                  })}
-                </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
 
-                {d.suggestedExplanation && (
-                  <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700">
-                    <strong className="text-indigo-900">Giải thích AI đề xuất:</strong>{" "}
-                    {d.suggestedExplanation}
-                  </div>
-                )}
-
-                <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
-                  {d.sourceCourseTitle && (
-                    <span>
-                      Khóa học: <strong className="text-slate-700">{d.sourceCourseTitle}</strong>
-                    </span>
-                  )}
-                  {d.sourceLessonTitle && (
-                    <span>
-                      Bài học nguồn:{" "}
-                      <strong className="text-slate-700">{d.sourceLessonTitle}</strong>
-                    </span>
-                  )}
-                  <span>Tạo lúc: {formatDateTime(d.createdAt)}</span>
-                  {d.reviewerName && d.reviewedAt && (
-                    <span>
-                      Duyệt bởi {d.reviewerName} lúc {formatDateTime(d.reviewedAt)}
-                    </span>
-                  )}
-                </div>
-              </AdminCard>
-            );
-          })}
-
-          {draftTotalPages > 1 && (
-            <AdminCard className="overflow-hidden">
-              <AdminPagination
-                page={safeDraftPage}
-                totalPages={draftTotalPages}
-                totalItems={drafts.length}
-                itemLabel="bản nháp"
-                onPageChange={setDraftPage}
-              />
-            </AdminCard>
-          )}
-        </div>
-      )}
+            <AdminPagination
+              page={safeDraftPage}
+              totalPages={draftTotalPages}
+              totalItems={drafts.length}
+              itemLabel="bản nháp"
+              onPageChange={setDraftPage}
+            />
+          </>
+        )}
+      </section>
 
       {/* Modal: Question Detail View */}
       <AdminModal
@@ -1222,7 +1294,7 @@ export default function AdminQuestionsPage() {
                 return (
                   <div
                     key={key}
-                    className={`flex items-start justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                    className={`flex items-start justify-between gap-2 rounded-md border px-3.5 py-2.5 text-xs ${
                       isCorrect
                         ? "border-emerald-300 bg-emerald-50 font-semibold text-emerald-900"
                         : "border-slate-200 bg-slate-50 text-slate-700"
@@ -1244,13 +1316,13 @@ export default function AdminQuestionsPage() {
             </div>
 
             {detailQuestion.explanation && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-700">
+              <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-700">
                 <strong className="text-slate-900">Giải thích:</strong>{" "}
                 {detailQuestion.explanation}
               </div>
             )}
 
-            <dl className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs sm:grid-cols-2">
+            <dl className="grid gap-2 rounded-md border border-slate-200 bg-slate-50/70 p-3.5 text-xs sm:grid-cols-2">
               <div>
                 <dt className="text-slate-500">Khóa học</dt>
                 <dd className="mt-0.5 font-semibold text-slate-800">
@@ -1311,7 +1383,7 @@ export default function AdminQuestionsPage() {
                   setFormState((p) => ({ ...p, topic: e.target.value as QuestionTopic }))
                 }
               >
-                {TOPICS.map((t) => (
+                {mergeCurrentOption(topicOptions, formState.topic).map((t) => (
                   <option key={t.value} value={t.value}>
                     {t.label}
                   </option>
@@ -1388,7 +1460,7 @@ export default function AdminQuestionsPage() {
               value={formState.content}
               onChange={(e) => setFormState((p) => ({ ...p, content: e.target.value }))}
               placeholder="Nhập câu hỏi tiếng Anh..."
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+              className="w-full rounded-md border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
             />
           </div>
 
@@ -1423,7 +1495,7 @@ export default function AdminQuestionsPage() {
               value={formState.explanation}
               onChange={(e) => setFormState((p) => ({ ...p, explanation: e.target.value }))}
               placeholder="Giải thích vì sao đáp án đúng chính xác..."
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+              className="w-full rounded-md border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
             />
           </div>
 
@@ -1521,7 +1593,7 @@ export default function AdminQuestionsPage() {
                 value={aiTopic}
                 onChange={(e) => setAiTopic(e.target.value as QuestionTopic)}
               >
-                {TOPICS.map((t) => (
+                {mergeCurrentOption(topicOptions, aiTopic).map((t) => (
                   <option key={t.value} value={t.value}>
                     {t.label}
                   </option>
@@ -1535,7 +1607,7 @@ export default function AdminQuestionsPage() {
                 value={aiDifficulty}
                 onChange={(e) => setAiDifficulty(e.target.value as QuestionDifficulty)}
               >
-                {DIFFICULTIES.map((d) => (
+                {mergeCurrentOption(difficultyOptions, aiDifficulty).map((d) => (
                   <option key={d.value} value={d.value}>
                     {d.label}
                   </option>
@@ -1565,7 +1637,7 @@ export default function AdminQuestionsPage() {
                 Nội dung / Transcript bài học *
               </label>
               {loadingTranscript && (
-                <span className="text-xs font-medium text-indigo-600">
+                <span className="text-xs font-medium text-blue-700">
                   Đang tải transcript bài học...
                 </span>
               )}
@@ -1575,12 +1647,12 @@ export default function AdminQuestionsPage() {
               value={aiSourceText}
               onChange={(e) => setAiSourceText(e.target.value)}
               placeholder="Dán đoạn hội thoại, transcript bài giảng hoặc bài đọc tiếng Anh tại đây (tối thiểu 20 ký tự)..."
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+              className="w-full rounded-md border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
             />
           </div>
 
           {generatingAi && (
-            <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-medium text-indigo-800">
+            <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-medium text-blue-800">
               Google Gemini AI đang phân tích nội dung bài học và tạo {aiCount} câu hỏi trắc nghiệm... Vui lòng chờ trong giây lát.
             </div>
           )}

@@ -266,7 +266,7 @@ function OrderPaymentContent() {
                   <svg
                     viewBox="0 0 120 120"
                     className="h-40 w-40 text-indigo-950"
-                    aria-label="Mã QR thanh toán thử nghiệm SpeakFlow AI"
+                    aria-label="Mã QR thanh toán thử nghiệm English Lab AI"
                   >
                     <rect width="120" height="120" fill="#ffffff" />
                     {/* 3 finder squares */}

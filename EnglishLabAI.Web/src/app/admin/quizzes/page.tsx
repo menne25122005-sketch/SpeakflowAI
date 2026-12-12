@@ -6,28 +6,25 @@ import { AlertMessage } from "@/components/AlertMessage";
 import {
   AdminBadge,
   AdminButton,
-  AdminCard,
   AdminConfirmDialog,
-  AdminEmptyState,
   AdminInput,
+  AdminMetricStrip,
   AdminModal,
   AdminPageHeader,
   AdminPagination,
   AdminRowActionMenu,
   AdminSearchInput,
   AdminSelect,
-  AdminStatCard,
-  AdminTableContainer,
-  AdminTableSkeleton,
-  IconChart,
   IconCheck,
-  IconClock,
   IconPlus,
-  IconQuiz,
   useAdminToast,
   type AdminBadgeVariant,
 } from "@/components/admin";
 import { QuizPreviewModal } from "@/components/admin/QuizPreviewModal";
+import {
+  DEFAULT_QUESTION_TOPIC_OPTIONS,
+  useCategoryOptions,
+} from "@/hooks/useCategoryOptions";
 import { formatDateTime, parseApiError } from "@/lib/format";
 import { courseService, quizService } from "@/services";
 import type {
@@ -90,6 +87,10 @@ function getQuizStatusBadge(status: string): { label: string; variant: AdminBadg
 
 export default function AdminQuizzesPage() {
   const toast = useAdminToast();
+  const { options: topicOptions } = useCategoryOptions(
+    "QUESTION_TOPIC",
+    DEFAULT_QUESTION_TOPIC_OPTIONS,
+  );
   const [courses, setCourses] = useState<AdminCourseListItemResponse[]>([]);
   const [allQuizzes, setAllQuizzes] = useState<AdminQuizListItemResponse[]>([]);
   const [quizzes, setQuizzes] = useState<AdminQuizListItemResponse[]>([]);
@@ -187,9 +188,9 @@ export default function AdminQuizzesPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void loadQuizzes();
-    }, 0);
+    }, search.trim() ? 300 : 0);
     return () => window.clearTimeout(timer);
-  }, [loadQuizzes]);
+  }, [loadQuizzes, search]);
 
   // Real statistics from API
   const stats = useMemo(() => {
@@ -480,381 +481,418 @@ export default function AdminQuizzesPage() {
   const totalComposerScore = assignedQuestions.reduce((acc, item) => acc + item.score, 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <AdminPageHeader
         title="Bài kiểm tra trắc nghiệm"
         description="Quản lý đề kiểm tra gắn với khóa học/bài học, ghép câu hỏi chính thức đã duyệt và xuất bản cho học viên."
         actions={
-          <Link
-            href="/admin/quizzes/new"
-            className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white shadow-2xs transition hover:bg-indigo-700"
-          >
-            <IconPlus className="h-4 w-4" />
-            <span>Tạo bài kiểm tra mới</span>
-          </Link>
+          <>
+            <AdminButton
+              type="button"
+              variant="secondary"
+              size="md"
+              loading={loading}
+              onClick={() => void loadQuizzes()}
+            >
+              Làm mới
+            </AdminButton>
+            <Link
+              href="/admin/quizzes/new"
+              className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition hover:bg-blue-800"
+            >
+              <IconPlus className="h-4 w-4" />
+              <span>Tạo bài kiểm tra mới</span>
+            </Link>
+          </>
         }
       />
 
       {error && <AlertMessage variant="error" message={error} onClose={() => setError(null)} />}
 
-      {/* 4 Thẻ thống kê (100% dữ liệu thực từ API) */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <AdminStatCard
-          label="Tổng bài kiểm tra"
-          value={loading ? "—" : stats.total.toLocaleString("vi-VN")}
-          subtext="Toàn bộ đề kiểm tra trên hệ thống"
-          tone="indigo"
-          icon={<IconQuiz className="h-5 w-5" />}
-        />
-        <AdminStatCard
-          label="Đã xuất bản"
-          value={loading ? "—" : stats.published.toLocaleString("vi-VN")}
-          subtext="Đang mở cho học viên làm bài"
-          tone="emerald"
-          icon={<IconCheck className="h-5 w-5" />}
-        />
-        <AdminStatCard
-          label="Đang là bản nháp"
-          value={loading ? "—" : stats.draft.toLocaleString("vi-VN")}
-          subtext="Đang biên soạn, chưa công khai"
-          tone="amber"
-          icon={<IconClock className="h-5 w-5" />}
-        />
-        <AdminStatCard
-          label="Tổng lượt làm bài"
-          value={loading ? "—" : stats.totalAttempts.toLocaleString("vi-VN")}
-          subtext="Tổng lượt nộp bài của học viên"
-          tone="violet"
-          icon={<IconChart className="h-5 w-5" />}
-        />
-      </div>
+      {/* Dải thống kê phẳng 1 khối (100% dữ liệu thực từ API) */}
+      <AdminMetricStrip
+        ariaLabel="Thống kê bài kiểm tra trắc nghiệm"
+        items={[
+          {
+            label: "Tổng bài kiểm tra",
+            value: loading ? "—" : stats.total,
+            subtext: "Toàn bộ đề kiểm tra trên hệ thống",
+            tone: "blue",
+          },
+          {
+            label: "Đã xuất bản",
+            value: loading ? "—" : stats.published,
+            subtext: "Đang mở cho học viên làm bài",
+            tone: "emerald",
+          },
+          {
+            label: "Đang là bản nháp",
+            value: loading ? "—" : stats.draft,
+            subtext: "Đang biên soạn, chưa công khai",
+            tone: "amber",
+          },
+          {
+            label: "Tổng lượt làm bài",
+            value: loading ? "—" : stats.totalAttempts,
+            subtext: "Tổng lượt nộp bài của học viên",
+            tone: "slate",
+          },
+        ]}
+      />
 
-      {/* Bộ lọc */}
-      <AdminCard className="p-4 sm:p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Bộ lọc bài kiểm tra
-          </h2>
+      {/* Khối dữ liệu thống nhất */}
+      <section className="liquid-glass overflow-hidden rounded-lg">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/75 px-4 py-3.5 sm:px-5">
+          <div className="min-w-0">
+            <h2 className="font-heading text-[18px] font-semibold leading-snug text-slate-900">
+              Danh sách bài kiểm tra
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Soạn câu hỏi, xem trước giao diện học viên và xuất bản bài kiểm tra cho từng khóa học.
+            </p>
+          </div>
+          <AdminBadge variant="indigo">
+            {filteredQuizzes.length.toLocaleString("vi-VN")} bài kiểm tra
+          </AdminBadge>
+        </div>
+
+        <div className="flex flex-col gap-2 border-b border-slate-200/75 bg-white/30 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:px-5">
+          <AdminSearchInput
+            className="flex-1 sm:min-w-[220px]"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Tìm theo tên bài kiểm tra..."
+          />
+          <AdminSelect
+            aria-label="Lọc theo khóa học"
+            className="sm:w-52"
+            value={courseFilter}
+            onChange={(e) => {
+              setCourseFilter(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">Tất cả khóa học</option>
+            {courses.map((c) => (
+              <option key={c.courseId} value={c.courseId}>
+                {c.title}
+              </option>
+            ))}
+          </AdminSelect>
+          <AdminSelect
+            aria-label="Lọc theo trạng thái"
+            className="sm:w-44"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">Tất cả trạng thái</option>
+            <option value="Published">Đã xuất bản</option>
+            <option value="Draft">Bản nháp</option>
+            <option value="Archived">Lưu trữ</option>
+          </AdminSelect>
+          <AdminSelect
+            aria-label="Lọc theo thời gian tạo"
+            className="sm:w-44"
+            value={dateRange}
+            onChange={(e) => {
+              setDateRange(e.target.value as "" | "today" | "7d" | "30d");
+              setPage(1);
+            }}
+          >
+            <option value="">Tất cả thời gian</option>
+            <option value="today">Hôm nay</option>
+            <option value="7d">7 ngày gần đây</option>
+            <option value="30d">30 ngày gần đây</option>
+          </AdminSelect>
           {hasActiveFilters && (
-            <AdminButton type="button" variant="ghost" size="xs" onClick={handleClearFilters}>
-              Xóa bộ lọc
+            <AdminButton type="button" variant="secondary" size="md" onClick={handleClearFilters}>
+              Đặt lại
             </AdminButton>
           )}
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-12">
-          <div className="sm:col-span-2 lg:col-span-4">
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-              Tìm theo tên bài kiểm tra
-            </label>
-            <AdminSearchInput
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Nhập tên bài kiểm tra..."
-            />
-          </div>
-
-          <div className="lg:col-span-3">
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">Khóa học</label>
-            <AdminSelect
-              value={courseFilter}
-              onChange={(e) => {
-                setCourseFilter(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">Tất cả khóa học</option>
-              {courses.map((c) => (
-                <option key={c.courseId} value={c.courseId}>
-                  {c.title}
-                </option>
-              ))}
-            </AdminSelect>
-          </div>
-
-          <div className="lg:col-span-2">
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">Trạng thái</label>
-            <AdminSelect
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">Tất cả trạng thái</option>
-              <option value="Published">Đã xuất bản</option>
-              <option value="Draft">Bản nháp</option>
-              <option value="Archived">Lưu trữ</option>
-            </AdminSelect>
-          </div>
-
-          <div className="lg:col-span-3">
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-              Thời gian tạo
-            </label>
-            <AdminSelect
-              value={dateRange}
-              onChange={(e) => {
-                setDateRange(e.target.value as "" | "today" | "7d" | "30d");
-                setPage(1);
-              }}
-            >
-              <option value="">Tất cả thời gian</option>
-              <option value="today">Hôm nay</option>
-              <option value="7d">7 ngày gần đây</option>
-              <option value="30d">30 ngày gần đây</option>
-            </AdminSelect>
-          </div>
-        </div>
-      </AdminCard>
-
-      {/* Bảng danh sách bài kiểm tra (8 cột) */}
-      {loading ? (
-        <AdminTableSkeleton rows={5} columns={8} />
-      ) : filteredQuizzes.length === 0 ? (
-        <AdminEmptyState
-          icon={<IconQuiz className="h-6 w-6 text-indigo-500" />}
-          title={
-            hasActiveFilters
-              ? "Không tìm thấy bài kiểm tra nào phù hợp"
-              : "Chưa có bài kiểm tra trắc nghiệm nào"
-          }
-          description={
-            hasActiveFilters
-              ? "Thử thay đổi bộ lọc hoặc nhấn Xóa bộ lọc để xem toàn bộ danh sách bài kiểm tra."
-              : "Khởi tạo bài kiểm tra mới theo 3 bước: nhập thông tin đề thi, chọn các câu hỏi chính thức đã duyệt từ ngân hàng và xuất bản cho học viên."
-          }
-          action={
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              {hasActiveFilters && (
-                <AdminButton type="button" variant="secondary" size="sm" onClick={handleClearFilters}>
-                  Xóa bộ lọc
-                </AdminButton>
-              )}
-              <Link
-                href="/admin/quizzes/new"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700"
-              >
-                <IconPlus className="h-4 w-4" />
-                <span>Tạo bài kiểm tra mới</span>
-              </Link>
-            </div>
-          }
-        />
-      ) : (
-        <AdminTableContainer
-          footer={
-            <AdminPagination
-              page={safePage}
-              totalPages={totalPages}
-              totalItems={filteredQuizzes.length}
-              itemLabel="bài kiểm tra"
-              onPageChange={setPage}
-            />
-          }
-        >
-          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200/80 text-left text-xs">
+            <thead className="bg-slate-50/75 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-700">
               <tr>
-                <th className="min-w-[240px] px-5 py-3.5">Tên bài kiểm tra</th>
-                <th className="min-w-[160px] px-4 py-3.5">Khóa học</th>
-                <th className="min-w-[140px] px-4 py-3.5">Bài học liên quan</th>
-                <th className="whitespace-nowrap px-4 py-3.5 text-center">Số câu hỏi</th>
-                <th className="whitespace-nowrap px-4 py-3.5 text-center">Thời lượng</th>
-                <th className="whitespace-nowrap px-4 py-3.5 text-center">Trạng thái</th>
-                <th className="whitespace-nowrap px-4 py-3.5">Ngày tạo</th>
-                <th className="w-20 whitespace-nowrap px-4 py-3.5 text-center">Thao tác</th>
+                <th className="min-w-[240px] px-5 py-3">Tên bài kiểm tra</th>
+                <th className="min-w-[160px] px-4 py-3">Khóa học</th>
+                <th className="min-w-[140px] px-4 py-3">Bài học liên quan</th>
+                <th className="whitespace-nowrap px-4 py-3 text-center">Số câu hỏi</th>
+                <th className="whitespace-nowrap px-4 py-3 text-center">Thời lượng</th>
+                <th className="whitespace-nowrap px-4 py-3 text-center">Trạng thái</th>
+                <th className="whitespace-nowrap px-4 py-3">Ngày tạo</th>
+                <th className="w-20 whitespace-nowrap px-4 py-3 text-center">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {pagedQuizzes.map((quiz) => {
-                const badge = getQuizStatusBadge(quiz.status);
-                const hasAttempts = quiz.attemptCount > 0;
-                const canPublish = quiz.questionCount > 0;
-
-                return (
-                  <tr key={quiz.quizId} className="transition-colors hover:bg-slate-50/80">
-                    <td className="max-w-[320px] px-5 py-4">
-                      <button
-                        type="button"
-                        onClick={() => void handleOpenDetail(quiz.quizId)}
-                        className="text-left"
-                      >
-                        <p className="line-clamp-1 text-sm font-semibold text-slate-900 transition hover:text-indigo-600">
-                          {quiz.title}
-                        </p>
-                      </button>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                        <span className="font-mono text-slate-400">#{quiz.quizId}</span>
-                        <span>·</span>
-                        <span>Đạt ≥ {quiz.passScore}%</span>
-                        <span>·</span>
-                        <span>{quiz.attemptCount} lượt nộp</span>
-                        {quiz.isRequiredForCertificate && (
-                          <AdminBadge variant="indigo">Bắt buộc CC</AdminBadge>
-                        )}
-                      </div>
+            <tbody className="divide-y divide-slate-200/70 bg-white/35">
+              {loading ? (
+                Array.from({ length: 5 }).map((_, idx) => (
+                  <tr key={idx} className="animate-pulse">
+                    <td className="px-5 py-3.5">
+                      <div className="h-4 w-48 rounded bg-slate-200/80" />
+                      <div className="mt-1.5 h-3 w-32 rounded bg-slate-200/60" />
                     </td>
-
-                    <td className="max-w-[200px] px-4 py-4">
-                      <p className="line-clamp-2 font-medium text-slate-800" title={quiz.courseTitle}>
-                        {quiz.courseTitle}
-                      </p>
+                    <td className="px-4 py-3.5">
+                      <div className="h-4 w-32 rounded bg-slate-200/70" />
                     </td>
-
-                    <td className="max-w-[180px] px-4 py-4">
-                      {quiz.lessonTitle ? (
-                        <p className="line-clamp-2 text-slate-700" title={quiz.lessonTitle}>
-                          {quiz.lessonTitle}
-                        </p>
-                      ) : (
-                        <span className="italic text-slate-400">Toàn khóa học</span>
-                      )}
+                    <td className="px-4 py-3.5">
+                      <div className="h-4 w-28 rounded bg-slate-200/70" />
                     </td>
-
-                    <td className="whitespace-nowrap px-4 py-4 text-center tabular-nums">
-                      {quiz.questionCount === 0 ? (
-                        <AdminBadge variant="rose">0 câu</AdminBadge>
-                      ) : (
-                        <div>
-                          <span className="font-bold text-indigo-700">{quiz.questionCount} câu</span>
-                          <p className="text-[11px] text-slate-400">{quiz.totalScore} điểm</p>
-                        </div>
-                      )}
+                    <td className="px-4 py-3.5">
+                      <div className="mx-auto h-4 w-12 rounded bg-slate-200/70" />
                     </td>
-
-                    <td className="whitespace-nowrap px-4 py-4 text-center text-slate-700 tabular-nums">
-                      {quiz.durationMinutes ? `${quiz.durationMinutes} phút` : "Không giới hạn"}
+                    <td className="px-4 py-3.5">
+                      <div className="mx-auto h-4 w-16 rounded bg-slate-200/70" />
                     </td>
-
-                    <td className="whitespace-nowrap px-4 py-4 text-center">
-                      <AdminBadge variant={badge.variant} dot className="whitespace-nowrap">
-                        {badge.label}
-                      </AdminBadge>
+                    <td className="px-4 py-3.5">
+                      <div className="mx-auto h-5 w-20 rounded bg-slate-200/70" />
                     </td>
-
-                    <td className="whitespace-nowrap px-4 py-4 text-slate-600 tabular-nums">
-                      {formatDateTime(quiz.createdAt)}
+                    <td className="px-4 py-3.5">
+                      <div className="h-4 w-24 rounded bg-slate-200/70" />
                     </td>
-
-                    <td className="px-4 py-4 text-center">
-                      <AdminRowActionMenu
-                        ariaLabel={`Thao tác với bài kiểm tra ${quiz.title}`}
-                        disabled={busyId === quiz.quizId}
-                        widthClass="w-56"
-                      >
-                        {(close) => (
-                          <div className="space-y-0.5 text-left text-xs">
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                close();
-                                void handleOpenDetail(quiz.quizId);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
-                            >
-                              <span>Xem chi tiết</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                close();
-                                void handleOpenPreview(quiz.quizId);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-indigo-700 transition hover:bg-indigo-50"
-                            >
-                              <span>Xem trước (Học viên)</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                close();
-                                void openEditQuizModal(quiz);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
-                            >
-                              <span>Chỉnh sửa thông tin</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                close();
-                                void openQuestionComposer(quiz.quizId);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
-                            >
-                              <span>Soạn câu hỏi ({quiz.questionCount})</span>
-                            </button>
-
-                            <div className="my-1 border-t border-slate-100" />
-
-                            {quiz.status !== "Published" ? (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                disabled={!canPublish}
-                                title={
-                                  !canPublish
-                                    ? "Bài kiểm tra cần ít nhất 1 câu hỏi đã duyệt trước khi xuất bản."
-                                    : undefined
-                                }
-                                onClick={() => {
-                                  close();
-                                  void handleChangeStatus(quiz, "Published");
-                                }}
-                                className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 font-medium text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-transparent"
-                              >
-                                <span>Xuất bản bài kiểm tra</span>
-                                {!canPublish && (
-                                  <span className="text-[10px] font-normal">Chưa có câu</span>
-                                )}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  close();
-                                  void handleChangeStatus(quiz, "Draft");
-                                }}
-                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-amber-700 transition hover:bg-amber-50"
-                              >
-                                <span>Chuyển về bản nháp</span>
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                close();
-                                setDeleteTarget(quiz);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-semibold text-rose-600 transition hover:bg-rose-50"
-                            >
-                              <span>{hasAttempts ? "Chuyển sang Lưu trữ" : "Xóa bài kiểm tra"}</span>
-                            </button>
-                          </div>
-                        )}
-                      </AdminRowActionMenu>
+                    <td className="px-4 py-3.5">
+                      <div className="mx-auto h-8 w-8 rounded bg-slate-200/70" />
                     </td>
                   </tr>
-                );
-              })}
+                ))
+              ) : filteredQuizzes.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-12 text-center">
+                    <p className="font-heading text-sm font-semibold text-slate-800">
+                      {hasActiveFilters
+                        ? "Không tìm thấy bài kiểm tra nào phù hợp"
+                        : "Chưa có bài kiểm tra trắc nghiệm nào"}
+                    </p>
+                    <p className="mx-auto mt-1 max-w-lg text-xs text-slate-600">
+                      {hasActiveFilters
+                        ? "Thử thay đổi bộ lọc hoặc nhấn Đặt lại để xem toàn bộ danh sách bài kiểm tra."
+                        : "Khởi tạo bài kiểm tra mới theo 3 bước: nhập thông tin đề thi, chọn các câu hỏi chính thức đã duyệt từ ngân hàng và xuất bản cho học viên."}
+                    </p>
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                      {hasActiveFilters && (
+                        <AdminButton
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={handleClearFilters}
+                        >
+                          Đặt lại bộ lọc
+                        </AdminButton>
+                      )}
+                      <Link
+                        href="/admin/quizzes/new"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-md bg-blue-700 px-3.5 text-xs font-semibold text-white transition hover:bg-blue-800"
+                      >
+                        <IconPlus className="h-4 w-4" />
+                        <span>Tạo bài kiểm tra mới</span>
+                      </Link>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                pagedQuizzes.map((quiz) => {
+                  const badge = getQuizStatusBadge(quiz.status);
+                  const hasAttempts = quiz.attemptCount > 0;
+                  const canPublish = quiz.questionCount > 0;
+
+                  return (
+                    <tr key={quiz.quizId} className="transition-colors hover:bg-blue-50/40">
+                      <td className="max-w-[320px] px-5 py-3.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenDetail(quiz.quizId)}
+                          className="text-left"
+                        >
+                          <p className="line-clamp-1 text-sm font-semibold text-slate-900 transition hover:text-blue-700">
+                            {quiz.title}
+                          </p>
+                        </button>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                          <span className="font-mono text-slate-400">#{quiz.quizId}</span>
+                          <span>·</span>
+                          <span>Đạt ≥ {quiz.passScore}%</span>
+                          <span>·</span>
+                          <span>{quiz.attemptCount} lượt nộp</span>
+                          {quiz.isRequiredForCertificate && (
+                            <AdminBadge variant="indigo">Bắt buộc CC</AdminBadge>
+                          )}
+                        </div>
+                      </td>
+
+                      <td className="max-w-[200px] px-4 py-3.5">
+                        <p className="line-clamp-2 font-medium text-slate-800" title={quiz.courseTitle}>
+                          {quiz.courseTitle}
+                        </p>
+                      </td>
+
+                      <td className="max-w-[180px] px-4 py-3.5">
+                        {quiz.lessonTitle ? (
+                          <p className="line-clamp-2 text-slate-700" title={quiz.lessonTitle}>
+                            {quiz.lessonTitle}
+                          </p>
+                        ) : (
+                          <span className="italic text-slate-400">Toàn khóa học</span>
+                        )}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3.5 text-center tabular-nums">
+                        {quiz.questionCount === 0 ? (
+                          <AdminBadge variant="rose">0 câu</AdminBadge>
+                        ) : (
+                          <div>
+                            <span className="font-bold text-blue-700">{quiz.questionCount} câu</span>
+                            <p className="text-[11px] text-slate-400">{quiz.totalScore} điểm</p>
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3.5 text-center text-slate-700 tabular-nums">
+                        {quiz.durationMinutes ? `${quiz.durationMinutes} phút` : "Không giới hạn"}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3.5 text-center">
+                        <AdminBadge variant={badge.variant} dot className="whitespace-nowrap">
+                          {badge.label}
+                        </AdminBadge>
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3.5 text-slate-600 tabular-nums">
+                        {formatDateTime(quiz.createdAt)}
+                      </td>
+
+                      <td className="px-4 py-3.5 text-center">
+                        <AdminRowActionMenu
+                          ariaLabel={`Thao tác với bài kiểm tra ${quiz.title}`}
+                          disabled={busyId === quiz.quizId}
+                          widthClass="w-56"
+                        >
+                          {(close) => (
+                            <div className="space-y-0.5 text-left text-xs">
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  close();
+                                  void handleOpenDetail(quiz.quizId);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-md px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
+                              >
+                                <span>Xem chi tiết</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  close();
+                                  void handleOpenPreview(quiz.quizId);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-md px-3 py-2 font-medium text-blue-700 transition hover:bg-blue-50"
+                              >
+                                <span>Xem trước (Học viên)</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  close();
+                                  void openEditQuizModal(quiz);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-md px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
+                              >
+                                <span>Chỉnh sửa thông tin</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  close();
+                                  void openQuestionComposer(quiz.quizId);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-md px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
+                              >
+                                <span>Soạn câu hỏi ({quiz.questionCount})</span>
+                              </button>
+
+                              <div className="my-1 border-t border-slate-100" />
+
+                              {quiz.status !== "Published" ? (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  disabled={!canPublish}
+                                  title={
+                                    !canPublish
+                                      ? "Bài kiểm tra cần ít nhất 1 câu hỏi đã duyệt trước khi xuất bản."
+                                      : undefined
+                                  }
+                                  onClick={() => {
+                                    close();
+                                    void handleChangeStatus(quiz, "Published");
+                                  }}
+                                  className="flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 font-medium text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-transparent"
+                                >
+                                  <span>Xuất bản bài kiểm tra</span>
+                                  {!canPublish && (
+                                    <span className="text-[10px] font-normal">Chưa có câu</span>
+                                  )}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    close();
+                                    void handleChangeStatus(quiz, "Draft");
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-md px-3 py-2 font-medium text-amber-700 transition hover:bg-amber-50"
+                                >
+                                  <span>Chuyển về bản nháp</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  close();
+                                  setDeleteTarget(quiz);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-md px-3 py-2 font-semibold text-red-600 transition hover:bg-red-50"
+                              >
+                                <span>
+                                  {hasAttempts ? "Chuyển sang Lưu trữ" : "Xóa bài kiểm tra"}
+                                </span>
+                              </button>
+                            </div>
+                          )}
+                        </AdminRowActionMenu>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
-        </AdminTableContainer>
-      )}
+        </div>
+
+        <AdminPagination
+          page={safePage}
+          totalPages={totalPages}
+          totalItems={filteredQuizzes.length}
+          itemLabel="bài kiểm tra"
+          onPageChange={setPage}
+        />
+      </section>
 
       {/* Modal: Xem chi tiết bài kiểm tra */}
       <AdminModal
@@ -902,8 +940,8 @@ export default function AdminQuizzesPage() {
       >
         {loadingDetail || !detailQuiz ? (
           <div className="space-y-3 py-6">
-            <div className="h-20 animate-pulse rounded-xl bg-slate-100" />
-            <div className="h-32 animate-pulse rounded-xl bg-slate-100" />
+            <div className="h-20 animate-pulse rounded-md bg-slate-100" />
+            <div className="h-32 animate-pulse rounded-md bg-slate-100" />
           </div>
         ) : (
           <div className="space-y-5 text-xs">
@@ -924,7 +962,7 @@ export default function AdminQuizzesPage() {
             </div>
 
             {detailQuiz.description && (
-              <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-700">
+              <p className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-slate-700">
                 {detailQuiz.description}
               </p>
             )}
@@ -935,18 +973,18 @@ export default function AdminQuizzesPage() {
                 điểm)
               </p>
               {detailQuiz.questions.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-slate-300 py-8 text-center text-slate-500">
+                <p className="rounded-md border border-dashed border-slate-300 py-8 text-center text-slate-500">
                   Chưa có câu hỏi nào trong bài kiểm tra này.
                 </p>
               ) : (
                 detailQuiz.questions.map((q, idx) => (
                   <div
                     key={q.questionId}
-                    className="rounded-xl border border-slate-200 bg-white p-4"
+                    className="rounded-md border border-slate-200 bg-white p-4"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <span className="rounded bg-indigo-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                        <span className="rounded bg-blue-700 px-1.5 py-0.5 text-[11px] font-bold text-white">
                           Câu {idx + 1}
                         </span>
                         <AdminBadge variant="indigo">{q.topic}</AdminBadge>
@@ -1067,7 +1105,7 @@ export default function AdminQuizzesPage() {
               rows={2}
               value={quizForm.description}
               onChange={(e) => setQuizForm((p) => ({ ...p, description: e.target.value }))}
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+              className="w-full rounded-md border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
             />
           </div>
 
@@ -1116,7 +1154,7 @@ export default function AdminQuizzesPage() {
             </div>
           </div>
 
-          <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">
+          <div className="space-y-2.5 rounded-md border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">
             <label className="flex cursor-pointer items-center gap-2.5">
               <input
                 type="checkbox"
@@ -1124,7 +1162,7 @@ export default function AdminQuizzesPage() {
                 onChange={(e) =>
                   setQuizForm((p) => ({ ...p, isRequiredForCertificate: e.target.checked }))
                 }
-                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                className="h-4 w-4 rounded border-slate-300 text-blue-700"
               />
               <span>Bắt buộc đạt bài kiểm tra này để xét cấp chứng chỉ</span>
             </label>
@@ -1136,9 +1174,9 @@ export default function AdminQuizzesPage() {
                 onChange={(e) =>
                   setQuizForm((p) => ({ ...p, showAnswersAfterSubmit: e.target.checked }))
                 }
-                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                className="h-4 w-4 rounded border-slate-300 text-blue-700"
               />
-              <span>Hiển thị đáp án đúng &amp; giải thích từ SpeakFlow AI sau khi nộp bài</span>
+              <span>Hiển thị đáp án đúng &amp; giải thích từ English Lab AI sau khi nộp bài</span>
             </label>
           </div>
 
@@ -1201,7 +1239,7 @@ export default function AdminQuizzesPage() {
 
             <div className="grid gap-4 lg:grid-cols-2">
               {/* Left: Question Bank */}
-              <div className="flex flex-col rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+              <div className="flex flex-col rounded-lg border border-slate-200 bg-slate-50/60 p-4">
                 <h3 className="text-sm font-bold text-slate-900">
                   Ngân hàng câu hỏi chính thức ({filteredBankQuestions.length})
                 </h3>
@@ -1218,9 +1256,11 @@ export default function AdminQuizzesPage() {
                     aria-label="Lọc chủ đề câu hỏi"
                   >
                     <option value="">Tất cả chủ đề</option>
-                    <option value="Vocabulary">Vocabulary</option>
-                    <option value="Grammar">Grammar</option>
-                    <option value="Reading">Reading</option>
+                    {topicOptions.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
                   </AdminSelect>
                 </div>
 
@@ -1229,7 +1269,7 @@ export default function AdminQuizzesPage() {
                     type="checkbox"
                     checked={bankCourseOnly}
                     onChange={(e) => setBankCourseOnly(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-blue-700"
                   />
                   <span>
                     Chỉ lọc câu hỏi gắn với khóa học &ldquo;{composerQuiz.courseTitle}&rdquo;
@@ -1247,7 +1287,7 @@ export default function AdminQuizzesPage() {
                       return (
                         <div
                           key={q.questionId}
-                          className="flex items-start justify-between gap-2.5 rounded-xl border border-slate-200 bg-white p-3 transition hover:border-slate-300"
+                          className="flex items-start justify-between gap-2.5 rounded-md border border-slate-200 bg-white p-3 transition hover:border-slate-300"
                         >
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -1288,7 +1328,7 @@ export default function AdminQuizzesPage() {
               </div>
 
               {/* Right: Assigned Questions */}
-              <div className="flex flex-col rounded-2xl border border-indigo-200 bg-indigo-50/30 p-4">
+              <div className="flex flex-col rounded-lg border border-blue-200 bg-blue-50/30 p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-slate-900">
                     Câu hỏi trong đề thi ({assignedQuestions.length})
@@ -1300,7 +1340,7 @@ export default function AdminQuizzesPage() {
 
                 <div className="mt-3 max-h-[470px] space-y-2 overflow-y-auto pr-1">
                   {assignedQuestions.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-indigo-200 bg-white/70 px-4 py-12 text-center text-xs text-slate-500">
+                    <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-blue-200 bg-white/70 px-4 py-12 text-center text-xs text-slate-500">
                       <p className="font-semibold text-slate-700">Chưa có câu hỏi nào trong đề</p>
                       <p className="mt-1">
                         Chọn câu hỏi từ Ngân hàng bên trái và bấm &ldquo;+ Thêm&rdquo; để ghép đề.
@@ -1310,12 +1350,12 @@ export default function AdminQuizzesPage() {
                     assignedQuestions.map((item, idx) => (
                       <div
                         key={item.questionId}
-                        className="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs"
+                        className="rounded-md border border-slate-200 bg-white p-3"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                              <span className="rounded-md bg-indigo-600 px-1.5 py-0.5 font-bold text-white">
+                              <span className="rounded-md bg-blue-700 px-1.5 py-0.5 font-bold text-white">
                                 Câu {idx + 1}
                               </span>
                               <span className="font-mono text-slate-500">#{item.questionId}</span>
@@ -1371,7 +1411,7 @@ export default function AdminQuizzesPage() {
                             onChange={(e) =>
                               updateAssignedScore(item.questionId, Number(e.target.value))
                             }
-                            className="h-7 w-20 rounded-lg border border-slate-200 px-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                            className="h-7 w-20 rounded-lg border border-slate-200 px-2 text-xs text-slate-800 focus:border-blue-700 focus:outline-none"
                           />
                         </div>
                       </div>

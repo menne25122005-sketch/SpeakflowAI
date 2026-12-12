@@ -446,7 +446,7 @@ export default function AdminCourseContentPage() {
         <AlertMessage variant="error" message="Không tìm thấy khóa học." />
         <Link
           href="/admin/courses"
-          className="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          className="inline-flex h-9 items-center rounded-md border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
         >
           ← Quay lại danh sách khóa học
         </Link>
@@ -463,9 +463,9 @@ export default function AdminCourseContentPage() {
     <div className="space-y-6">
       {/* Enrolled Course Structure Protection Banner */}
       {isEnrolledLocked && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50/90 px-5 py-4 text-sm text-amber-950 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-amber-200 bg-amber-50/90 px-5 py-4 text-sm text-amber-950">
           <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-amber-100 text-amber-700">
               <IconAlertTriangle className="h-5 w-5" />
             </div>
             <div className="space-y-1">
@@ -507,7 +507,7 @@ export default function AdminCourseContentPage() {
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <span>
                 Số bài học tính tiến độ:{" "}
-                <strong className="text-indigo-700 tabular-nums">
+                <strong className="text-blue-700 tabular-nums">
                   {content.activeCountedLessonsCount}
                 </strong>
               </span>
@@ -564,7 +564,7 @@ export default function AdminCourseContentPage() {
               loading={cloning}
               onClick={() => setConfirmState({ type: "clone" })}
             >
-              <IconCopy className="h-3.5 w-3.5 text-violet-600" />
+              <IconCopy className="h-3.5 w-3.5 text-blue-700" />
               <span>Nhân bản</span>
             </AdminButton>
             {content.courseStatus !== "Published" ? (
@@ -639,7 +639,7 @@ export default function AdminCourseContentPage() {
             <AdminCard key={section.sectionId} className="overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/90 px-5 py-3.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-lg bg-indigo-600 px-2.5 py-0.5 text-xs font-bold text-white">
+                  <span className="rounded-lg bg-blue-700 px-2.5 py-0.5 text-xs font-bold text-white">
                     Chương {section.sortOrder}
                   </span>
                   <h2 className="text-sm font-bold text-slate-900">{section.title}</h2>
@@ -665,7 +665,7 @@ export default function AdminCourseContentPage() {
                     }
                     onClick={() => openCreateLesson(section.sectionId)}
                   >
-                    <IconPlus className="h-3.5 w-3.5 text-indigo-600" />
+                    <IconPlus className="h-3.5 w-3.5 text-blue-700" />
                     <span>Bài học</span>
                   </AdminButton>
                   <AdminButton
@@ -810,7 +810,7 @@ export default function AdminCourseContentPage() {
 
                       {/* Resources List */}
                       {lesson.resources.length > 0 && (
-                        <div className="ml-4 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+                        <div className="ml-4 rounded-md border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
                           <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                             Tài liệu đính kèm ({lesson.resources.length})
                           </p>
@@ -826,7 +826,7 @@ export default function AdminCourseContentPage() {
                                     href={res.fileUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="font-medium text-indigo-700 hover:underline"
+                                    className="font-medium text-blue-700 hover:underline"
                                   >
                                     {res.fileName}
                                   </a>
@@ -846,7 +846,7 @@ export default function AdminCourseContentPage() {
                                       fileName: res.fileName,
                                     })
                                   }
-                                  className="text-xs font-semibold text-rose-600 transition hover:underline disabled:opacity-50"
+                                  className="text-xs font-semibold text-red-600 transition hover:underline disabled:opacity-50"
                                 >
                                   Xóa
                                 </button>
@@ -910,7 +910,7 @@ export default function AdminCourseContentPage() {
                 type="checkbox"
                 checked={sectionModal.isActive}
                 onChange={(e) => setSectionModal({ ...sectionModal, isActive: e.target.checked })}
-                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                className="h-4 w-4 rounded border-slate-300 text-blue-700"
               />
               <span>Đang hoạt động (hiển thị với học viên mới)</span>
             </label>
@@ -1022,10 +1022,10 @@ export default function AdminCourseContentPage() {
                   onChange={(e) => {
                     void handleSelectLessonVideoFile(e.target.files?.[0] ?? null);
                   }}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                  className="w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
                 />
                 {lessonModal.videoFile && (
-                  <p className="mt-1.5 text-xs font-medium text-indigo-700">
+                  <p className="mt-1.5 text-xs font-medium text-blue-700">
                     Đã chọn: {lessonModal.videoFile.name} ({formatFileSize(lessonModal.videoFile.size)})
                     {autoDetectedDuration
                       ? ` · Tự nhận diện thời lượng: ${formatDuration(autoDetectedDuration)} (${autoDetectedDuration}s)`
@@ -1130,11 +1130,11 @@ export default function AdminCourseContentPage() {
                   setLessonModal({ ...lessonModal, transcriptText: e.target.value })
                 }
                 placeholder="Dán nội dung bài giảng hoặc phụ đề tiếng Anh..."
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+                className="w-full rounded-md border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
               />
             </div>
 
-            <div className="flex flex-wrap gap-5 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-700">
+            <div className="flex flex-wrap gap-5 rounded-md border border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-700">
               <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
@@ -1142,7 +1142,7 @@ export default function AdminCourseContentPage() {
                   onChange={(e) =>
                     setLessonModal({ ...lessonModal, isPreview: e.target.checked })
                   }
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  className="h-4 w-4 rounded border-slate-300 text-blue-700"
                 />
                 <span>Cho phép xem trước (Preview)</span>
               </label>
@@ -1154,7 +1154,7 @@ export default function AdminCourseContentPage() {
                   onChange={(e) =>
                     setLessonModal({ ...lessonModal, isCountedForProgress: e.target.checked })
                   }
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  className="h-4 w-4 rounded border-slate-300 text-blue-700"
                 />
                 <span>Tính vào tiến độ</span>
               </label>
@@ -1163,7 +1163,7 @@ export default function AdminCourseContentPage() {
                   type="checkbox"
                   checked={lessonModal.isActive}
                   onChange={(e) => setLessonModal({ ...lessonModal, isActive: e.target.checked })}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  className="h-4 w-4 rounded border-slate-300 text-blue-700"
                 />
                 <span>Đang hoạt động</span>
               </label>
@@ -1253,7 +1253,7 @@ export default function AdminCourseContentPage() {
                     resourceFile: e.target.files?.[0] ?? null,
                   })
                 }
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-emerald-700 hover:file:bg-emerald-100"
+                className="w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-emerald-700 hover:file:bg-emerald-100"
               />
             </div>
 

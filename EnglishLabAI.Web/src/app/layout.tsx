@@ -21,11 +21,11 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "SpeakFlow AI — Nền tảng học tiếng Anh trực tuyến qua video & AI",
-    template: "%s | SpeakFlow AI",
+    default: "English Lab AI — Nền tảng học tiếng Anh trực tuyến qua video & AI",
+    template: "%s | English Lab AI",
   },
   description:
-    "SpeakFlow AI — Nền tảng học tiếng Anh trực tuyến qua video tích hợp AI hỗ trợ kiểm tra đánh giá.",
+    "English Lab AI — Nền tảng học tiếng Anh trực tuyến qua video tích hợp AI hỗ trợ kiểm tra đánh giá.",
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "48x48" },

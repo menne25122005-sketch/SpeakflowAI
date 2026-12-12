@@ -147,7 +147,13 @@ public static class QuestionOptionsHelper
         }
 
         var trimmed = topic.Trim();
-        return ValidTopics.FirstOrDefault(t => string.Equals(t, trimmed, StringComparison.OrdinalIgnoreCase));
+        var standard = ValidTopics.FirstOrDefault(t => string.Equals(t, trimmed, StringComparison.OrdinalIgnoreCase));
+        if (standard is not null)
+        {
+            return standard;
+        }
+
+        return trimmed.Length <= 30 ? trimmed : null;
     }
 
     public static string NormalizeDifficulty(string? difficulty)
@@ -158,7 +164,13 @@ public static class QuestionOptionsHelper
         }
 
         var trimmed = difficulty.Trim();
-        return ValidDifficulties.FirstOrDefault(d => string.Equals(d, trimmed, StringComparison.OrdinalIgnoreCase)) ?? "Medium";
+        var standard = ValidDifficulties.FirstOrDefault(d => string.Equals(d, trimmed, StringComparison.OrdinalIgnoreCase));
+        if (standard is not null)
+        {
+            return standard;
+        }
+
+        return trimmed.Length <= 30 ? trimmed : "Medium";
     }
 
     public static string? ValidateQuestionFields(
@@ -169,7 +181,7 @@ public static class QuestionOptionsHelper
     {
         if (NormalizeTopic(topic) is null)
         {
-            return "Chủ đề câu hỏi không hợp lệ. Chỉ chấp nhận: Vocabulary, Grammar, Reading.";
+            return "Chủ đề câu hỏi không hợp lệ (không được để trống và tối đa 30 ký tự).";
         }
 
         if (string.IsNullOrWhiteSpace(content) || content.Trim().Length < 5)

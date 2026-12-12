@@ -20,6 +20,10 @@ import {
   useAdminToast,
 } from "@/components/admin";
 import { QuizPreviewModal } from "@/components/admin/QuizPreviewModal";
+import {
+  DEFAULT_QUESTION_TOPIC_OPTIONS,
+  useCategoryOptions,
+} from "@/hooks/useCategoryOptions";
 import { parseApiError } from "@/lib/format";
 import { courseService, quizService } from "@/services";
 import type {
@@ -66,6 +70,10 @@ const STEPS: { step: WizardStep; title: string; subtitle: string }[] = [
 export function QuizCreateWizard() {
   const router = useRouter();
   const toast = useAdminToast();
+  const { options: topicOptions } = useCategoryOptions(
+    "QUESTION_TOPIC",
+    DEFAULT_QUESTION_TOPIC_OPTIONS,
+  );
 
   const [currentStep, setCurrentStep] = useState<WizardStep>(1);
   const [quizId, setQuizId] = useState<number | null>(null);
@@ -381,9 +389,9 @@ export function QuizCreateWizard() {
                   type="button"
                   disabled={isLocked}
                   onClick={() => handleStepperClick(item.step)}
-                  className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition ${
+                  className={`flex w-full items-start gap-3 rounded-md border p-3.5 text-left transition ${
                     isActive
-                      ? "border-indigo-500 bg-indigo-50/70 shadow-2xs"
+                      ? "border-blue-700 bg-blue-50/70"
                       : isDone
                         ? "border-emerald-200 bg-emerald-50/50 hover:border-emerald-300"
                         : "border-slate-200 bg-white hover:bg-slate-50"
@@ -392,7 +400,7 @@ export function QuizCreateWizard() {
                   <span
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                       isActive
-                        ? "bg-indigo-600 text-white"
+                        ? "bg-blue-700 text-white"
                         : isDone
                           ? "bg-emerald-600 text-white"
                           : "bg-slate-100 text-slate-600"
@@ -404,7 +412,7 @@ export function QuizCreateWizard() {
                     <p
                       className={`text-xs font-bold ${
                         isActive
-                          ? "text-indigo-900"
+                          ? "text-blue-800"
                           : isDone
                             ? "text-emerald-900"
                             : "text-slate-700"
@@ -509,7 +517,7 @@ export function QuizCreateWizard() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Nhập hướng dẫn ngắn cho học viên trước khi bắt đầu làm bài..."
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+                className="w-full rounded-md border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
               />
             </div>
 
@@ -544,13 +552,13 @@ export function QuizCreateWizard() {
               </div>
             </div>
 
-            <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
+            <div className="space-y-2.5 rounded-md border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
               <label className="flex cursor-pointer items-center gap-2.5">
                 <input
                   type="checkbox"
                   checked={isRequiredForCertificate}
                   onChange={(e) => setIsRequiredForCertificate(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-700"
                 />
                 <span>Bắt buộc học viên đạt bài kiểm tra này để xét cấp chứng chỉ khóa học</span>
               </label>
@@ -560,9 +568,9 @@ export function QuizCreateWizard() {
                   type="checkbox"
                   checked={showAnswersAfterSubmit}
                   onChange={(e) => setShowAnswersAfterSubmit(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-700"
                 />
-                <span>Hiển thị đáp án đúng &amp; phân tích lỗi sai từ SpeakFlow AI sau khi nộp bài</span>
+                <span>Hiển thị đáp án đúng &amp; phân tích lỗi sai từ English Lab AI sau khi nộp bài</span>
               </label>
             </div>
 
@@ -633,9 +641,11 @@ export function QuizCreateWizard() {
                     aria-label="Lọc theo chủ đề"
                   >
                     <option value="">Tất cả chủ đề</option>
-                    <option value="Vocabulary">Từ vựng (Vocabulary)</option>
-                    <option value="Grammar">Ngữ pháp (Grammar)</option>
-                    <option value="Reading">Đọc hiểu (Reading)</option>
+                    {topicOptions.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
                   </AdminSelect>
 
                   <AdminSelect
@@ -653,7 +663,7 @@ export function QuizCreateWizard() {
                     type="checkbox"
                     checked={bankCourseOnly}
                     onChange={(e) => setBankCourseOnly(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-blue-700"
                   />
                   <span>
                     Chỉ hiển thị câu hỏi gắn với khóa học &ldquo;{quizDetail?.courseTitle}&rdquo;
@@ -665,7 +675,7 @@ export function QuizCreateWizard() {
                 {loadingBank ? (
                   <div className="space-y-2.5">
                     {[1, 2, 3, 4].map((i) => (
-                      <div key={i} className="h-20 animate-pulse rounded-xl bg-slate-100" />
+                      <div key={i} className="h-20 animate-pulse rounded-md bg-slate-100" />
                     ))}
                   </div>
                 ) : filteredBankQuestions.length === 0 ? (
@@ -681,11 +691,11 @@ export function QuizCreateWizard() {
                     return (
                       <div
                         key={q.questionId}
-                        className={`rounded-xl border p-3.5 transition ${
+                        className={`rounded-md border p-3.5 transition ${
                           alreadyAdded
                             ? "border-emerald-200 bg-emerald-50/40"
                             : isChecked
-                              ? "border-indigo-300 bg-indigo-50/40"
+                              ? "border-blue-600 bg-blue-50/40"
                               : "border-slate-200 bg-white hover:border-slate-300"
                         }`}
                       >
@@ -696,7 +706,7 @@ export function QuizCreateWizard() {
                             checked={alreadyAdded || isChecked}
                             onChange={() => toggleSelectBankId(q.questionId)}
                             aria-label={`Chọn câu hỏi #${q.questionId}`}
-                            className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600"
+                            className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-700"
                           />
 
                           <div className="min-w-0 flex-1">
@@ -720,7 +730,7 @@ export function QuizCreateWizard() {
                               onClick={() =>
                                 setExpandedQuestionId(isExpanded ? null : q.questionId)
                               }
-                              className="mt-1.5 text-[11px] font-semibold text-indigo-600 hover:underline"
+                              className="mt-1.5 text-[11px] font-semibold text-blue-700 hover:underline"
                             >
                               {isExpanded ? "Thu gọn đáp án ▲" : "Xem 4 đáp án & giải thích ▼"}
                             </button>
@@ -780,7 +790,7 @@ export function QuizCreateWizard() {
             </AdminCard>
 
             {/* Right Column: Assigned Questions + Reorder */}
-            <AdminCard className="flex flex-col overflow-hidden border-indigo-200 lg:col-span-5">
+            <AdminCard className="flex flex-col overflow-hidden border-blue-200 lg:col-span-5">
               <AdminCardHeader
                 title={`Câu hỏi đã chọn (${assignedQuestions.length})`}
                 subtitle="Sắp xếp thứ tự bằng nút ↑/↓ và chỉnh điểm cho từng câu hỏi."
@@ -789,9 +799,9 @@ export function QuizCreateWizard() {
                 }
               />
 
-              <div className="max-h-[600px] flex-1 space-y-2.5 overflow-y-auto bg-indigo-50/20 p-4">
+              <div className="max-h-[600px] flex-1 space-y-2.5 overflow-y-auto bg-blue-50/20 p-4">
                 {assignedQuestions.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-indigo-200 bg-white px-4 py-12 text-center text-xs text-slate-500">
+                  <div className="rounded-md border border-dashed border-blue-200 bg-white px-4 py-12 text-center text-xs text-slate-500">
                     <p className="font-semibold text-slate-700">Chưa chọn câu hỏi nào</p>
                     <p className="mt-1">
                       Tích chọn nhiều câu hỏi hoặc bấm <strong>+ Thêm</strong> ở cột bên trái để ghép vào đề thi.
@@ -801,12 +811,12 @@ export function QuizCreateWizard() {
                   assignedQuestions.map((item, idx) => (
                     <div
                       key={item.questionId}
-                      className="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs"
+                      className="rounded-md border border-slate-200 bg-white p-3"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                            <span className="rounded-md bg-indigo-600 px-1.5 py-0.5 font-bold text-white">
+                            <span className="rounded-md bg-blue-700 px-1.5 py-0.5 font-bold text-white">
                               Câu {idx + 1}
                             </span>
                             <span className="font-mono text-slate-500">#{item.questionId}</span>
@@ -860,7 +870,7 @@ export function QuizCreateWizard() {
                           step={0.25}
                           value={item.score}
                           onChange={(e) => updateScore(item.questionId, Number(e.target.value))}
-                          className="h-7 w-20 rounded-lg border border-slate-200 px-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                          className="h-7 w-20 rounded-lg border border-slate-200 px-2 text-xs text-slate-800 focus:border-blue-700 focus:outline-none"
                         />
                       </div>
                     </div>
@@ -921,14 +931,14 @@ export function QuizCreateWizard() {
                   size="sm"
                   onClick={() => setPreviewOpen(true)}
                 >
-                  <IconExternalLink className="h-4 w-4 text-indigo-600" />
+                  <IconExternalLink className="h-4 w-4 text-blue-700" />
                   <span>Xem trước giao diện làm bài</span>
                 </AdminButton>
               }
             />
 
             <div className="grid gap-4 p-5 lg:grid-cols-12">
-              <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs lg:col-span-5">
+              <div className="space-y-3 rounded-md border border-slate-200 bg-slate-50/70 p-4 text-xs lg:col-span-5">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-900">Thông tin bài kiểm tra</span>
                   <AdminButton
@@ -977,7 +987,7 @@ export function QuizCreateWizard() {
                 </dl>
               </div>
 
-              <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-xs lg:col-span-7">
+              <div className="space-y-3 rounded-md border border-slate-200 bg-white p-4 text-xs lg:col-span-7">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-900">
                     Danh sách câu hỏi trong đề ({quizDetail.questions.length} câu ·{" "}
@@ -994,7 +1004,7 @@ export function QuizCreateWizard() {
                 </div>
 
                 {quizDetail.questions.length === 0 ? (
-                  <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-rose-800">
+                  <div className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 p-3.5 text-red-700">
                     <IconAlertTriangle className="h-4 w-4 shrink-0" />
                     <span>
                       Bài kiểm tra chưa có câu hỏi nào. Cần có ít nhất 1 câu hỏi chính thức để xuất bản.
@@ -1005,11 +1015,11 @@ export function QuizCreateWizard() {
                     {quizDetail.questions.map((q, idx) => (
                       <div
                         key={q.questionId}
-                        className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5"
+                        className="flex items-start justify-between gap-3 rounded-md border border-slate-200 bg-slate-50/70 px-3.5 py-2.5"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 text-[11px]">
-                            <span className="rounded bg-indigo-600 px-1.5 py-0.5 font-bold text-white">
+                            <span className="rounded bg-blue-700 px-1.5 py-0.5 font-bold text-white">
                               Câu {idx + 1}
                             </span>
                             <AdminBadge variant="indigo">{q.topic}</AdminBadge>
@@ -1053,7 +1063,7 @@ export function QuizCreateWizard() {
                   size="md"
                   onClick={() => setPreviewOpen(true)}
                 >
-                  <IconExternalLink className="h-4 w-4 text-indigo-600" />
+                  <IconExternalLink className="h-4 w-4 text-blue-700" />
                   <span>Xem trước</span>
                 </AdminButton>
 

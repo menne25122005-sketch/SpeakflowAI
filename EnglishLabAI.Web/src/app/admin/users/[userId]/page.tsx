@@ -171,7 +171,7 @@ export default function AdminUserDetailPage() {
         <AlertMessage variant="error" message={error ?? "Không tìm thấy học viên."} />
         <Link
           href="/admin/users"
-          className="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          className="inline-flex h-9 items-center rounded-md border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
         >
           ← Quay lại danh sách học viên
         </Link>
@@ -202,10 +202,10 @@ export default function AdminUserDetailPage() {
               <img
                 src={detail.avatarUrl}
                 alt={detail.fullName}
-                className="h-16 w-16 shrink-0 rounded-2xl border border-slate-200 object-cover"
+                className="h-16 w-16 shrink-0 rounded-lg border border-slate-200 object-cover"
               />
             ) : (
-              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-indigo-200 bg-indigo-50 text-xl font-bold text-indigo-700">
+              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-xl font-bold text-blue-700">
                 {getInitials(detail.fullName)}
               </span>
             )}
@@ -241,7 +241,7 @@ export default function AdminUserDetailPage() {
             </AdminButton>
             <Link
               href="/admin/users"
-              className="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+              className="inline-flex h-9 items-center rounded-md border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
             >
               ← Danh sách
             </Link>
@@ -257,9 +257,9 @@ export default function AdminUserDetailPage() {
                 key={tab.key}
                 type="button"
                 onClick={() => setActiveTab(tab.key)}
-                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition ${
+                className={`inline-flex items-center gap-2 rounded-md border px-4 py-2 text-xs font-semibold transition ${
                   selected
-                    ? "border-indigo-200 bg-indigo-50 text-indigo-700 shadow-2xs"
+                    ? "border-blue-200 bg-blue-50 text-blue-700"
                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                 }`}
               >
@@ -268,7 +268,7 @@ export default function AdminUserDetailPage() {
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
                       selected
-                        ? "bg-indigo-600 text-white"
+                        ? "bg-blue-700 text-white"
                         : "bg-slate-100 text-slate-600"
                     }`}
                   >
@@ -285,27 +285,27 @@ export default function AdminUserDetailPage() {
       {activeTab === "profile" && (
         <div className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="liquid-glass rounded-lg p-4 shadow-xs">
               <p className="text-xs font-medium text-slate-500">Khóa học đang hiệu lực</p>
-              <p className="mt-1.5 text-2xl font-bold text-indigo-700 tabular-nums">
+              <p className="mt-1.5 text-2xl font-bold text-blue-700 tabular-nums">
                 {detail.activeEnrollmentsCount}
               </p>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="liquid-glass rounded-lg p-4 shadow-xs">
               <p className="text-xs font-medium text-slate-500">Tổng đơn hàng</p>
               <p className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
                 {detail.totalOrdersCount}
               </p>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="liquid-glass rounded-lg p-4 shadow-xs">
               <p className="text-xs font-medium text-slate-500">Lượt thi đã nộp</p>
               <p className="mt-1.5 text-2xl font-bold text-emerald-700 tabular-nums">
                 {detail.completedAttemptsCount}
               </p>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="liquid-glass rounded-lg p-4 shadow-xs">
               <p className="text-xs font-medium text-slate-500">Chứng chỉ hợp lệ</p>
-              <p className="mt-1.5 text-2xl font-bold text-violet-700 tabular-nums">
+              <p className="mt-1.5 text-2xl font-bold text-blue-700 tabular-nums">
                 {detail.certificatesCount}
               </p>
             </div>
@@ -322,21 +322,21 @@ export default function AdminUserDetailPage() {
               }
             />
             <dl className="grid gap-4 p-6 text-sm sm:grid-cols-2">
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="rounded-md border border-slate-200 bg-slate-50/70 p-4">
                 <dt className="text-xs font-medium text-slate-500">Họ và tên</dt>
                 <dd className="mt-1 font-semibold text-slate-900">{detail.fullName}</dd>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="rounded-md border border-slate-200 bg-slate-50/70 p-4">
                 <dt className="text-xs font-medium text-slate-500">Email</dt>
                 <dd className="mt-1 font-semibold text-slate-900">{detail.email}</dd>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="rounded-md border border-slate-200 bg-slate-50/70 p-4">
                 <dt className="text-xs font-medium text-slate-500">Số điện thoại</dt>
                 <dd className="mt-1 font-semibold text-slate-900">
                   {detail.phoneNumber || "Chưa cập nhật"}
                 </dd>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="rounded-md border border-slate-200 bg-slate-50/70 p-4">
                 <dt className="text-xs font-medium text-slate-500">Trạng thái tài khoản</dt>
                 <dd className="mt-1.5">
                   <AdminBadge variant={isActive ? "emerald" : "rose"} dot>
@@ -344,13 +344,13 @@ export default function AdminUserDetailPage() {
                   </AdminBadge>
                 </dd>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="rounded-md border border-slate-200 bg-slate-50/70 p-4">
                 <dt className="text-xs font-medium text-slate-500">Ngày đăng ký</dt>
                 <dd className="mt-1 font-semibold text-slate-900 tabular-nums">
                   {formatDateTime(detail.createdAt)}
                 </dd>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="rounded-md border border-slate-200 bg-slate-50/70 p-4">
                 <dt className="text-xs font-medium text-slate-500">Ngày cập nhật gần nhất</dt>
                 <dd className="mt-1 font-semibold text-slate-900 tabular-nums">
                   {detail.updatedAt ? formatDateTime(detail.updatedAt) : "Chưa có cập nhật"}
@@ -402,7 +402,7 @@ export default function AdminUserDetailPage() {
                         <td className="px-4 py-4">
                           <Link
                             href={`/admin/courses/${item.courseId}/content`}
-                            className="text-sm font-semibold text-slate-900 hover:text-indigo-600"
+                            className="text-sm font-semibold text-slate-900 hover:text-blue-700"
                           >
                             {item.courseTitle}
                           </Link>
@@ -425,7 +425,7 @@ export default function AdminUserDetailPage() {
                           <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
                             <div
                               className={`h-full rounded-full transition-all ${
-                                item.progressPercent >= 100 ? "bg-emerald-500" : "bg-indigo-600"
+                                item.progressPercent >= 100 ? "bg-emerald-500" : "bg-blue-700"
                               }`}
                               style={{ width: `${Math.min(100, Math.max(0, item.progressPercent))}%` }}
                             />
@@ -612,7 +612,7 @@ export default function AdminUserDetailPage() {
                       <td className="px-4 py-4 text-center font-semibold text-slate-500 tabular-nums">
                         {idx + 1}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-4 font-mono font-bold text-indigo-700">
+                      <td className="whitespace-nowrap px-4 py-4 font-mono font-bold text-blue-700">
                         {cert.certificateCode}
                       </td>
                       <td className="px-4 py-4 font-medium text-slate-900">{cert.courseTitle}</td>
@@ -628,7 +628,7 @@ export default function AdminUserDetailPage() {
                         <Link
                           href={`/certificates/${cert.certificateCode}`}
                           target="_blank"
-                          className="inline-flex h-7 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                          className="inline-flex h-7 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                         >
                           <IconExternalLink className="h-3 w-3" />
                           <span>Xem chứng chỉ</span>

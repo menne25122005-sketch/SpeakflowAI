@@ -89,10 +89,10 @@ export default function AdminDashboardPage() {
   const topCourses = (report?.courseReports ?? []).slice(0, 5);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <AdminPageHeader
         title="Dashboard tổng quan"
-        description="Toàn cảnh doanh thu, học viên và hiệu quả khóa học trên SpeakFlow AI."
+        description="Toàn cảnh doanh thu, học viên và hiệu quả khóa học trên English Lab AI."
       />
 
       {/* Unified KPI Metric Strip — 1 bề mặt kính phẳng, đủ vạch chia đều 1px giữa mọi cột */}

@@ -25,6 +25,11 @@ import {
   IconPlus,
   useAdminToast,
 } from "@/components/admin";
+import {
+  DEFAULT_COURSE_LEVEL_OPTIONS,
+  mergeCurrentOption,
+  useCategoryOptions,
+} from "@/hooks/useCategoryOptions";
 import { formatCurrencyVnd, parseApiError } from "@/lib/format";
 import { categoryService, courseService } from "@/services";
 import type {
@@ -47,6 +52,29 @@ interface ProgramFormState {
   description: string;
   sortOrder: string;
   isActive: boolean;
+}
+
+interface QuickCourseFormState {
+  title: string;
+  slug: string;
+  level: string;
+  price: string;
+  description: string;
+  objectives: string;
+  thumbnailFile: File | null;
+}
+
+function toCourseSlug(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .slice(0, 200);
 }
 
 function toProgramCode(raw: string): string {
@@ -111,11 +139,40 @@ export default function AdminProgramsPage() {
   const [confirmDelete, setConfirmDelete] = useState<CategoryDetailItemResponse | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  // Quick Create Course Modal (gắn sẵn vào chương trình đang chọn)
+  const { options: rawLevelOptions } = useCategoryOptions(
+    "COURSE_LEVEL",
+    DEFAULT_COURSE_LEVEL_OPTIONS,
+  );
+  const [courseModalOpen, setCourseModalOpen] = useState(false);
+  const [courseSlugTouched, setCourseSlugTouched] = useState(false);
+  const [courseForm, setCourseForm] = useState<QuickCourseFormState>({
+    title: "",
+    slug: "",
+    level: "Beginner",
+    price: "0",
+    description: "",
+    objectives: "",
+    thumbnailFile: null,
+  });
+  const [courseFormErrors, setCourseFormErrors] = useState<{ title?: string; level?: string }>({});
+  const [courseModalError, setCourseModalError] = useState<{
+    message: string;
+    details?: string[];
+  } | null>(null);
+  const [creatingCourse, setCreatingCourse] = useState(false);
+
   // Focus refs
   const lastTriggerRef = useRef<HTMLElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const courseTitleInputRef = useRef<HTMLInputElement>(null);
   const coursesSectionRef = useRef<HTMLElement>(null);
   const programRowButtonsRef = useRef<Record<number, HTMLButtonElement | null>>({});
+
+  const levelOptions = useMemo(
+    () => mergeCurrentOption(rawLevelOptions, courseForm.level),
+    [rawLevelOptions, courseForm.level],
+  );
 
   // Load COURSE_PROGRAM category, its details, and all admin courses
   const loadData = useCallback(async (preferredProgramId?: number | null) => {
@@ -282,25 +339,67 @@ export default function AdminProgramsPage() {
     window.setTimeout(() => lastTriggerRef.current?.focus(), 0);
   }, []);
 
+  const openCreateCourseModal = useCallback(() => {
+    if (!selectedProgram) return;
+    lastTriggerRef.current = document.activeElement as HTMLElement | null;
+    const defaultLevel = rawLevelOptions[0]?.value ?? "Beginner";
+    setCourseSlugTouched(false);
+    setCourseForm({
+      title: "",
+      slug: "",
+      level: defaultLevel,
+      price: "0",
+      description: "",
+      objectives: "",
+      thumbnailFile: null,
+    });
+    setCourseFormErrors({});
+    setCourseModalError(null);
+    setCourseModalOpen(true);
+  }, [selectedProgram, rawLevelOptions]);
+
+  const closeCourseModal = useCallback(() => {
+    setCourseModalOpen(false);
+    window.setTimeout(() => lastTriggerRef.current?.focus(), 0);
+  }, []);
+
   useEffect(() => {
     if (!modalOpen) return;
     const timer = window.setTimeout(() => nameInputRef.current?.focus(), 30);
     return () => window.clearTimeout(timer);
   }, [modalOpen]);
 
-  // Alt+N shortcut (IME-safe)
+  useEffect(() => {
+    if (!courseModalOpen) return;
+    const timer = window.setTimeout(() => courseTitleInputRef.current?.focus(), 30);
+    return () => window.clearTimeout(timer);
+  }, [courseModalOpen]);
+
+  // Alt+N: thêm chương trình | Alt+Shift+N: tạo khóa học trong chương trình (IME-safe)
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.isComposing || e.keyCode === 229) return;
-      if (modalOpen || confirmDelete) return;
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === "n") {
+      if (modalOpen || courseModalOpen || confirmDelete) return;
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key.toLowerCase() === "n") {
         e.preventDefault();
-        openCreateModal();
+        if (e.shiftKey && selectedProgram) {
+          openCreateCourseModal();
+        } else if (!e.shiftKey) {
+          openCreateModal();
+        }
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [modalOpen, confirmDelete, openCreateModal]);
+  }, [
+    modalOpen,
+    courseModalOpen,
+    confirmDelete,
+    selectedProgram,
+    openCreateModal,
+    openCreateCourseModal,
+  ]);
 
   function handleSelectProgram(programId: number, scrollOnMobile = false) {
     setSelectedProgramId(programId);
@@ -426,6 +525,46 @@ export default function AdminProgramsPage() {
       toast.error(parseApiError(err, "Không thể xóa chương trình học.").message);
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function handleSubmitQuickCourse(e?: FormEvent) {
+    e?.preventDefault();
+    if (!selectedProgram) return;
+
+    const trimmedTitle = courseForm.title.trim();
+    const errors: { title?: string; level?: string } = {};
+    if (trimmedTitle.length < 3) {
+      errors.title = "Tên khóa học phải có ít nhất 3 ký tự.";
+    }
+    if (!courseForm.level.trim()) {
+      errors.level = "Vui lòng chọn trình độ khóa học.";
+    }
+
+    setCourseFormErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
+    setCreatingCourse(true);
+    setCourseModalError(null);
+    try {
+      const created = await courseService.createCourse({
+        title: trimmedTitle,
+        slug: courseForm.slug.trim() || null,
+        description: courseForm.description.trim() || null,
+        objectives: courseForm.objectives.trim() || null,
+        level: courseForm.level.trim(),
+        programDetailId: selectedProgram.categoryDetailId,
+        price: Math.max(0, Number(courseForm.price) || 0),
+        thumbnailFile: courseForm.thumbnailFile,
+        status: "Draft",
+      });
+      toast.success(`Đã tạo khóa học "${created.title}" trong chương trình ${selectedProgram.name}.`);
+      closeCourseModal();
+      await loadData(selectedProgram.categoryDetailId);
+    } catch (err) {
+      setCourseModalError(parseApiError(err, "Không thể tạo khóa học mới."));
+    } finally {
+      setCreatingCourse(false);
     }
   }
 
@@ -568,7 +707,7 @@ export default function AdminProgramsPage() {
                 setProgPage(1);
               }}
               aria-label="Lọc trạng thái chương trình học"
-              className="w-full sm:w-36"
+              className="w-full sm:w-44"
             >
               <option value="">Tất cả trạng thái</option>
               <option value="active">Hoạt động</option>
@@ -636,7 +775,8 @@ export default function AdminProgramsPage() {
                     return (
                       <tr
                         key={item.categoryDetailId}
-                        className={`transition-colors duration-150 ${
+                        onClick={() => handleSelectProgram(item.categoryDetailId, true)}
+                        className={`cursor-pointer transition-colors duration-150 ${
                           isSelected ? "bg-blue-50/85" : "hover:bg-white/60"
                         }`}
                       >
@@ -653,7 +793,10 @@ export default function AdminProgramsPage() {
                               programRowButtonsRef.current[item.categoryDetailId] = el;
                             }}
                             type="button"
-                            onClick={() => handleSelectProgram(item.categoryDetailId, true)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSelectProgram(item.categoryDetailId, true);
+                            }}
                             onKeyDown={(e) => handleProgramRowKeyDown(e, idx)}
                             aria-current={isSelected ? "true" : undefined}
                             className="group block w-full rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
@@ -667,10 +810,8 @@ export default function AdminProgramsPage() {
                             >
                               {item.name}
                             </p>
-                            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-700">
-                              <span className="font-mono text-[11px]">{item.code}</span>
-                              <span>·</span>
-                              <span className="tabular-nums">TT: {item.sortOrder}</span>
+                            <p className="mt-0.5 font-mono text-[11px] text-slate-600">
+                              {item.code}
                             </p>
                           </button>
                         </td>
@@ -682,7 +823,10 @@ export default function AdminProgramsPage() {
                             {item.isActive ? "Hoạt động" : "Tạm ẩn"}
                           </AdminBadge>
                         </td>
-                        <td className="px-3 py-3 text-right">
+                        <td
+                          className="px-3 py-3 text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <AdminRowActionMenu
                             ariaLabel={`Thao tác chương trình ${item.name}`}
                             disabled={isBusy}
@@ -780,15 +924,18 @@ export default function AdminProgramsPage() {
               </p>
             </div>
 
-            {selectedProgram && (
-              <Link
-                href={`/admin/courses/new?programDetailId=${selectedProgram.categoryDetailId}`}
-                className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-md bg-blue-700 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 sm:h-9"
-              >
-                <IconPlus className="h-3.5 w-3.5" />
-                <span>Tạo khóa học</span>
-              </Link>
-            )}
+            <AdminButton
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={!selectedProgram}
+              onClick={openCreateCourseModal}
+              title="Tạo khóa học mới trong chương trình này (Alt+Shift+N)"
+              className="w-full shrink-0 sm:w-auto"
+            >
+              <IconPlus className="h-3.5 w-3.5" />
+              <span>Tạo khóa học</span>
+            </AdminButton>
           </div>
 
           <div className="flex flex-col gap-2 border-b border-slate-200/75 bg-white/30 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
@@ -910,7 +1057,10 @@ export default function AdminProgramsPage() {
                             {badge.label}
                           </AdminBadge>
                         </td>
-                        <td className="px-3 py-3 text-right">
+                        <td
+                          className="px-3 py-3 text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <AdminRowActionMenu
                             ariaLabel={`Thao tác khóa học ${course.title}`}
                             widthClass="w-52"
@@ -1122,6 +1272,229 @@ export default function AdminProgramsPage() {
             />
             <span>Hiển thị chương trình trên danh mục khóa học</span>
           </label>
+        </form>
+      </AdminModal>
+
+      {/* Modal Tạo nhanh Khóa học thuộc Chương trình đang chọn */}
+      <AdminModal
+        open={courseModalOpen}
+        onClose={closeCourseModal}
+        title="Tạo khóa học mới"
+        subtitle={
+          selectedProgram
+            ? `Thuộc chương trình học: ${selectedProgram.name} (${selectedProgram.code})`
+            : undefined
+        }
+        maxWidthClass="max-w-2xl"
+        footer={
+          <>
+            <AdminButton
+              type="button"
+              variant="secondary"
+              size="md"
+              disabled={creatingCourse}
+              onClick={closeCourseModal}
+            >
+              Hủy
+            </AdminButton>
+            <AdminButton
+              type="submit"
+              form="quick-course-form"
+              variant="primary"
+              size="md"
+              loading={creatingCourse}
+            >
+              Tạo khóa học
+            </AdminButton>
+          </>
+        }
+      >
+        <form
+          id="quick-course-form"
+          onSubmit={(e) => void handleSubmitQuickCourse(e)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+              e.preventDefault();
+              void handleSubmitQuickCourse();
+            }
+          }}
+          className="space-y-4"
+        >
+          {courseModalError && (
+            <AlertMessage
+              variant="error"
+              message={courseModalError.message}
+              details={courseModalError.details}
+              onClose={() => setCourseModalError(null)}
+            />
+          )}
+
+          <div>
+            <label
+              htmlFor="quick-course-title"
+              className="mb-1.5 block text-sm font-medium text-slate-900"
+            >
+              Tên khóa học <span className="text-red-600">*</span>
+            </label>
+            <input
+              ref={courseTitleInputRef}
+              id="quick-course-title"
+              type="text"
+              maxLength={200}
+              value={courseForm.title}
+              onChange={(e) => {
+                const nextTitle = e.target.value;
+                setCourseForm((prev) => ({
+                  ...prev,
+                  title: nextTitle,
+                  slug: courseSlugTouched ? prev.slug : toCourseSlug(nextTitle),
+                }));
+                if (courseFormErrors.title) {
+                  setCourseFormErrors((prev) => ({ ...prev, title: undefined }));
+                }
+              }}
+              placeholder="VD: Luyện đề TOEIC 650+ Chuyên sâu Part 5-7"
+              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+            />
+            {courseFormErrors.title && (
+              <p className="mt-1 text-xs text-red-600">{courseFormErrors.title}</p>
+            )}
+          </div>
+
+          <div>
+            <label
+              htmlFor="quick-course-slug"
+              className="mb-1.5 block text-sm font-medium text-slate-900"
+            >
+              Đường dẫn (Slug URL)
+            </label>
+            <AdminInput
+              id="quick-course-slug"
+              type="text"
+              maxLength={220}
+              value={courseForm.slug}
+              onChange={(e) => {
+                setCourseSlugTouched(true);
+                setCourseForm((prev) => ({ ...prev, slug: e.target.value }));
+              }}
+              placeholder="luyen-de-toeic-650-chuyen-sau"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="quick-course-level"
+                className="mb-1.5 block text-sm font-medium text-slate-900"
+              >
+                Trình độ <span className="text-red-600">*</span>
+              </label>
+              <AdminSelect
+                id="quick-course-level"
+                value={courseForm.level}
+                onChange={(e) => {
+                  setCourseForm((prev) => ({ ...prev, level: e.target.value }));
+                  if (courseFormErrors.level) {
+                    setCourseFormErrors((prev) => ({ ...prev, level: undefined }));
+                  }
+                }}
+              >
+                {levelOptions.map((lv) => (
+                  <option key={lv.value} value={lv.value}>
+                    {lv.label}
+                  </option>
+                ))}
+              </AdminSelect>
+              {courseFormErrors.level && (
+                <p className="mt-1 text-xs text-red-600">{courseFormErrors.level}</p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="quick-course-price"
+                className="mb-1.5 block text-sm font-medium text-slate-900"
+              >
+                Học phí (VNĐ) <span className="text-red-600">*</span>
+              </label>
+              <AdminInput
+                id="quick-course-price"
+                type="number"
+                min={0}
+                max={100000000}
+                step={1000}
+                value={courseForm.price}
+                onChange={(e) => setCourseForm((prev) => ({ ...prev, price: e.target.value }))}
+              />
+              <p className="mt-1 text-xs text-slate-700">
+                Hiển thị:{" "}
+                <strong className="text-slate-900 tabular-nums">
+                  {formatCurrencyVnd(Number(courseForm.price) || 0)}
+                </strong>
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="quick-course-description"
+              className="mb-1.5 block text-sm font-medium text-slate-900"
+            >
+              Mô tả khóa học
+            </label>
+            <textarea
+              id="quick-course-description"
+              rows={3}
+              value={courseForm.description}
+              onChange={(e) => setCourseForm((prev) => ({ ...prev, description: e.target.value }))}
+              placeholder="Tóm tắt nội dung và đối tượng phù hợp với khóa học..."
+              className="w-full rounded-md border border-slate-200 bg-white/90 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="quick-course-objectives"
+              className="mb-1.5 block text-sm font-medium text-slate-900"
+            >
+              Mục tiêu đạt được (mỗi mục tiêu 1 dòng)
+            </label>
+            <textarea
+              id="quick-course-objectives"
+              rows={3}
+              value={courseForm.objectives}
+              onChange={(e) => setCourseForm((prev) => ({ ...prev, objectives: e.target.value }))}
+              placeholder={"Đạt tối thiểu 650+ TOEIC\nThành thạo chiến lược làm bài Part 5, 6, 7"}
+              className="w-full rounded-md border border-slate-200 bg-white/90 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="quick-course-thumbnail"
+              className="mb-1.5 block text-sm font-medium text-slate-900"
+            >
+              Ảnh đại diện khóa học (.jpg, .png, .webp ≤ 5 MB — tùy chọn)
+            </label>
+            <input
+              id="quick-course-thumbnail"
+              type="file"
+              accept=".jpg,.jpeg,.png,.webp"
+              onChange={(e) =>
+                setCourseForm((prev) => ({
+                  ...prev,
+                  thumbnailFile: e.target.files?.[0] ?? null,
+                }))
+              }
+              className="w-full rounded-md border border-slate-200 bg-white/90 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
+            />
+          </div>
+
+          <p className="text-xs italic text-slate-700">
+            Khóa học mới lưu ở trạng thái Bản nháp (Draft). Sau khi tạo xong, chọn menu ⋮ → &ldquo;Quản
+            lý chương &amp; bài học&rdquo; để thêm chương, bài giảng và xuất bản.
+          </p>
         </form>
       </AdminModal>
 

@@ -128,7 +128,7 @@ export default function CertificateDetailPage() {
         </div>
       </div>
 
-      {/* Printable SpeakFlow AI Certificate Frame */}
+      {/* Printable English Lab AI Certificate Frame */}
       <div className="rounded-3xl bg-gradient-to-br from-indigo-950 via-indigo-900 to-slate-900 p-3 shadow-xl print:rounded-none print:shadow-none">
         <div className="rounded-2xl border-4 border-amber-400/90 bg-white p-2">
           <div className="relative overflow-hidden rounded-xl border-2 border-indigo-900/20 bg-gradient-to-b from-amber-50/40 via-white to-indigo-50/40 px-8 py-12 text-center sm:px-14 sm:py-16">
@@ -202,7 +202,7 @@ export default function CertificateDetailPage() {
 
               <div className="text-center sm:text-right">
                 <p className="font-serif text-lg font-bold italic text-indigo-950">
-                  SpeakFlow AI Academic Board
+                  English Lab AI Academic Board
                 </p>
                 <div className="mx-auto mt-1 h-px w-40 bg-slate-300 sm:mr-0 sm:ml-auto" />
                 <p className="mt-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">

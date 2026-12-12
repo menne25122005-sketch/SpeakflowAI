@@ -1,5 +1,5 @@
 import { MascotPreloader } from "@/components/MascotPreloader";
 
 export default function RootLoading() {
-  return <MascotPreloader fullScreen label="Đang tải SpeakFlow AI..." />;
+  return <MascotPreloader fullScreen label="Đang tải English Lab AI..." />;
 }

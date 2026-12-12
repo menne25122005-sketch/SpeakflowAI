@@ -1,24 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import {
   AdminBadge,
   AdminButton,
-  AdminCard,
   AdminConfirmDialog,
-  AdminEmptyState,
   AdminInput,
+  AdminMetricStrip,
   AdminModal,
   AdminPageHeader,
   AdminPagination,
   AdminRowActionMenu,
   AdminSearchInput,
   AdminSelect,
-  AdminTableContainer,
-  AdminTableSkeleton,
-  IconUsers,
   useAdminToast,
 } from "@/components/admin";
 import { formatDateTime, parseApiError } from "@/lib/format";
@@ -29,10 +25,10 @@ import type {
 } from "@/types";
 
 const AVATAR_TONES = [
-  "bg-indigo-100 text-indigo-700",
-  "bg-sky-100 text-sky-700",
+  "bg-blue-100 text-blue-700",
+  "bg-blue-100 text-blue-700",
   "bg-emerald-100 text-emerald-700",
-  "bg-violet-100 text-violet-700",
+  "bg-blue-100 text-blue-700",
   "bg-amber-100 text-amber-800",
 ];
 
@@ -101,20 +97,21 @@ export default function AdminUsersPage() {
     return () => window.clearTimeout(timer);
   }, [search, statusFilter, page, loadUsers]);
 
-  function handleFilterSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (page !== 1) {
-      setPage(1);
-    } else {
-      void loadUsers(search, statusFilter, 1);
-    }
-  }
-
   function handleReset() {
     setSearch("");
     setStatusFilter("");
     setPage(1);
   }
+
+  const hasFilters = Boolean(search.trim() || statusFilter);
+
+  const metrics = useMemo(() => {
+    const items = data?.items ?? [];
+    const activeOnPage = items.filter((u) => u.status === "Active").length;
+    const lockedOnPage = items.filter((u) => u.status === "Locked").length;
+    const enrollmentsOnPage = items.reduce((sum, u) => sum + u.enrollmentCount, 0);
+    return { activeOnPage, lockedOnPage, enrollmentsOnPage };
+  }, [data]);
 
   async function handleOpenEdit(userId: number) {
     setError(null);
@@ -183,16 +180,20 @@ export default function AdminUsersPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <AdminPageHeader
         title="Quản lý học viên"
         description="Tìm kiếm, theo dõi hồ sơ học tập, chỉnh sửa thông tin và khóa/mở khóa tài khoản học viên."
         actions={
-          data ? (
-            <AdminBadge variant="indigo" className="px-3 py-1 text-xs">
-              Tổng {data.totalCount.toLocaleString("vi-VN")} học viên
-            </AdminBadge>
-          ) : null
+          <AdminButton
+            type="button"
+            variant="secondary"
+            size="md"
+            loading={loading}
+            onClick={() => void loadUsers(search, statusFilter, page)}
+          >
+            Làm mới
+          </AdminButton>
         }
       />
 
@@ -205,194 +206,269 @@ export default function AdminUsersPage() {
         />
       )}
 
-      {/* Filter Bar */}
-      <AdminCard className="p-4">
-        <form onSubmit={handleFilterSubmit} className="grid gap-3 md:grid-cols-12">
-          <div className="md:col-span-6">
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-              Tìm theo họ tên, email hoặc số điện thoại
-            </label>
-            <AdminSearchInput
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Nhập từ khóa tìm kiếm..."
-            />
-          </div>
+      <AdminMetricStrip
+        ariaLabel="Thống kê học viên"
+        items={[
+          {
+            label: "Tổng học viên",
+            value: data?.totalCount ?? 0,
+            subtext: hasFilters ? "Khớp điều kiện lọc hiện tại" : "Tài khoản học viên toàn hệ thống",
+            tone: "blue",
+          },
+          {
+            label: "Đang hoạt động",
+            value: metrics.activeOnPage,
+            subtext: `Trên trang ${data?.page ?? 1} hiện tại`,
+            tone: "emerald",
+          },
+          {
+            label: "Đang bị khóa",
+            value: metrics.lockedOnPage,
+            subtext: `Trên trang ${data?.page ?? 1} hiện tại`,
+            tone: "red",
+          },
+          {
+            label: "Lượt ghi danh",
+            value: metrics.enrollmentsOnPage,
+            subtext: "Tổng khóa học đã kích hoạt (trang này)",
+            tone: "amber",
+          },
+        ]}
+      />
 
-          <div className="md:col-span-3">
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">Trạng thái</label>
-            <AdminSelect
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value as UserStatus | "");
-                setPage(1);
-              }}
-            >
-              <option value="">Tất cả trạng thái</option>
-              <option value="Active">Đang hoạt động (Active)</option>
-              <option value="Locked">Đang bị khóa (Locked)</option>
-            </AdminSelect>
+      {/* Khối dữ liệu thống nhất */}
+      <section className="liquid-glass overflow-hidden rounded-lg">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/75 px-4 py-3.5 sm:px-5">
+          <div className="min-w-0">
+            <h2 className="font-heading text-[18px] font-semibold leading-snug text-slate-900">
+              Danh sách học viên
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Theo dõi hồ sơ, số khóa học đã kích hoạt và thao tác quản lý tài khoản.
+            </p>
           </div>
+          <AdminBadge variant="indigo">
+            {(data?.totalCount ?? 0).toLocaleString("vi-VN")} học viên
+          </AdminBadge>
+        </div>
 
-          <div className="flex items-end justify-end gap-2 md:col-span-3">
+        <div className="flex flex-col gap-2 border-b border-slate-200/75 bg-white/30 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
+          <AdminSearchInput
+            className="flex-1"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Tìm theo họ tên, email hoặc số điện thoại..."
+          />
+          <AdminSelect
+            aria-label="Lọc theo trạng thái học viên"
+            className="sm:w-48"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as UserStatus | "");
+              setPage(1);
+            }}
+          >
+            <option value="">Tất cả trạng thái</option>
+            <option value="Active">Đang hoạt động</option>
+            <option value="Locked">Đang bị khóa</option>
+          </AdminSelect>
+          {hasFilters && (
             <AdminButton type="button" variant="secondary" size="md" onClick={handleReset}>
               Đặt lại
             </AdminButton>
-            <AdminButton type="submit" size="md" className="flex-1">
-              Lọc
-            </AdminButton>
-          </div>
-        </form>
-      </AdminCard>
+          )}
+        </div>
 
-      {/* Users Table */}
-      {loading ? (
-        <AdminTableSkeleton rows={6} columns={7} />
-      ) : !data || data.items.length === 0 ? (
-        <AdminEmptyState
-          icon={<IconUsers className="h-6 w-6" />}
-          title="Không tìm thấy tài khoản học viên"
-          description="Thử nhập từ khóa khác hoặc đặt lại bộ lọc trạng thái."
-        />
-      ) : (
-        <AdminTableContainer
-          footer={
-            <AdminPagination
-              page={data.page}
-              totalPages={data.totalPages}
-              totalItems={data.totalCount}
-              itemLabel="học viên"
-              onPageChange={setPage}
-            />
-          }
-        >
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-            <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200/80 text-left text-sm">
+            <thead className="bg-slate-50/75 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-700">
               <tr>
-                <th className="w-14 px-4 py-3.5 text-center">STT</th>
-                <th className="px-4 py-3.5">Học viên</th>
-                <th className="whitespace-nowrap px-4 py-3.5">Số điện thoại</th>
-                <th className="whitespace-nowrap px-4 py-3.5 text-center">Khóa học</th>
-                <th className="whitespace-nowrap px-4 py-3.5 text-center">Trạng thái</th>
-                <th className="whitespace-nowrap px-4 py-3.5">Ngày đăng ký</th>
-                <th className="w-20 whitespace-nowrap px-4 py-3.5 text-center">Thao tác</th>
+                <th className="w-14 px-4 py-3 text-center">STT</th>
+                <th className="px-4 py-3">Học viên</th>
+                <th className="whitespace-nowrap px-4 py-3">Số điện thoại</th>
+                <th className="whitespace-nowrap px-4 py-3 text-center">Khóa học</th>
+                <th className="whitespace-nowrap px-4 py-3 text-center">Trạng thái</th>
+                <th className="whitespace-nowrap px-4 py-3">Ngày đăng ký</th>
+                <th className="w-20 whitespace-nowrap px-4 py-3 text-center">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-xs">
-              {data.items.map((u, idx) => {
-                const stt = (data.page - 1) * data.pageSize + idx + 1;
-                const avatarTone = AVATAR_TONES[u.userId % AVATAR_TONES.length];
-                const isActive = u.status === "Active";
-                return (
-                  <tr key={u.userId} className="transition-colors hover:bg-slate-50/80">
-                    <td className="px-4 py-3.5 text-center font-semibold text-slate-500 tabular-nums">
-                      {stt}
+            <tbody className="divide-y divide-slate-200/70 bg-white/35 text-xs">
+              {loading ? (
+                Array.from({ length: 5 }).map((_, idx) => (
+                  <tr key={idx} className="animate-pulse">
+                    <td className="px-4 py-3.5">
+                      <div className="mx-auto h-4 w-6 rounded bg-slate-200/80" />
                     </td>
-
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
-                        <span
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold ${avatarTone}`}
-                        >
-                          {getInitials(u.fullName)}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <Link
-                              href={`/admin/users/${u.userId}`}
-                              className="truncate text-sm font-semibold text-slate-900 transition hover:text-indigo-600"
-                            >
-                              {u.fullName}
-                            </Link>
-                            <span className="font-mono text-[10px] text-slate-400">#{u.userId}</span>
-                          </div>
-                          <p className="truncate text-xs text-slate-500">{u.email}</p>
+                        <div className="h-9 w-9 rounded-md bg-slate-200/80" />
+                        <div className="space-y-1.5">
+                          <div className="h-4 w-36 rounded bg-slate-200/80" />
+                          <div className="h-3 w-44 rounded bg-slate-200/60" />
                         </div>
                       </div>
                     </td>
-
-                    <td className="whitespace-nowrap px-4 py-3.5 text-slate-600 tabular-nums">
-                      {u.phoneNumber || "—"}
+                    <td className="px-4 py-3.5">
+                      <div className="h-4 w-24 rounded bg-slate-200/70" />
                     </td>
-
-                    <td className="whitespace-nowrap px-4 py-3.5 text-center font-semibold text-slate-800 tabular-nums">
-                      {u.enrollmentCount} khóa học
+                    <td className="px-4 py-3.5">
+                      <div className="mx-auto h-4 w-16 rounded bg-slate-200/70" />
                     </td>
-
-                    <td className="whitespace-nowrap px-4 py-3.5 text-center">
-                      <AdminBadge variant={isActive ? "emerald" : "rose"} dot>
-                        {isActive ? "Hoạt động" : "Bị khóa"}
-                      </AdminBadge>
+                    <td className="px-4 py-3.5">
+                      <div className="mx-auto h-5 w-20 rounded bg-slate-200/70" />
                     </td>
-
-                    <td className="whitespace-nowrap px-4 py-3.5 text-slate-500 tabular-nums">
-                      {formatDateTime(u.createdAt)}
+                    <td className="px-4 py-3.5">
+                      <div className="h-4 w-24 rounded bg-slate-200/70" />
                     </td>
-
-                    <td className="px-4 py-3.5 text-center">
-                      <AdminRowActionMenu
-                        ariaLabel={`Thao tác với học viên ${u.fullName}`}
-                        disabled={busyId === u.userId}
-                        widthClass="w-48"
-                      >
-                        {(close) => (
-                          <div className="space-y-0.5 text-left text-xs">
-                            <Link
-                              href={`/admin/users/${u.userId}`}
-                              role="menuitem"
-                              onClick={close}
-                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-indigo-700 transition hover:bg-indigo-50"
-                            >
-                              <span>Xem chi tiết</span>
-                            </Link>
-
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                close();
-                                void handleOpenEdit(u.userId);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
-                            >
-                              <span>Chỉnh sửa thông tin</span>
-                            </button>
-
-                            <div className="my-1 border-t border-slate-100" />
-
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                close();
-                                setToggleTarget({
-                                  userId: u.userId,
-                                  status: u.status,
-                                  fullName: u.fullName,
-                                });
-                              }}
-                              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 font-semibold transition ${
-                                isActive
-                                  ? "text-rose-600 hover:bg-rose-50"
-                                  : "text-emerald-700 hover:bg-emerald-50"
-                              }`}
-                            >
-                              <span>{isActive ? "Khóa tài khoản" : "Mở khóa tài khoản"}</span>
-                            </button>
-                          </div>
-                        )}
-                      </AdminRowActionMenu>
+                    <td className="px-4 py-3.5">
+                      <div className="mx-auto h-8 w-8 rounded bg-slate-200/70" />
                     </td>
                   </tr>
-                );
-              })}
+                ))
+              ) : !data || data.items.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-12 text-center">
+                    <p className="font-heading text-sm font-semibold text-slate-800">
+                      Không tìm thấy tài khoản học viên
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      {hasFilters
+                        ? "Thử nhập từ khóa khác hoặc đặt lại bộ lọc trạng thái."
+                        : "Chưa có học viên nào đăng ký tài khoản trên hệ thống."}
+                    </p>
+                    {hasFilters && (
+                      <div className="mt-4 flex justify-center">
+                        <AdminButton type="button" variant="secondary" size="sm" onClick={handleReset}>
+                          Đặt lại bộ lọc
+                        </AdminButton>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ) : (
+                data.items.map((u, idx) => {
+                  const stt = (data.page - 1) * data.pageSize + idx + 1;
+                  const avatarTone = AVATAR_TONES[u.userId % AVATAR_TONES.length];
+                  const isActive = u.status === "Active";
+                  return (
+                    <tr key={u.userId} className="transition-colors hover:bg-blue-50/40">
+                      <td className="px-4 py-3.5 text-center font-semibold text-slate-500 tabular-nums">
+                        {stt}
+                      </td>
+
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xs font-bold ${avatarTone}`}
+                          >
+                            {getInitials(u.fullName)}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <Link
+                                href={`/admin/users/${u.userId}`}
+                                className="truncate text-sm font-semibold text-slate-900 transition hover:text-blue-700"
+                              >
+                                {u.fullName}
+                              </Link>
+                              <span className="font-mono text-[10px] text-slate-400">#{u.userId}</span>
+                            </div>
+                            <p className="truncate text-xs text-slate-500">{u.email}</p>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3.5 text-slate-600 tabular-nums">
+                        {u.phoneNumber || "—"}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3.5 text-center font-semibold text-slate-800 tabular-nums">
+                        {u.enrollmentCount} khóa học
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3.5 text-center">
+                        <AdminBadge variant={isActive ? "emerald" : "rose"} dot>
+                          {isActive ? "Hoạt động" : "Bị khóa"}
+                        </AdminBadge>
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3.5 text-slate-500 tabular-nums">
+                        {formatDateTime(u.createdAt)}
+                      </td>
+
+                      <td className="px-4 py-3.5 text-center">
+                        <AdminRowActionMenu
+                          ariaLabel={`Thao tác với học viên ${u.fullName}`}
+                          disabled={busyId === u.userId}
+                          widthClass="w-48"
+                        >
+                          {(close) => (
+                            <div className="space-y-0.5 text-left text-xs">
+                              <Link
+                                href={`/admin/users/${u.userId}`}
+                                role="menuitem"
+                                onClick={close}
+                                className="flex w-full items-center gap-2 rounded-md px-3 py-2 font-medium text-blue-700 transition hover:bg-blue-50"
+                              >
+                                <span>Xem chi tiết</span>
+                              </Link>
+
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  close();
+                                  void handleOpenEdit(u.userId);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-md px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
+                              >
+                                <span>Chỉnh sửa thông tin</span>
+                              </button>
+
+                              <div className="my-1 border-t border-slate-100" />
+
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  close();
+                                  setToggleTarget({
+                                    userId: u.userId,
+                                    status: u.status,
+                                    fullName: u.fullName,
+                                  });
+                                }}
+                                className={`flex w-full items-center gap-2 rounded-md px-3 py-2 font-semibold transition ${
+                                  isActive
+                                    ? "text-red-600 hover:bg-red-50"
+                                    : "text-emerald-700 hover:bg-emerald-50"
+                                }`}
+                              >
+                                <span>{isActive ? "Khóa tài khoản" : "Mở khóa tài khoản"}</span>
+                              </button>
+                            </div>
+                          )}
+                        </AdminRowActionMenu>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
-        </AdminTableContainer>
-      )}
+        </div>
+
+        <AdminPagination
+          page={data?.page ?? page}
+          totalPages={Math.max(1, data?.totalPages ?? 1)}
+          totalItems={data?.totalCount ?? 0}
+          itemLabel="học viên"
+          onPageChange={setPage}
+        />
+      </section>
 
       {/* Edit Modal */}
       <AdminModal

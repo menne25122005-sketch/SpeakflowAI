@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import {
   AdminBadge,
@@ -23,7 +23,11 @@ import {
   useAdminToast,
 } from "@/components/admin";
 import {
-  COURSE_LEVELS,
+  DEFAULT_COURSE_LEVEL_OPTIONS,
+  mergeCurrentOption,
+  useCategoryOptions,
+} from "@/hooks/useCategoryOptions";
+import {
   formatCurrencyVnd,
   formatDuration,
   formatFileSize,
@@ -143,6 +147,11 @@ export function CourseCreateWizard() {
   const [description, setDescription] = useState("");
   const [objectives, setObjectives] = useState("");
   const [level, setLevel] = useState<string>("Beginner");
+  const { options: rawLevelOptions } = useCategoryOptions(
+    "COURSE_LEVEL",
+    DEFAULT_COURSE_LEVEL_OPTIONS,
+  );
+  const levelOptions = mergeCurrentOption(rawLevelOptions, level);
   const [programDetailId, setProgramDetailId] = useState<string>(initialProgramDetailId);
   const [programs, setPrograms] = useState<CategoryDetailItemResponse[]>([]);
   const [price, setPrice] = useState("0");
@@ -194,7 +203,7 @@ export function CourseCreateWizard() {
     null,
   );
 
-  const refreshCourseData = useCallback(async (targetCourseId: number) => {
+  async function refreshCourseData(targetCourseId: number) {
     setLoadingContent(true);
     setContentError(null);
     try {
@@ -217,7 +226,7 @@ export function CourseCreateWizard() {
     } finally {
       setLoadingContent(false);
     }
-  }, []);
+  }
 
   // ==================== STEP 1 HANDLERS ====================
 
@@ -756,9 +765,9 @@ export function CourseCreateWizard() {
                   type="button"
                   disabled={isLocked}
                   onClick={() => handleStepperClick(item.step)}
-                  className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition ${
+                  className={`flex w-full items-start gap-3 rounded-md border p-3.5 text-left transition ${
                     isActive
-                      ? "border-indigo-500 bg-indigo-50/70 shadow-2xs"
+                      ? "border-blue-700 bg-blue-50/70"
                       : isDone
                         ? "border-emerald-200 bg-emerald-50/50 hover:border-emerald-300"
                         : "border-slate-200 bg-white hover:bg-slate-50"
@@ -767,7 +776,7 @@ export function CourseCreateWizard() {
                   <span
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                       isActive
-                        ? "bg-indigo-600 text-white"
+                        ? "bg-blue-700 text-white"
                         : isDone
                           ? "bg-emerald-600 text-white"
                           : "bg-slate-100 text-slate-600"
@@ -779,7 +788,7 @@ export function CourseCreateWizard() {
                     <p
                       className={`text-xs font-bold ${
                         isActive
-                          ? "text-indigo-900"
+                          ? "text-blue-800"
                           : isDone
                             ? "text-emerald-900"
                             : "text-slate-700"
@@ -848,12 +857,12 @@ export function CourseCreateWizard() {
                         setSlug(slugifyVietnamese(title));
                         setSlugTouched(false);
                       }}
-                      className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                      className="text-[11px] font-semibold text-blue-700 hover:underline"
                     >
                       Tạo tự động từ tên khóa học
                     </button>
                   </div>
-                  <div className="flex items-center overflow-hidden rounded-xl border border-slate-200 bg-white focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/15">
+                  <div className="flex items-center overflow-hidden rounded-md border border-slate-200 bg-white focus-within:border-blue-700 focus-within:ring-2 focus-within:ring-blue-700/15">
                     <span className="border-r border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
                       /courses/
                     </span>
@@ -880,7 +889,7 @@ export function CourseCreateWizard() {
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Mô tả tổng quan nội dung, đối tượng phù hợp và giá trị khóa học mang lại..."
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+                    className="w-full rounded-md border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
                   />
                 </div>
 
@@ -895,7 +904,7 @@ export function CourseCreateWizard() {
                     placeholder={
                       "Nắm vững 44 âm IPA chuẩn quốc tế\nPhản xạ giao tiếp tự tin trong môi trường công sở\nHoàn thành bài kiểm tra cuối khóa đạt từ 80% trở lên"
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+                    className="w-full rounded-md border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
                   />
                 </div>
               </div>
@@ -924,9 +933,9 @@ export function CourseCreateWizard() {
                     Trình độ *
                   </label>
                   <AdminSelect value={level} onChange={(e) => setLevel(e.target.value)}>
-                    {COURSE_LEVELS.map((lv) => (
-                      <option key={lv} value={lv}>
-                        {lv}
+                    {levelOptions.map((lv) => (
+                      <option key={lv.value} value={lv.value}>
+                        {lv.label}
                       </option>
                     ))}
                   </AdminSelect>
@@ -962,10 +971,10 @@ export function CourseCreateWizard() {
                     type="file"
                     accept=".jpg,.jpeg,.png,.webp"
                     onChange={(e) => handleThumbnailFileChange(e.target.files?.[0] ?? null)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                    className="w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
                   />
                   {displayThumb ? (
-                    <div className="mt-2.5 overflow-hidden rounded-xl border border-slate-200">
+                    <div className="mt-2.5 overflow-hidden rounded-md border border-slate-200">
                       <img
                         src={displayThumb}
                         alt="Xem trước ảnh thumbnail"
@@ -973,7 +982,7 @@ export function CourseCreateWizard() {
                       />
                     </div>
                   ) : (
-                    <div className="mt-2.5 flex h-28 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-400">
+                    <div className="mt-2.5 flex h-28 items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-400">
                       Chưa chọn ảnh thumbnail
                     </div>
                   )}
@@ -1011,10 +1020,10 @@ export function CourseCreateWizard() {
                       type="file"
                       accept=".mp4"
                       onChange={(e) => setPreviewVideoFile(e.target.files?.[0] ?? null)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                      className="w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
                     />
                     {previewVideoFile && (
-                      <p className="mt-1 text-xs font-medium text-indigo-700">
+                      <p className="mt-1 text-xs font-medium text-blue-700">
                         Đã chọn: {previewVideoFile.name} ({formatFileSize(previewVideoFile.size)})
                       </p>
                     )}
@@ -1111,7 +1120,7 @@ export function CourseCreateWizard() {
                     size="sm"
                     onClick={() => openCreateLesson(courseContent.sections[0].sectionId)}
                   >
-                    <IconPlus className="h-4 w-4 text-indigo-600" />
+                    <IconPlus className="h-4 w-4 text-blue-700" />
                     <span>Thêm bài học</span>
                   </AdminButton>
                 )}
@@ -1120,25 +1129,25 @@ export function CourseCreateWizard() {
 
             {/* Quick Summary Pills */}
             <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-4">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+              <div className="rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5">
                 <p className="text-[11px] font-medium text-slate-500">Chương học</p>
                 <p className="mt-0.5 text-lg font-bold text-slate-900 tabular-nums">
                   {contentStats.sectionCount}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+              <div className="rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5">
                 <p className="text-[11px] font-medium text-slate-500">Bài học video</p>
-                <p className="mt-0.5 text-lg font-bold text-indigo-700 tabular-nums">
+                <p className="mt-0.5 text-lg font-bold text-blue-700 tabular-nums">
                   {contentStats.totalLessons}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+              <div className="rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5">
                 <p className="text-[11px] font-medium text-slate-500">Bài xem thử miễn phí</p>
                 <p className="mt-0.5 text-lg font-bold text-emerald-700 tabular-nums">
                   {contentStats.previewLessons}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+              <div className="rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5">
                 <p className="text-[11px] font-medium text-slate-500">Tài liệu đính kèm</p>
                 <p className="mt-0.5 text-lg font-bold text-slate-900 tabular-nums">
                   {contentStats.totalResources}
@@ -1157,7 +1166,7 @@ export function CourseCreateWizard() {
           )}
 
           {loadingContent && !courseContent ? (
-            <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+            <div className="h-64 animate-pulse rounded-lg border border-slate-200 bg-white" />
           ) : !courseContent || courseContent.sections.length === 0 ? (
             <AdminEmptyState
               icon={<IconBookOpen className="h-6 w-6" />}
@@ -1176,7 +1185,7 @@ export function CourseCreateWizard() {
                 <AdminCard key={section.sectionId} className="overflow-hidden">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-3.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-lg bg-indigo-600 px-2.5 py-0.5 text-xs font-bold text-white">
+                      <span className="rounded-lg bg-blue-700 px-2.5 py-0.5 text-xs font-bold text-white">
                         Chương {section.sortOrder}
                       </span>
                       <h3 className="text-sm font-bold text-slate-900">{section.title}</h3>
@@ -1217,7 +1226,7 @@ export function CourseCreateWizard() {
                         size="xs"
                         onClick={() => openCreateLesson(section.sectionId)}
                       >
-                        <IconPlus className="h-3.5 w-3.5 text-indigo-600" />
+                        <IconPlus className="h-3.5 w-3.5 text-blue-700" />
                         <span>Thêm bài học</span>
                       </AdminButton>
                       <AdminButton
@@ -1254,7 +1263,7 @@ export function CourseCreateWizard() {
                         size="xs"
                         onClick={() => openCreateLesson(section.sectionId)}
                       >
-                        <IconPlus className="h-3.5 w-3.5 text-indigo-600" />
+                        <IconPlus className="h-3.5 w-3.5 text-blue-700" />
                         <span>Thêm bài học vào chương</span>
                       </AdminButton>
                     </div>
@@ -1363,7 +1372,7 @@ export function CourseCreateWizard() {
 
                           {/* Resources */}
                           {lesson.resources.length > 0 && (
-                            <div className="ml-4 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                            <div className="ml-4 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5">
                               <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                                 Tài liệu đính kèm ({lesson.resources.length})
                               </p>
@@ -1379,7 +1388,7 @@ export function CourseCreateWizard() {
                                         href={res.fileUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="font-medium text-indigo-700 hover:underline"
+                                        className="font-medium text-blue-700 hover:underline"
                                       >
                                         {res.fileName}
                                       </a>
@@ -1398,7 +1407,7 @@ export function CourseCreateWizard() {
                                           fileName: res.fileName,
                                         })
                                       }
-                                      className="text-xs font-semibold text-rose-600 hover:underline"
+                                      className="text-xs font-semibold text-red-600 hover:underline"
                                     >
                                       Xóa
                                     </button>
@@ -1467,14 +1476,14 @@ export function CourseCreateWizard() {
                   size="sm"
                   onClick={() => setPreviewOpen(true)}
                 >
-                  <IconExternalLink className="h-4 w-4 text-indigo-600" />
+                  <IconExternalLink className="h-4 w-4 text-blue-700" />
                   <span>Xem trước khóa học</span>
                 </AdminButton>
               }
             />
 
             <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5">
+              <div className="flex items-start gap-3 rounded-md border border-emerald-200 bg-emerald-50/60 p-3.5">
                 <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
                   <IconCheck className="h-3.5 w-3.5" />
                 </span>
@@ -1485,7 +1494,7 @@ export function CourseCreateWizard() {
               </div>
 
               <div
-                className={`flex items-start gap-3 rounded-xl border p-3.5 ${
+                className={`flex items-start gap-3 rounded-md border p-3.5 ${
                   contentStats.sectionCount > 0
                     ? "border-emerald-200 bg-emerald-50/60"
                     : "border-amber-200 bg-amber-50/70"
@@ -1513,15 +1522,15 @@ export function CourseCreateWizard() {
               </div>
 
               <div
-                className={`flex items-start gap-3 rounded-xl border p-3.5 ${
+                className={`flex items-start gap-3 rounded-md border p-3.5 ${
                   canPublish
                     ? "border-emerald-200 bg-emerald-50/60"
-                    : "border-rose-200 bg-rose-50/70"
+                    : "border-red-200 bg-red-50/70"
                 }`}
               >
                 <span
                   className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white ${
-                    canPublish ? "bg-emerald-600" : "bg-rose-600"
+                    canPublish ? "bg-emerald-600" : "bg-red-600"
                   }`}
                 >
                   {canPublish ? (
@@ -1541,7 +1550,7 @@ export function CourseCreateWizard() {
               </div>
 
               <div
-                className={`flex items-start gap-3 rounded-xl border p-3.5 ${
+                className={`flex items-start gap-3 rounded-md border p-3.5 ${
                   contentStats.previewLessons > 0 || courseDetail?.previewVideoUrl
                     ? "border-emerald-200 bg-emerald-50/60"
                     : "border-slate-200 bg-slate-50"
@@ -1589,10 +1598,10 @@ export function CourseCreateWizard() {
                   <img
                     src={displayThumb}
                     alt={courseDetail?.title ?? title}
-                    className="h-40 w-full rounded-xl border border-slate-200 object-cover"
+                    className="h-40 w-full rounded-md border border-slate-200 object-cover"
                   />
                 ) : (
-                  <div className="flex h-32 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-slate-400">
+                  <div className="flex h-32 items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50 text-slate-400">
                     Chưa có ảnh thumbnail
                   </div>
                 )}
@@ -1735,7 +1744,7 @@ export function CourseCreateWizard() {
                   size="md"
                   onClick={() => setPreviewOpen(true)}
                 >
-                  <IconExternalLink className="h-4 w-4 text-indigo-600" />
+                  <IconExternalLink className="h-4 w-4 text-blue-700" />
                   <span>Xem trước khóa học</span>
                 </AdminButton>
 
@@ -1771,7 +1780,7 @@ export function CourseCreateWizard() {
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
         title="Xem trước giao diện khóa học"
-        subtitle="Mô phỏng cách học viên sẽ thấy khóa học này trên nền tảng SpeakFlow AI sau khi xuất bản."
+        subtitle="Mô phỏng cách học viên sẽ thấy khóa học này trên nền tảng English Lab AI sau khi xuất bản."
         maxWidthClass="max-w-4xl"
         footer={
           <AdminButton type="button" variant="primary" onClick={() => setPreviewOpen(false)}>
@@ -1781,10 +1790,10 @@ export function CourseCreateWizard() {
       >
         <div className="space-y-6">
           {/* Simulated Hero Banner */}
-          <div className="grid gap-6 rounded-2xl bg-slate-900 p-6 text-white md:grid-cols-12">
+          <div className="grid gap-6 rounded-lg bg-slate-900 p-6 text-white md:grid-cols-12">
             <div className="space-y-3 md:col-span-7">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-indigo-500/20 px-2.5 py-0.5 text-xs font-semibold text-indigo-200">
+                <span className="rounded-full bg-blue-700/20 px-2.5 py-0.5 text-xs font-semibold text-blue-200">
                   {courseDetail?.level ?? level}
                 </span>
                 <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-slate-200">
@@ -1800,7 +1809,7 @@ export function CourseCreateWizard() {
                 <span className="text-2xl font-extrabold text-emerald-400">
                   {formatCurrencyVnd(courseDetail?.price ?? (Number(price) || 0))}
                 </span>
-                <span className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white opacity-90">
+                <span className="rounded-md bg-blue-700 px-4 py-2 text-xs font-semibold text-white opacity-90">
                   Đăng ký học ngay (Xem trước)
                 </span>
               </div>
@@ -1808,7 +1817,7 @@ export function CourseCreateWizard() {
 
             <div className="md:col-span-5">
               {previewYouTubeId ? (
-                <div className="aspect-video overflow-hidden rounded-xl border border-slate-700 bg-black">
+                <div className="aspect-video overflow-hidden rounded-md border border-slate-700 bg-black">
                   <iframe
                     src={`https://www.youtube.com/embed/${previewYouTubeId}`}
                     title="Video giới thiệu khóa học"
@@ -1823,16 +1832,16 @@ export function CourseCreateWizard() {
                   src={courseDetail.previewVideoUrl}
                   controls
                   poster={displayThumb ?? undefined}
-                  className="aspect-video w-full rounded-xl border border-slate-700 bg-black object-cover"
+                  className="aspect-video w-full rounded-md border border-slate-700 bg-black object-cover"
                 />
               ) : displayThumb ? (
                 <img
                   src={displayThumb}
                   alt={courseDetail?.title ?? title}
-                  className="aspect-video w-full rounded-xl border border-slate-700 object-cover"
+                  className="aspect-video w-full rounded-md border border-slate-700 object-cover"
                 />
               ) : (
-                <div className="flex aspect-video items-center justify-center rounded-xl border border-slate-700 bg-slate-800 text-xs text-slate-400">
+                <div className="flex aspect-video items-center justify-center rounded-md border border-slate-700 bg-slate-800 text-xs text-slate-400">
                   Chưa có ảnh / video giới thiệu
                 </div>
               )}
@@ -1840,7 +1849,7 @@ export function CourseCreateWizard() {
           </div>
 
           {objectiveLines.length > 0 && (
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-5">
               <h4 className="text-sm font-bold text-slate-900">Bạn sẽ đạt được gì?</h4>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 {objectiveLines.map((line, i) => (
@@ -1856,14 +1865,14 @@ export function CourseCreateWizard() {
           <div className="space-y-3">
             <h4 className="text-sm font-bold text-slate-900">Nội dung chương trình học</h4>
             {!courseContent || courseContent.sections.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
+              <p className="rounded-md border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
                 Chưa có chương học nào.
               </p>
             ) : (
               courseContent.sections.map((section) => (
                 <div
                   key={section.sectionId}
-                  className="overflow-hidden rounded-xl border border-slate-200 bg-white"
+                  className="overflow-hidden rounded-md border border-slate-200 bg-white"
                 >
                   <div className="flex items-center justify-between bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-900">
                     <span>
@@ -1945,7 +1954,7 @@ export function CourseCreateWizard() {
                 type="checkbox"
                 checked={sectionModal.isActive}
                 onChange={(e) => setSectionModal({ ...sectionModal, isActive: e.target.checked })}
-                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                className="h-4 w-4 rounded border-slate-300 text-blue-700"
               />
               <span>Đang hoạt động</span>
             </label>
@@ -2049,10 +2058,10 @@ export function CourseCreateWizard() {
                   onChange={(e) => {
                     void handleSelectLessonVideoFile(e.target.files?.[0] ?? null);
                   }}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                  className="w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
                 />
                 {lessonModal.videoFile && (
-                  <p className="mt-1.5 text-xs font-medium text-indigo-700">
+                  <p className="mt-1.5 text-xs font-medium text-blue-700">
                     Đã chọn: {lessonModal.videoFile.name} ({formatFileSize(lessonModal.videoFile.size)})
                     {autoDetectedDuration
                       ? ` · Tự nhận diện thời lượng: ${formatDuration(autoDetectedDuration)} (${autoDetectedDuration}s)`
@@ -2159,11 +2168,11 @@ export function CourseCreateWizard() {
                   setLessonModal({ ...lessonModal, transcriptText: e.target.value })
                 }
                 placeholder="Dán nội dung bài giảng hoặc phụ đề tiếng Anh..."
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+                className="w-full rounded-md border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
               />
             </div>
 
-            <div className="flex flex-wrap gap-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
+            <div className="flex flex-wrap gap-5 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
               <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
@@ -2171,7 +2180,7 @@ export function CourseCreateWizard() {
                   onChange={(e) =>
                     setLessonModal({ ...lessonModal, isPreview: e.target.checked })
                   }
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  className="h-4 w-4 rounded border-slate-300 text-blue-700"
                 />
                 <span>Cho phép xem thử miễn phí (Preview)</span>
               </label>
@@ -2182,7 +2191,7 @@ export function CourseCreateWizard() {
                   onChange={(e) =>
                     setLessonModal({ ...lessonModal, isCountedForProgress: e.target.checked })
                   }
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  className="h-4 w-4 rounded border-slate-300 text-blue-700"
                 />
                 <span>Tính vào tiến độ</span>
               </label>
@@ -2191,7 +2200,7 @@ export function CourseCreateWizard() {
                   type="checkbox"
                   checked={lessonModal.isActive}
                   onChange={(e) => setLessonModal({ ...lessonModal, isActive: e.target.checked })}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  className="h-4 w-4 rounded border-slate-300 text-blue-700"
                 />
                 <span>Đang hoạt động</span>
               </label>
@@ -2281,7 +2290,7 @@ export function CourseCreateWizard() {
                     resourceFile: e.target.files?.[0] ?? null,
                   })
                 }
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-emerald-700 hover:file:bg-emerald-100"
+                className="w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-emerald-700 hover:file:bg-emerald-100"
               />
             </div>
 

@@ -7,7 +7,7 @@ interface MascotPreloaderProps {
 }
 
 export function MascotPreloader({
-  label = "Đang tải SpeakFlow AI...",
+  label = "Đang tải English Lab AI...",
   fullScreen = false,
   canvasClass = "bg-student-canvas",
 }: MascotPreloaderProps) {
@@ -27,7 +27,7 @@ export function MascotPreloader({
             ? "animate-mascot-float h-32 w-32 sm:h-36 sm:w-36"
             : "animate-mascot-float h-24 w-24 sm:h-28 sm:w-28"
         }
-        alt="Mascot SpeakFlow AI đang tải"
+        alt="Mascot English Lab AI đang tải"
       />
       <div className="mt-4 h-1 w-36 overflow-hidden rounded-full bg-slate-200/90">
         <div className="animate-preloader-bar h-full w-1/2 rounded-full bg-blue-700" />

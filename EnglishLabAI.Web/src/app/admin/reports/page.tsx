@@ -9,19 +9,16 @@ import {
   AdminCardHeader,
   AdminEmptyState,
   AdminInput,
+  AdminMetricStrip,
   AdminPageHeader,
   AdminPagination,
   AdminSelect,
-  AdminStatCard,
   AdminTableContainer,
   AdminTableSkeleton,
   IconBookOpen,
   IconChart,
-  IconCheck,
-  IconClock,
   IconGraduationCap,
   IconQuiz,
-  IconUsers,
   IconWallet,
 } from "@/components/admin";
 import { formatCurrencyVnd, parseApiError } from "@/lib/format";
@@ -68,7 +65,7 @@ function getOrderStatusMeta(status: string): {
     case "Pending":
       return { label: "Chờ thanh toán", barClass: "bg-amber-400", variant: "amber" };
     case "Failed":
-      return { label: "Thất bại", barClass: "bg-rose-500", variant: "rose" };
+      return { label: "Thất bại", barClass: "bg-red-600", variant: "rose" };
     default:
       return { label: "Đã hủy", barClass: "bg-slate-400", variant: "neutral" };
   }
@@ -253,7 +250,7 @@ export default function AdminReportsPage() {
     : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header + Xuất báo cáo (vị trí giao diện sẵn sàng, ghi rõ chưa có API) */}
       <AdminPageHeader
         title="Báo cáo và thống kê"
@@ -307,8 +304,8 @@ export default function AdminReportsPage() {
                   onClick={() => applyQuickDays(preset.days)}
                   className={`rounded-full px-3 py-1 font-semibold transition ${
                     isSelected
-                      ? "bg-indigo-600 text-white shadow-2xs"
-                      : "border border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                      ? "bg-blue-700 text-white"
+                      : "border border-slate-200 bg-slate-50 text-slate-600 hover:border-blue-600 hover:bg-blue-50 hover:text-blue-700"
                   }`}
                 >
                   {preset.label}
@@ -380,7 +377,7 @@ export default function AdminReportsPage() {
             {[1, 2, 3, 4].map((i) => (
               <div
                 key={i}
-                className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white"
+                className="liquid-glass h-32 animate-pulse rounded-lg"
               />
             ))}
           </div>
@@ -389,36 +386,38 @@ export default function AdminReportsPage() {
       ) : (
         <>
           {/* ==================== KPI TỔNG QUAN ==================== */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <AdminStatCard
-              label="Doanh thu thực tế (Paid)"
-              value={report.totalPaidRevenue > 0 ? formatCurrencyVnd(report.totalPaidRevenue) : "0 đ"}
-              subtext={`${report.paidOrders} / ${report.totalOrders} đơn đã thanh toán`}
-              tone="emerald"
-              icon={<IconWallet className="h-5 w-5" />}
-            />
-            <AdminStatCard
-              label="Tỷ lệ hoàn thành khóa học"
-              value={`${report.overallCompletionRatePercent}%`}
-              subtext={`${report.totalCompleted} hoàn thành · ${report.totalInProgress} đang học (${report.totalEnrolled} lượt)`}
-              tone="indigo"
-              icon={<IconGraduationCap className="h-5 w-5" />}
-            />
-            <AdminStatCard
-              label="Điểm trung bình bài thi"
-              value={`${report.averageQuizScorePercent}%`}
-              subtext={`Trên tổng ${report.totalQuizAttempts} lượt nộp bài`}
-              tone="sky"
-              icon={<IconQuiz className="h-5 w-5" />}
-            />
-            <AdminStatCard
-              label="Tỷ lệ đạt bài kiểm tra"
-              value={`${report.quizPassRatePercent}%`}
-              subtext="Theo ngưỡng điểm đạt của từng đề thi"
-              tone="amber"
-              icon={<IconChart className="h-5 w-5" />}
-            />
-          </div>
+          <AdminMetricStrip
+            ariaLabel="KPI tổng quan báo cáo"
+            items={[
+              {
+                label: "Doanh thu thực tế (Paid)",
+                value:
+                  report.totalPaidRevenue > 0
+                    ? formatCurrencyVnd(report.totalPaidRevenue)
+                    : "0 đ",
+                subtext: `${report.paidOrders} / ${report.totalOrders} đơn đã thanh toán`,
+                tone: "emerald",
+              },
+              {
+                label: "Tỷ lệ hoàn thành khóa học",
+                value: `${report.overallCompletionRatePercent}%`,
+                subtext: `${report.totalCompleted} hoàn thành · ${report.totalInProgress} đang học (${report.totalEnrolled} lượt)`,
+                tone: "blue",
+              },
+              {
+                label: "Điểm trung bình bài thi",
+                value: `${report.averageQuizScorePercent}%`,
+                subtext: `Trên tổng ${report.totalQuizAttempts} lượt nộp bài`,
+                tone: "blue",
+              },
+              {
+                label: "Tỷ lệ đạt bài kiểm tra",
+                value: `${report.quizPassRatePercent}%`,
+                subtext: "Theo ngưỡng điểm đạt của từng đề thi",
+                tone: "amber",
+              },
+            ]}
+          />
 
           {/* ==================== PHẦN 1: PHÂN TÍCH DOANH THU & ĐƠN HÀNG ==================== */}
           <section className="space-y-4">
@@ -452,7 +451,7 @@ export default function AdminReportsPage() {
             {/* So sánh giữa 2 kỳ (khi có khoảng thời gian) */}
             {revenueComparison && prevRangeLabel && (
               <div className="grid gap-4 sm:grid-cols-3">
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-4">
                   <p className="text-xs font-medium text-emerald-800">Doanh thu kỳ đang xem</p>
                   <p className="mt-1 text-xl font-bold text-emerald-900 tabular-nums">
                     {revenueComparison.currentRevenue > 0
@@ -464,7 +463,7 @@ export default function AdminReportsPage() {
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                <div className="liquid-glass rounded-lg p-4">
                   <p className="text-xs font-medium text-slate-500">Doanh thu kỳ liền trước</p>
                   <p className="mt-1 text-xl font-bold text-slate-900 tabular-nums">
                     {revenueComparison.previousRevenue > 0
@@ -476,14 +475,14 @@ export default function AdminReportsPage() {
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                <div className="liquid-glass rounded-lg p-4">
                   <p className="text-xs font-medium text-slate-500">Chênh lệch doanh thu &amp; đơn Paid</p>
                   <p
                     className={`mt-1 text-xl font-bold tabular-nums ${
                       revenueComparison.diff > 0
                         ? "text-emerald-700"
                         : revenueComparison.diff < 0
-                          ? "text-rose-700"
+                          ? "text-red-700"
                           : "text-slate-700"
                     }`}
                   >
@@ -539,7 +538,7 @@ export default function AdminReportsPage() {
                                   {formatCurrencyVnd(item.revenue)}
                                 </strong>
                                 <span className="mx-1.5 text-slate-300">·</span>
-                                <span className="font-semibold text-indigo-700">
+                                <span className="font-semibold text-blue-700">
                                   {item.paidOrderCount} đơn Paid
                                 </span>
                               </span>
@@ -547,13 +546,13 @@ export default function AdminReportsPage() {
                             <div className="space-y-1">
                               <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
                                 <div
-                                  className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-emerald-500 transition-all"
+                                  className="h-full rounded-full bg-blue-700 transition-all"
                                   style={{ width: `${revPct}%` }}
                                 />
                               </div>
                               <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                                 <div
-                                  className="h-full rounded-full bg-indigo-400 transition-all"
+                                  className="h-full rounded-full bg-blue-600 transition-all"
                                   style={{ width: `${orderPct}%` }}
                                 />
                               </div>
@@ -563,11 +562,11 @@ export default function AdminReportsPage() {
                       })}
                       <div className="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2 w-4 rounded-full bg-gradient-to-r from-indigo-600 to-emerald-500" />
+                          <span className="h-2 w-4 rounded-full bg-blue-700" />
                           Doanh thu (Paid)
                         </span>
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="h-1.5 w-4 rounded-full bg-indigo-400" />
+                          <span className="h-1.5 w-4 rounded-full bg-blue-600" />
                           Số lượng đơn Paid
                         </span>
                       </div>
@@ -675,43 +674,41 @@ export default function AdminReportsPage() {
               </p>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              <AdminStatCard
-                label="Tổng lượt đăng ký"
-                value={report.totalEnrolled.toLocaleString("vi-VN")}
-                subtext="Quyền học đang hiệu lực"
-                tone="indigo"
-                icon={<IconUsers className="h-5 w-5" />}
-              />
-              <AdminStatCard
-                label="Số lượt đang học"
-                value={report.totalInProgress.toLocaleString("vi-VN")}
-                subtext="Chưa hoàn thành 100%"
-                tone="amber"
-                icon={<IconClock className="h-5 w-5" />}
-              />
-              <AdminStatCard
-                label="Số lượt hoàn thành"
-                value={report.totalCompleted.toLocaleString("vi-VN")}
-                subtext="Hoàn thành 100% / có chứng chỉ"
-                tone="emerald"
-                icon={<IconCheck className="h-5 w-5" />}
-              />
-              <AdminStatCard
-                label="Tỷ lệ hoàn thành"
-                value={`${report.overallCompletionRatePercent}%`}
-                subtext="Hoàn thành / Tổng đăng ký"
-                tone="violet"
-                icon={<IconGraduationCap className="h-5 w-5" />}
-              />
-              <AdminStatCard
-                label="Tiến độ học tập TB"
-                value="—"
-                subtext="API báo cáo chưa trả về chỉ số này"
-                tone="slate"
-                icon={<IconChart className="h-5 w-5" />}
-              />
-            </div>
+            <AdminMetricStrip
+              ariaLabel="Thống kê học tập"
+              items={[
+                {
+                  label: "Tổng lượt đăng ký",
+                  value: report.totalEnrolled,
+                  subtext: "Quyền học đang hiệu lực",
+                  tone: "blue",
+                },
+                {
+                  label: "Số lượt đang học",
+                  value: report.totalInProgress,
+                  subtext: "Chưa hoàn thành 100%",
+                  tone: "amber",
+                },
+                {
+                  label: "Số lượt hoàn thành",
+                  value: report.totalCompleted,
+                  subtext: "Hoàn thành 100% / có chứng chỉ",
+                  tone: "emerald",
+                },
+                {
+                  label: "Tỷ lệ hoàn thành",
+                  value: `${report.overallCompletionRatePercent}%`,
+                  subtext: "Hoàn thành / Tổng đăng ký",
+                  tone: "blue",
+                },
+                {
+                  label: "Tiến độ học tập TB",
+                  value: "—",
+                  subtext: "API báo cáo chưa trả về chỉ số này",
+                  tone: "slate",
+                },
+              ]}
+            />
 
             <AdminCard>
               <AdminCardHeader
@@ -789,51 +786,47 @@ export default function AdminReportsPage() {
               </p>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              <AdminStatCard
-                label="Tổng lượt làm bài"
-                value={report.totalQuizAttempts.toLocaleString("vi-VN")}
-                subtext="Lượt đã nộp (Submitted)"
-                tone="indigo"
-                icon={<IconQuiz className="h-5 w-5" />}
-              />
-              <AdminStatCard
-                label="Điểm trung bình"
-                value={`${report.averageQuizScorePercent}%`}
-                subtext="Điểm phần trăm trung bình"
-                tone="sky"
-                icon={<IconChart className="h-5 w-5" />}
-              />
-              <AdminStatCard
-                label="Tỷ lệ đạt bài kiểm tra"
-                value={`${report.quizPassRatePercent}%`}
-                subtext="Theo ngưỡng PassScore"
-                tone="emerald"
-                icon={<IconCheck className="h-5 w-5" />}
-              />
-              <AdminStatCard
-                label="Số lượt đạt"
-                value={report.totalQuizAttempts === 0 ? "0" : "—"}
-                subtext={
-                  report.totalQuizAttempts === 0
-                    ? "Chưa phát sinh lượt thi"
-                    : "API chưa tách số lượt đạt"
-                }
-                tone="emerald"
-                icon={<IconCheck className="h-5 w-5" />}
-              />
-              <AdminStatCard
-                label="Số lượt không đạt"
-                value={report.totalQuizAttempts === 0 ? "0" : "—"}
-                subtext={
-                  report.totalQuizAttempts === 0
-                    ? "Chưa phát sinh lượt thi"
-                    : "API chưa tách số lượt không đạt"
-                }
-                tone="rose"
-                icon={<IconClock className="h-5 w-5" />}
-              />
-            </div>
+            <AdminMetricStrip
+              ariaLabel="Thống kê bài kiểm tra"
+              items={[
+                {
+                  label: "Tổng lượt làm bài",
+                  value: report.totalQuizAttempts,
+                  subtext: "Lượt đã nộp (Submitted)",
+                  tone: "blue",
+                },
+                {
+                  label: "Điểm trung bình",
+                  value: `${report.averageQuizScorePercent}%`,
+                  subtext: "Điểm phần trăm trung bình",
+                  tone: "blue",
+                },
+                {
+                  label: "Tỷ lệ đạt bài kiểm tra",
+                  value: `${report.quizPassRatePercent}%`,
+                  subtext: "Theo ngưỡng PassScore",
+                  tone: "emerald",
+                },
+                {
+                  label: "Số lượt đạt",
+                  value: report.totalQuizAttempts === 0 ? "0" : "—",
+                  subtext:
+                    report.totalQuizAttempts === 0
+                      ? "Chưa phát sinh lượt thi"
+                      : "API chưa tách số lượt đạt",
+                  tone: "emerald",
+                },
+                {
+                  label: "Số lượt không đạt",
+                  value: report.totalQuizAttempts === 0 ? "0" : "—",
+                  subtext:
+                    report.totalQuizAttempts === 0
+                      ? "Chưa phát sinh lượt thi"
+                      : "API chưa tách số lượt không đạt",
+                  tone: "red",
+                },
+              ]}
+            />
 
             <div className="grid gap-6 lg:grid-cols-12">
               {/* Phân bố kết quả kiểm tra (Đạt / Không đạt) */}
@@ -860,22 +853,22 @@ export default function AdminReportsPage() {
                         )}
                         {quizFailRatePercent > 0 && (
                           <div
-                            className="h-full bg-rose-500 transition-all"
+                            className="h-full bg-red-600 transition-all"
                             style={{ width: `${Math.min(100, quizFailRatePercent)}%` }}
                           />
                         )}
                       </div>
 
                       <div className="grid grid-cols-2 gap-3 text-xs">
-                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
+                        <div className="rounded-md border border-emerald-200 bg-emerald-50/70 p-3.5">
                           <p className="font-semibold text-emerald-800">Tỷ lệ Đạt</p>
                           <p className="mt-1 text-2xl font-bold text-emerald-700 tabular-nums">
                             {report.quizPassRatePercent}%
                           </p>
                         </div>
-                        <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5">
-                          <p className="font-semibold text-rose-800">Tỷ lệ Không đạt</p>
-                          <p className="mt-1 text-2xl font-bold text-rose-700 tabular-nums">
+                        <div className="rounded-md border border-red-200 bg-red-50/70 p-3.5">
+                          <p className="font-semibold text-red-700">Tỷ lệ Không đạt</p>
+                          <p className="mt-1 text-2xl font-bold text-red-700 tabular-nums">
                             {quizFailRatePercent}%
                           </p>
                         </div>
@@ -906,7 +899,7 @@ export default function AdminReportsPage() {
                             <span className="font-semibold text-slate-800">{c.courseTitle}</span>
                             <span className="tabular-nums">
                               <span className="text-slate-500">{c.quizAttemptCount} lượt · </span>
-                              <strong className="text-sky-700">
+                              <strong className="text-blue-700">
                                 Điểm TB {c.averageQuizScorePercent}%
                               </strong>
                               <span className="mx-1 text-slate-300">·</span>
@@ -918,7 +911,7 @@ export default function AdminReportsPage() {
                           <div className="grid grid-cols-2 gap-2">
                             <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                               <div
-                                className="h-full rounded-full bg-sky-500"
+                                className="h-full rounded-full bg-blue-700"
                                 style={{ width: `${Math.min(100, c.averageQuizScorePercent)}%` }}
                               />
                             </div>
@@ -933,7 +926,7 @@ export default function AdminReportsPage() {
                       ))}
                       <div className="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2 w-4 rounded-full bg-sky-500" />
+                          <span className="h-2 w-4 rounded-full bg-blue-700" />
                           Điểm trung bình (%)
                         </span>
                         <span className="inline-flex items-center gap-1.5">
@@ -1036,7 +1029,7 @@ export default function AdminReportsPage() {
                       <td className="whitespace-nowrap px-5 py-3.5 text-center tabular-nums">
                         {item.quizAttemptCount > 0 ? (
                           <div>
-                            <span className="font-bold text-sky-700">
+                            <span className="font-bold text-blue-700">
                               {item.averageQuizScorePercent}%
                             </span>
                             <span className="block text-[11px] text-emerald-700">

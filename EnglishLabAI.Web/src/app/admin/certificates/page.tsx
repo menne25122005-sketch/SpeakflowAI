@@ -6,19 +6,12 @@ import { AlertMessage } from "@/components/AlertMessage";
 import {
   AdminBadge,
   AdminButton,
-  AdminCard,
   AdminConfirmDialog,
-  AdminEmptyState,
+  AdminMetricStrip,
   AdminPageHeader,
   AdminPagination,
   AdminSearchInput,
   AdminSelect,
-  AdminStatCard,
-  AdminTableContainer,
-  AdminTableSkeleton,
-  IconAlertTriangle,
-  IconAward,
-  IconCheck,
   useAdminToast,
 } from "@/components/admin";
 import { formatDateTime, parseApiError } from "@/lib/format";
@@ -105,7 +98,7 @@ export default function AdminCertificatesPage() {
         actions={
           <Link
             href="/admin/orders"
-            className="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
+            className="inline-flex h-9 items-center rounded-md border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
           >
             Xem đơn hàng →
           </Link>
@@ -114,86 +107,119 @@ export default function AdminCertificatesPage() {
 
       {error && <AlertMessage variant="error" message={error} onClose={() => setError(null)} />}
 
-      {/* KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <AdminStatCard
-          label="Tổng chứng chỉ đã cấp"
-          value={totalCount.toLocaleString("vi-VN")}
-          subtext="Toàn bộ chứng chỉ trên hệ thống"
-          tone="indigo"
-          icon={<IconAward className="h-5 w-5" />}
-        />
-        <AdminStatCard
-          label="Đang có hiệu lực (Valid)"
-          value={validCount.toLocaleString("vi-VN")}
-          subtext="Chứng chỉ hợp lệ có thể xác thực"
-          tone="emerald"
-          icon={<IconCheck className="h-5 w-5" />}
-        />
-        <AdminStatCard
-          label="Đã thu hồi (Revoked)"
-          value={revokedCount.toLocaleString("vi-VN")}
-          subtext="Chứng chỉ đã bị vô hiệu hóa"
-          tone="rose"
-          icon={<IconAlertTriangle className="h-5 w-5" />}
-        />
-      </div>
+      {/* KPI Metric Strip */}
+      <AdminMetricStrip
+        ariaLabel="Thống kê chứng chỉ"
+        items={[
+          {
+            label: "Tổng chứng chỉ đã cấp",
+            value: totalCount,
+            subtext: "Toàn bộ chứng chỉ trên hệ thống",
+            tone: "blue",
+          },
+          {
+            label: "Đang có hiệu lực (Valid)",
+            value: validCount,
+            subtext: "Chứng chỉ hợp lệ có thể xác thực",
+            tone: "emerald",
+          },
+          {
+            label: "Đã thu hồi (Revoked)",
+            value: revokedCount,
+            subtext: "Chứng chỉ đã bị vô hiệu hóa",
+            tone: "red",
+          },
+        ]}
+      />
 
-      {/* Filter Bar */}
-      <AdminCard className="p-4">
-        <div className="grid gap-3 sm:grid-cols-4">
+      {/* Khối dữ liệu thống nhất */}
+      <section aria-label="Danh sách chứng chỉ" className="liquid-glass overflow-hidden rounded-lg">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/75 px-4 py-3.5 sm:px-5">
+          <div>
+            <h2 className="font-heading text-[18px] leading-[1.35] font-semibold text-slate-900">
+              Danh sách chứng chỉ đã cấp
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-700">
+              Tra cứu theo mã chứng chỉ, học viên, khóa học hoặc trạng thái hiệu lực.
+            </p>
+          </div>
+          <AdminBadge variant="indigo">{certList.length} chứng chỉ</AdminBadge>
+        </div>
+
+        <div className="flex flex-col gap-2 border-b border-slate-200/75 bg-white/30 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
           <AdminSearchInput
-            className="sm:col-span-3"
+            className="w-full sm:flex-1"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onClear={() => setSearch("")}
             placeholder="Tìm mã chứng chỉ, tên/email học viên, tên khóa học..."
+            aria-label="Tìm kiếm chứng chỉ"
           />
-          <AdminSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <AdminSelect
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Lọc trạng thái chứng chỉ"
+            className="w-full sm:w-48"
+          >
             <option value="">Tất cả trạng thái</option>
             <option value="Valid">Hợp lệ (Valid)</option>
             <option value="Revoked">Đã thu hồi (Revoked)</option>
           </AdminSelect>
+          {(search.trim() || statusFilter) && (
+            <AdminButton
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                setSearch("");
+                setStatusFilter("");
+              }}
+              className="w-full shrink-0 sm:w-auto"
+            >
+              Đặt lại
+            </AdminButton>
+          )}
         </div>
-      </AdminCard>
 
-      {/* Table */}
-      {loading ? (
-        <AdminTableSkeleton rows={6} columns={6} />
-      ) : certList.length === 0 ? (
-        <AdminEmptyState
-          icon={<IconAward className="h-6 w-6" />}
-          title="Chưa có chứng chỉ nào phù hợp"
-          description="Chứng chỉ sẽ tự động được cấp khi học viên hoàn thành 100% bài học và vượt qua bài kiểm tra bắt buộc."
-        />
-      ) : (
-        <AdminTableContainer
-          footer={
-            <AdminPagination
-              page={page}
-              totalPages={totalPages}
-              totalItems={certList.length}
-              itemLabel="chứng chỉ"
-              onPageChange={setPage}
-            />
-          }
-        >
-          <table className="min-w-full divide-y divide-slate-100 text-left text-xs">
-            <thead className="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200/80 text-left text-xs">
+            <thead className="bg-slate-50/75 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-700">
               <tr>
-                <th className="px-5 py-3.5">Mã chứng chỉ</th>
-                <th className="px-4 py-3.5">Học viên</th>
-                <th className="px-4 py-3.5">Khóa học</th>
-                <th className="px-4 py-3.5">Ngày cấp</th>
-                <th className="px-4 py-3.5">Trạng thái</th>
-                <th className="px-5 py-3.5 text-right">Thao tác</th>
+                <th className="px-5 py-3">Mã chứng chỉ</th>
+                <th className="px-4 py-3">Học viên</th>
+                <th className="px-4 py-3">Khóa học</th>
+                <th className="px-4 py-3">Ngày cấp</th>
+                <th className="px-4 py-3">Trạng thái</th>
+                <th className="px-5 py-3 text-right">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {pagedCerts.map((cert) => {
+            <tbody className="divide-y divide-slate-200/70">
+              {loading ? (
+                Array.from({ length: 5 }).map((_, idx) => (
+                  <tr key={idx}>
+                    <td colSpan={6} className="px-4 py-4">
+                      <div className="h-5 w-full animate-pulse rounded bg-slate-200/60" />
+                    </td>
+                  </tr>
+                ))
+              ) : pagedCerts.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-12 text-center">
+                    <p className="font-heading text-sm font-semibold text-slate-900">
+                      Chưa có chứng chỉ nào phù hợp
+                    </p>
+                    <p className="mt-1 text-xs text-slate-700">
+                      Chứng chỉ sẽ tự động được cấp khi học viên hoàn thành 100% bài học và vượt qua
+                      bài kiểm tra bắt buộc.
+                    </p>
+                  </td>
+                </tr>
+              ) : (
+                pagedCerts.map((cert) => {
                 const isValid = cert.status === "Valid";
                 return (
                   <tr key={cert.certificateId} className="transition-colors hover:bg-slate-50/80">
-                    <td className="px-5 py-3.5 font-mono font-bold text-indigo-700">
+                    <td className="px-5 py-3.5 font-mono font-bold text-blue-700">
                       {cert.certificateCode}
                     </td>
                     <td className="px-4 py-3.5">
@@ -219,7 +245,7 @@ export default function AdminCertificatesPage() {
                         <Link
                           href={`/certificates/${encodeURIComponent(cert.certificateCode)}`}
                           target="_blank"
-                          className="inline-flex h-7 items-center rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                          className="inline-flex h-7 items-center rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
                         >
                           Xem / In PDF ↗
                         </Link>
@@ -236,11 +262,20 @@ export default function AdminCertificatesPage() {
                     </td>
                   </tr>
                 );
-              })}
+                })
+              )}
             </tbody>
           </table>
-        </AdminTableContainer>
-      )}
+        </div>
+
+        <AdminPagination
+          page={page}
+          totalPages={totalPages}
+          totalItems={certList.length}
+          itemLabel="chứng chỉ"
+          onPageChange={setPage}
+        />
+      </section>
 
       {/* Confirmation Dialog */}
       <AdminConfirmDialog

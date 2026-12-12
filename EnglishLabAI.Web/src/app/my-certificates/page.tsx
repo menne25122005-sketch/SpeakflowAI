@@ -73,7 +73,7 @@ function MyCertificatesContent() {
             Chứng chỉ của tôi
           </h1>
           <p className="mt-1 text-sm text-slate-700">
-            Xem, xác thực và in / lưu PDF các chứng chỉ hoàn thành khóa học từ SpeakFlow AI.
+            Xem, xác thực và in / lưu PDF các chứng chỉ hoàn thành khóa học từ English Lab AI.
           </p>
         </div>
         <Link
@@ -108,7 +108,7 @@ function MyCertificatesContent() {
                 </p>
                 <p className="mt-1 text-sm text-slate-700">
                   Hoàn thành 100% các bài học tính tiến độ và vượt qua bài kiểm tra bắt buộc (nếu có)
-                  để nhận chứng chỉ SpeakFlow AI.
+                  để nhận chứng chỉ English Lab AI.
                 </p>
               </div>
             ) : (

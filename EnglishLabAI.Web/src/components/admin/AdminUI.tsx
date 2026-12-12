@@ -221,6 +221,82 @@ export function AdminCardHeader({
   );
 }
 
+export interface AdminMetricItem {
+  label: string;
+  value: string | number;
+  subtext?: string;
+  tone?: "blue" | "emerald" | "amber" | "red" | "slate";
+}
+
+export function AdminMetricStrip({
+  items,
+  ariaLabel = "Chỉ số tổng quan",
+  className = "",
+}: {
+  items: AdminMetricItem[];
+  ariaLabel?: string;
+  className?: string;
+}) {
+  const dotColor: Record<NonNullable<AdminMetricItem["tone"]>, string> = {
+    blue: "bg-blue-700",
+    emerald: "bg-emerald-500",
+    amber: "bg-amber-700",
+    red: "bg-red-600",
+    slate: "bg-slate-600",
+  };
+
+  const count = items.length;
+  const lgColsClass =
+    count === 3
+      ? "lg:grid-cols-3"
+      : count === 5
+        ? "lg:grid-cols-5"
+        : count === 2
+          ? "lg:grid-cols-2"
+          : "lg:grid-cols-4";
+
+  return (
+    <section
+      aria-label={ariaLabel}
+      className={`liquid-glass grid grid-cols-2 overflow-hidden rounded-lg ${lgColsClass} ${className}`}
+    >
+      {items.map((item, idx) => {
+        const tone = item.tone ?? "blue";
+        const isLast = idx === count - 1;
+        const isOddMobile = idx % 2 === 0;
+        const isTopRowMobile = count > 2 && idx < count - (count % 2 === 0 ? 2 : 1);
+        const spanFullLastOddMobile = count % 2 === 1 && isLast ? "col-span-2 lg:col-span-1" : "";
+
+        const borderClasses = [
+          isOddMobile && !spanFullLastOddMobile ? "border-r border-slate-200/75" : "",
+          isTopRowMobile ? "border-b border-slate-200/75 lg:border-b-0" : "",
+          !isLast ? "lg:border-r lg:border-slate-200/75" : "lg:border-r-0",
+        ]
+          .filter(Boolean)
+          .join(" ");
+
+        return (
+          <div
+            key={`${item.label}-${idx}`}
+            className={`px-4 py-4 sm:px-5 ${borderClasses} ${spanFullLastOddMobile}`}
+          >
+            <div className="flex items-center gap-2">
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor[tone]}`} />
+              <p className="truncate text-xs font-medium text-slate-700">{item.label}</p>
+            </div>
+            <p className="font-heading mt-1.5 truncate text-[24px] leading-tight font-bold text-slate-900 tabular-nums sm:text-[26px]">
+              {typeof item.value === "number" ? item.value.toLocaleString("vi-VN") : item.value}
+            </p>
+            {item.subtext && (
+              <p className="mt-1 truncate text-xs text-slate-700">{item.subtext}</p>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 export function AdminStatCard({
   label,
   value,
@@ -347,10 +423,12 @@ export function AdminSearchInput({
             }
           }
         }}
-        className="h-10 w-full rounded-md border border-slate-200 bg-white/90 pr-10 pl-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+        className={`h-10 w-full rounded-md border border-slate-200 bg-white/90 pl-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 ${
+          hasValue ? "pr-9" : "pr-3.5"
+        }`}
         {...props}
       />
-      {hasValue ? (
+      {hasValue && (
         <button
           type="button"
           onClick={triggerClear}
@@ -360,15 +438,6 @@ export function AdminSearchInput({
         >
           <IconClose className="h-3.5 w-3.5" />
         </button>
-      ) : (
-        enableShortcut && (
-          <kbd
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border border-slate-200 bg-slate-50/90 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 sm:inline-block"
-          >
-            /
-          </kbd>
-        )
       )}
     </div>
   );

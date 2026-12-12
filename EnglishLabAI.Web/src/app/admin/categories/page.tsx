@@ -723,7 +723,7 @@ export default function AdminCategoriesPage() {
                 setCatPage(1);
               }}
               aria-label="Lọc trạng thái danh mục"
-              className="w-full sm:w-36"
+              className="w-full sm:w-44"
             >
               <option value="">Tất cả trạng thái</option>
               <option value="active">Hoạt động</option>
@@ -791,7 +791,8 @@ export default function AdminCategoriesPage() {
                     return (
                       <tr
                         key={item.categoryId}
-                        className={`transition-colors duration-150 ${
+                        onClick={() => handleSelectCategory(item.categoryId, true)}
+                        className={`cursor-pointer transition-colors duration-150 ${
                           isSelected
                             ? "bg-blue-50/85"
                             : "hover:bg-white/60"
@@ -810,7 +811,10 @@ export default function AdminCategoriesPage() {
                               categoryRowButtonsRef.current[item.categoryId] = el;
                             }}
                             type="button"
-                            onClick={() => handleSelectCategory(item.categoryId, true)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSelectCategory(item.categoryId, true);
+                            }}
                             onKeyDown={(e) => handleCategoryRowKeyDown(e, idx)}
                             aria-current={isSelected ? "true" : undefined}
                             className="group block w-full rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
@@ -826,13 +830,9 @@ export default function AdminCategoriesPage() {
                                 {item.name}
                               </span>
                             </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-700">
-                              <span className="font-mono text-[11px] font-medium text-slate-700">
-                                {item.code}
-                              </span>
-                              <span>·</span>
-                              <span className="tabular-nums">TT: {item.sortOrder}</span>
-                            </div>
+                            <p className="mt-0.5 font-mono text-[11px] font-medium text-slate-600">
+                              {item.code}
+                            </p>
                           </button>
                         </td>
                         <td className="px-3 py-3 text-center text-xs font-semibold text-slate-900 tabular-nums">
@@ -843,7 +843,10 @@ export default function AdminCategoriesPage() {
                             {item.isActive ? "Hoạt động" : "Tạm ẩn"}
                           </AdminBadge>
                         </td>
-                        <td className="px-3 py-3 text-right">
+                        <td
+                          className="px-3 py-3 text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <AdminRowActionMenu
                             ariaLabel={`Thao tác danh mục ${item.name}`}
                             disabled={isBusy}
@@ -1109,7 +1112,10 @@ export default function AdminCategoriesPage() {
                             {detail.isActive ? "Hoạt động" : "Tạm ẩn"}
                           </AdminBadge>
                         </td>
-                        <td className="px-3 py-3 text-right">
+                        <td
+                          className="px-3 py-3 text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <AdminRowActionMenu
                             ariaLabel={`Thao tác mục chi tiết ${detail.name}`}
                             disabled={isBusy}
