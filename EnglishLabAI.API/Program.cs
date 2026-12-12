@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using EnglishLabAI.Common;
 using EnglishLabAI.Data;
+using EnglishLabAI.Data.Seed;
 using EnglishLabAI.Entities;
 using EnglishLabAI.Middleware;
 using EnglishLabAI.Services.Implementations;
@@ -247,6 +248,12 @@ if (!EF.IsDesignTime && app.Configuration.GetValue("Database:AutoMigrate", true)
         migrationLogger.LogCritical(ex, "Áp dụng EF Core Migrations thất bại khi khởi động ứng dụng.");
         throw;
     }
+}
+
+// Khởi tạo tài khoản Admin mặc định (idempotent — chỉ tạo nếu chưa tồn tại)
+if (!EF.IsDesignTime && app.Configuration.GetValue("Database:SeedDefaultAdmin", true))
+{
+    await DbInitializer.SeedAsync(app.Services);
 }
 
 app.UseForwardedHeaders();
