@@ -216,52 +216,52 @@ export default function AdminCertificatesPage() {
                 </tr>
               ) : (
                 pagedCerts.map((cert) => {
-                const isValid = cert.status === "Valid";
-                return (
-                  <tr key={cert.certificateId} className="transition-colors hover:bg-slate-50/80">
-                    <td className="px-5 py-3.5 font-mono font-bold text-blue-700">
-                      {cert.certificateCode}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <p className="font-semibold text-slate-900">{cert.studentName}</p>
-                      {cert.studentEmail && (
-                        <p className="text-[11px] text-slate-500">{cert.studentEmail}</p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <p className="font-medium text-slate-800">{cert.courseTitle}</p>
-                      <p className="text-[11px] text-slate-500">{cert.courseLevel}</p>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-slate-500 tabular-nums">
-                      {formatDateTime(cert.issuedAt)}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <AdminBadge variant={isValid ? "emerald" : "rose"} dot>
-                        {isValid ? "Hợp lệ" : "Đã thu hồi"}
-                      </AdminBadge>
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <div className="inline-flex flex-wrap justify-end gap-1.5">
-                        <Link
-                          href={`/certificates/${encodeURIComponent(cert.certificateCode)}`}
-                          target="_blank"
-                          className="inline-flex h-7 items-center rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
-                        >
-                          Xem / In PDF ↗
-                        </Link>
-                        <AdminButton
-                          type="button"
-                          variant={isValid ? "dangerSoft" : "success"}
-                          size="xs"
-                          disabled={busyId === cert.certificateId}
-                          onClick={() => setStatusTarget(cert)}
-                        >
-                          {isValid ? "Thu hồi" : "Khôi phục"}
-                        </AdminButton>
-                      </div>
-                    </td>
-                  </tr>
-                );
+                  const isValid = cert.status === "Valid";
+                  return (
+                    <tr key={cert.certificateId} className="transition-colors hover:bg-slate-50/80">
+                      <td className="px-5 py-3.5 font-mono font-bold text-blue-700">
+                        {cert.certificateCode}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <p className="font-semibold text-slate-900">{cert.studentName}</p>
+                        {cert.studentEmail && (
+                          <p className="text-[11px] text-slate-500">{cert.studentEmail}</p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <p className="font-medium text-slate-800">{cert.courseTitle}</p>
+                        <p className="text-[11px] text-slate-500">{cert.courseLevel}</p>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-slate-500 tabular-nums">
+                        {formatDateTime(cert.issuedAt)}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <AdminBadge variant={isValid ? "emerald" : "rose"} dot>
+                          {isValid ? "Hợp lệ" : "Đã thu hồi"}
+                        </AdminBadge>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <div className="inline-flex flex-wrap justify-end gap-1.5">
+                          <Link
+                            href={`/certificates/${encodeURIComponent(cert.certificateCode)}`}
+                            target="_blank"
+                            className="inline-flex h-7 items-center rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                          >
+                            Xem / In PDF ↗
+                          </Link>
+                          <AdminButton
+                            type="button"
+                            variant={isValid ? "dangerSoft" : "success"}
+                            size="xs"
+                            disabled={busyId === cert.certificateId}
+                            onClick={() => setStatusTarget(cert)}
+                          >
+                            {isValid ? "Thu hồi" : "Khôi phục"}
+                          </AdminButton>
+                        </div>
+                      </td>
+                    </tr>
+                  );
                 })
               )}
             </tbody>
