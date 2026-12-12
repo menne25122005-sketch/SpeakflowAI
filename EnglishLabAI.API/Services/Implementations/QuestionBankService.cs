@@ -483,7 +483,7 @@ public class QuestionBankService : IQuestionBankService
         return QuizServiceResult<AdminGenerateAIQuestionsResponse>.Ok(new AdminGenerateAIQuestionsResponse
         {
             BatchId = batchId,
-            ModelName = geminiResult.ModelName ?? "gemini-2.5-flash",
+            ModelName = geminiResult.ModelName ?? "gemini-3.5-flash-lite",
             LatencyMs = geminiResult.LatencyMs,
             GeneratedCount = loadedDrafts.Count,
             Drafts = loadedDrafts.Select(MapDraft).ToList()

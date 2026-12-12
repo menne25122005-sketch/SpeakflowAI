@@ -119,3 +119,22 @@ public class AdminApproveDraftResponse
     public int ApprovedQuestionId { get; set; }
     public QuestionItemResponse Question { get; set; } = null!;
 }
+
+public class AdminGeminiConfigStatusResponse
+{
+    public bool ApiKeyConfigured { get; set; }
+    public string MaskedApiKey { get; set; } = string.Empty;
+    public string ModelName { get; set; } = string.Empty;
+    public string BaseUrl { get; set; } = string.Empty;
+    public int TimeoutSeconds { get; set; }
+}
+
+public class AdminGeminiConnectionTestResponse : AdminGeminiConfigStatusResponse
+{
+    public bool Connected { get; set; }
+    public int? HttpStatusCode { get; set; }
+    public int? LatencyMs { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public string? SampleReply { get; set; }
+    public DateTime CheckedAtUtc { get; set; }
+}

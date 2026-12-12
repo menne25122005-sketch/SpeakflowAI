@@ -38,12 +38,102 @@ public class GeminiAIService : IGeminiAIService
         _logger = logger;
     }
 
+    public GeminiConfigStatusResult GetConfigStatus()
+    {
+        var opts = _options.Value;
+        var apiKey = opts.ApiKey?.Trim() ?? string.Empty;
+        var model = string.IsNullOrWhiteSpace(opts.Model) ? "gemini-3.5-flash-lite" : opts.Model.Trim();
+        var baseUrl = string.IsNullOrWhiteSpace(opts.BaseUrl)
+            ? "https://generativelanguage.googleapis.com/v1beta"
+            : opts.BaseUrl.Trim().TrimEnd('/');
+        var timeoutSeconds = opts.TimeoutSeconds is >= 5 and <= 180 ? opts.TimeoutSeconds : 45;
+
+        return new GeminiConfigStatusResult
+        {
+            ApiKeyConfigured = !string.IsNullOrWhiteSpace(apiKey),
+            MaskedApiKey = MaskApiKey(apiKey),
+            ModelName = model,
+            BaseUrl = baseUrl,
+            TimeoutSeconds = timeoutSeconds
+        };
+    }
+
+    public async Task<GeminiConnectionTestResult> TestConnectionAsync(
+        int? requestedByUserId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var status = GetConfigStatus();
+        var checkedAt = DateTime.UtcNow;
+
+        if (!status.ApiKeyConfigured)
+        {
+            const string missingKeyMsg = "Chưa cấu hình GeminiAI:ApiKey trong appsettings.json hoặc biến môi trường.";
+            await RecordLogAsync("ConnectionTest", null, requestedByUserId, status.ModelName, "Skipped", null, 0, missingKeyMsg, cancellationToken);
+            return new GeminiConnectionTestResult
+            {
+                Connected = false,
+                ApiKeyConfigured = false,
+                MaskedApiKey = status.MaskedApiKey,
+                ModelName = status.ModelName,
+                BaseUrl = status.BaseUrl,
+                TimeoutSeconds = status.TimeoutSeconds,
+                Message = missingKeyMsg,
+                CheckedAtUtc = checkedAt
+            };
+        }
+
+        const string pingPrompt = """
+Bạn đang kiểm tra kết nối API cho hệ thống English Lab AI.
+Hãy trả về đúng JSON hợp lệ sau, không kèm văn bản bên ngoài:
+{"status":"ok","reply":"Kết nối Google Gemini API hoạt động bình thường."}
+""";
+
+        var callResult = await InvokeGenerateContentAsync(
+            requestType: "ConnectionTest",
+            relatedId: null,
+            requestedByUserId: requestedByUserId,
+            prompt: pingPrompt,
+            temperature: 0,
+            cancellationToken: cancellationToken);
+
+        string? sampleReply = null;
+        if (callResult.Succeeded && !string.IsNullOrWhiteSpace(callResult.RawJsonText))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(callResult.RawJsonText);
+                sampleReply = GetStringProperty(doc.RootElement, "reply", "message", "status");
+            }
+            catch
+            {
+                sampleReply = Truncate(callResult.RawJsonText, 160);
+            }
+        }
+
+        return new GeminiConnectionTestResult
+        {
+            Connected = callResult.Succeeded,
+            ApiKeyConfigured = true,
+            MaskedApiKey = status.MaskedApiKey,
+            ModelName = callResult.ModelName ?? status.ModelName,
+            BaseUrl = status.BaseUrl,
+            TimeoutSeconds = status.TimeoutSeconds,
+            HttpStatusCode = callResult.HttpStatusCode,
+            LatencyMs = callResult.LatencyMs,
+            Message = callResult.Succeeded
+                ? "Kết nối Google Gemini API thành công và sẵn sàng sinh câu hỏi / giải thích bài thi."
+                : (callResult.ErrorMessage ?? "Không thể kết nối tới Google Gemini API."),
+            SampleReply = sampleReply,
+            CheckedAtUtc = DateTime.UtcNow
+        };
+    }
+
     public async Task<GeminiGenerateQuestionsResult> GenerateQuestionsAsync(
         GeminiGenerateQuestionsInput input,
         CancellationToken cancellationToken = default)
     {
         var opts = _options.Value;
-        var model = string.IsNullOrWhiteSpace(opts.Model) ? "gemini-2.5-flash" : opts.Model.Trim();
+        var model = string.IsNullOrWhiteSpace(opts.Model) ? "gemini-3.5-flash-lite" : opts.Model.Trim();
 
         if (string.IsNullOrWhiteSpace(opts.ApiKey))
         {
@@ -112,11 +202,11 @@ public class GeminiAIService : IGeminiAIService
         }
 
         var opts = _options.Value;
-        var model = string.IsNullOrWhiteSpace(opts.Model) ? "gemini-2.5-flash" : opts.Model.Trim();
+        var model = string.IsNullOrWhiteSpace(opts.Model) ? "gemini-3.5-flash-lite" : opts.Model.Trim();
 
         if (string.IsNullOrWhiteSpace(opts.ApiKey))
         {
-            const string msg = "Giải thích lỗi sai từ SpeakFlow AI tạm thời chưa khả dụng (chưa cấu hình GeminiAI:ApiKey).";
+            const string msg = "Giải thích lỗi sai từ English Lab AI tạm thời chưa khả dụng (chưa cấu hình GeminiAI:ApiKey).";
             await RecordLogAsync("ExplainWrongAnswers", input.AttemptId, input.StudentUserId, model, "Skipped", null, 0, msg, cancellationToken);
             return new GeminiExplainWrongAnswersResult
             {
@@ -143,7 +233,7 @@ public class GeminiAIService : IGeminiAIService
                 {
                     Succeeded = false,
                     Status = callResult.IsTimeout ? "Timeout" : "Unavailable",
-                    Notice = "Giải thích lỗi sai từ SpeakFlow AI tạm thời chưa khả dụng. Bạn vẫn có thể xem đáp án đúng và giải thích tham khảo."
+                    Notice = "Giải thích lỗi sai từ English Lab AI tạm thời chưa khả dụng. Bạn vẫn có thể xem đáp án đúng và giải thích tham khảo."
                 };
             }
 
@@ -173,7 +263,7 @@ public class GeminiAIService : IGeminiAIService
             {
                 Succeeded = false,
                 Status = "Unavailable",
-                Notice = "Giải thích lỗi sai từ SpeakFlow AI tạm thời chưa khả dụng do sự cố kết nối."
+                Notice = "Giải thích lỗi sai từ English Lab AI tạm thời chưa khả dụng do sự cố kết nối."
             };
         }
     }
@@ -187,7 +277,7 @@ public class GeminiAIService : IGeminiAIService
         CancellationToken cancellationToken)
     {
         var opts = _options.Value;
-        var model = string.IsNullOrWhiteSpace(opts.Model) ? "gemini-2.5-flash" : opts.Model.Trim();
+        var model = string.IsNullOrWhiteSpace(opts.Model) ? "gemini-3.5-flash-lite" : opts.Model.Trim();
         var baseUrl = string.IsNullOrWhiteSpace(opts.BaseUrl)
             ? "https://generativelanguage.googleapis.com/v1beta"
             : opts.BaseUrl.Trim().TrimEnd('/');
@@ -361,7 +451,7 @@ public class GeminiAIService : IGeminiAIService
             : $"Tên bài học: {input.LessonTitle}\n";
 
         return $$"""
-Bạn là chuyên gia biên soạn đề thi tiếng Anh cho nền tảng học tập SpeakFlow AI.
+Bạn là chuyên gia biên soạn đề thi tiếng Anh cho nền tảng học tập English Lab AI.
 Hãy tạo đúng {{input.QuestionCount}} câu hỏi trắc nghiệm tiếng Anh dựa trên nội dung bài học cung cấp bên dưới.
 
 Yêu cầu bắt buộc:
@@ -409,7 +499,7 @@ Yêu cầu bắt buộc:
             JsonOptions);
 
         return $$"""
-Bạn là trợ giảng tiếng Anh thân thiện của nền tảng SpeakFlow AI.
+Bạn là trợ giảng tiếng Anh thân thiện của nền tảng English Lab AI.
 Học viên vừa hoàn thành bài kiểm tra và làm sai các câu hỏi trong danh sách JSON dưới đây.
 Với MỖI câu hỏi (giữ nguyên đúng "questionId"), hãy viết giải thích bằng tiếng Việt ngắn gọn (2-4 câu), dễ hiểu, khích lệ học viên:
 1. Chỉ rõ vì sao lựa chọn của học viên (hoặc việc bỏ trống) chưa chính xác.
@@ -614,6 +704,12 @@ Danh sách câu hỏi học viên làm sai:
             var sb = new StringBuilder();
             foreach (var part in parts.EnumerateArray())
             {
+                if (part.TryGetProperty("thought", out var thoughtProp) &&
+                    thoughtProp.ValueKind == JsonValueKind.True)
+                {
+                    continue;
+                }
+
                 if (part.TryGetProperty("text", out var textProp) && textProp.ValueKind == JsonValueKind.String)
                 {
                     sb.Append(textProp.GetString());
@@ -687,6 +783,21 @@ Danh sách câu hỏi học viên làm sai:
         }
 
         return value.Length <= maxLength ? value : value[..maxLength];
+    }
+
+    private static string MaskApiKey(string apiKey)
+    {
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            return "Chưa cấu hình";
+        }
+
+        if (apiKey.Length <= 10)
+        {
+            return $"{apiKey[..Math.Min(3, apiKey.Length)]}***";
+        }
+
+        return $"{apiKey[..6]}...{apiKey[^4..]}";
     }
 
     private sealed class GeminiRawCallResult

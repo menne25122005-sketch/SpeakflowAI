@@ -2,6 +2,12 @@ namespace EnglishLabAI.Services.Interfaces;
 
 public interface IGeminiAIService
 {
+    GeminiConfigStatusResult GetConfigStatus();
+
+    Task<GeminiConnectionTestResult> TestConnectionAsync(
+        int? requestedByUserId = null,
+        CancellationToken cancellationToken = default);
+
     Task<GeminiGenerateQuestionsResult> GenerateQuestionsAsync(
         GeminiGenerateQuestionsInput input,
         CancellationToken cancellationToken = default);
@@ -9,6 +15,25 @@ public interface IGeminiAIService
     Task<GeminiExplainWrongAnswersResult> ExplainWrongAnswersAsync(
         GeminiExplainWrongAnswersInput input,
         CancellationToken cancellationToken = default);
+}
+
+public class GeminiConfigStatusResult
+{
+    public bool ApiKeyConfigured { get; set; }
+    public string MaskedApiKey { get; set; } = string.Empty;
+    public string ModelName { get; set; } = string.Empty;
+    public string BaseUrl { get; set; } = string.Empty;
+    public int TimeoutSeconds { get; set; }
+}
+
+public class GeminiConnectionTestResult : GeminiConfigStatusResult
+{
+    public bool Connected { get; set; }
+    public int? HttpStatusCode { get; set; }
+    public int? LatencyMs { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public string? SampleReply { get; set; }
+    public DateTime CheckedAtUtc { get; set; }
 }
 
 public class GeminiGenerateQuestionsInput

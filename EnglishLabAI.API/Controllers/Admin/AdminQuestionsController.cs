@@ -12,10 +12,14 @@ namespace EnglishLabAI.Controllers.Admin;
 public class AdminQuestionsController : ControllerBase
 {
     private readonly IQuestionBankService _questionBankService;
+    private readonly IGeminiAIService _geminiAIService;
 
-    public AdminQuestionsController(IQuestionBankService questionBankService)
+    public AdminQuestionsController(
+        IQuestionBankService questionBankService,
+        IGeminiAIService geminiAIService)
     {
         _questionBankService = questionBankService;
+        _geminiAIService = geminiAIService;
     }
 
     [HttpGet]
@@ -113,8 +117,47 @@ public class AdminQuestionsController : ControllerBase
     }
 
     // =========================================================================
-    // AI QUESTION DRAFTS (GEMINI)
+    // AI QUESTION DRAFTS & CONNECTION DIAGNOSTICS (GEMINI)
     // =========================================================================
+
+    [HttpGet("ai-status")]
+    [ProducesResponseType(typeof(AdminGeminiConfigStatusResponse), StatusCodes.Status200OK)]
+    public IActionResult GetGeminiConfigStatus()
+    {
+        var status = _geminiAIService.GetConfigStatus();
+        return Ok(new AdminGeminiConfigStatusResponse
+        {
+            ApiKeyConfigured = status.ApiKeyConfigured,
+            MaskedApiKey = status.MaskedApiKey,
+            ModelName = status.ModelName,
+            BaseUrl = status.BaseUrl,
+            TimeoutSeconds = status.TimeoutSeconds
+        });
+    }
+
+    [HttpPost("ai-test")]
+    [ProducesResponseType(typeof(AdminGeminiConnectionTestResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> TestGeminiConnection(CancellationToken cancellationToken)
+    {
+        var result = await _geminiAIService.TestConnectionAsync(
+            User.GetRequiredUserId(),
+            cancellationToken);
+
+        return Ok(new AdminGeminiConnectionTestResponse
+        {
+            Connected = result.Connected,
+            ApiKeyConfigured = result.ApiKeyConfigured,
+            MaskedApiKey = result.MaskedApiKey,
+            ModelName = result.ModelName,
+            BaseUrl = result.BaseUrl,
+            TimeoutSeconds = result.TimeoutSeconds,
+            HttpStatusCode = result.HttpStatusCode,
+            LatencyMs = result.LatencyMs,
+            Message = result.Message,
+            SampleReply = result.SampleReply,
+            CheckedAtUtc = result.CheckedAtUtc
+        });
+    }
 
     [HttpGet("drafts")]
     [ProducesResponseType(typeof(List<AIQuestionDraftItemResponse>), StatusCodes.Status200OK)]

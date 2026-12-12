@@ -34,6 +34,8 @@ import type {
   AIQuestionDraftItemResponse,
   AdminAIRequestLogListResponse,
   AdminCourseListItemResponse,
+  AdminGeminiConfigStatusResponse,
+  AdminGeminiConnectionTestResponse,
   AdminLessonItemResponse,
   QuestionDifficulty,
   QuestionOptionKey,
@@ -87,6 +89,8 @@ function getRequestTypeLabel(requestType: string): string {
       return "Sinh câu hỏi trắc nghiệm";
     case "ExplainWrongAnswers":
       return "Giải thích câu trả lời sai";
+    case "ConnectionTest":
+      return "Kiểm tra kết nối Gemini API";
     default:
       return requestType;
   }
@@ -105,6 +109,11 @@ export default function AdminAIQuestionsPage() {
     "QUESTION_DIFFICULTY",
     DEFAULT_QUESTION_DIFFICULTY_OPTIONS,
   );
+
+  // Gemini API config & live connection test
+  const [aiConfig, setAiConfig] = useState<AdminGeminiConfigStatusResponse | null>(null);
+  const [testResult, setTestResult] = useState<AdminGeminiConnectionTestResponse | null>(null);
+  const [testingConnection, setTestingConnection] = useState(false);
 
   // Courses / Lessons for generator
   const [courses, setCourses] = useState<AdminCourseListItemResponse[]>([]);
@@ -154,6 +163,12 @@ export default function AdminAIQuestionsPage() {
       .getAdminCourses()
       .then((list) => {
         if (mounted) setCourses(list);
+      })
+      .catch(() => {});
+    quizService
+      .getGeminiConfigStatus()
+      .then((status) => {
+        if (mounted) setAiConfig(status);
       })
       .catch(() => {});
     return () => {
@@ -404,6 +419,38 @@ export default function AdminAIQuestionsPage() {
     setDraftPage(1);
   }
 
+  async function handleTestGeminiConnection() {
+    setTestingConnection(true);
+    setError(null);
+    try {
+      const res = await quizService.testGeminiConnection();
+      setTestResult(res);
+      setAiConfig({
+        apiKeyConfigured: res.apiKeyConfigured,
+        maskedApiKey: res.maskedApiKey,
+        modelName: res.modelName,
+        baseUrl: res.baseUrl,
+        timeoutSeconds: res.timeoutSeconds,
+      });
+      if (res.connected) {
+        toast.success(
+          `Kết nối Gemini API (${res.modelName}) thành công${
+            res.latencyMs !== null ? ` (${res.latencyMs}ms)` : ""
+          }.`,
+        );
+      } else {
+        toast.error(res.message || "Kiểm tra kết nối Google Gemini API thất bại.");
+      }
+      await loadLogs();
+    } catch (err) {
+      const msg = parseApiError(err, "Không thể thực hiện kiểm tra kết nối Gemini API.").message;
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setTestingConnection(false);
+    }
+  }
+
   const hasLogFilters = Boolean(logSearch.trim() || logStatusFilter || logTypeFilter);
 
   return (
@@ -421,6 +468,15 @@ export default function AdminAIQuestionsPage() {
               onClick={() => void Promise.all([loadDrafts(), loadLogs()])}
             >
               Làm mới
+            </AdminButton>
+            <AdminButton
+              type="button"
+              variant="secondary"
+              size="md"
+              loading={testingConnection}
+              onClick={() => void handleTestGeminiConnection()}
+            >
+              {testingConnection ? "Đang test API..." : "Test kết nối API"}
             </AdminButton>
             <Link
               href="/admin/questions"
@@ -521,6 +577,84 @@ export default function AdminAIQuestionsPage() {
         <div className="space-y-5">
           {/* ==================== 2. KHU VỰC TẠO CÂU HỎI BẰNG GEMINI ==================== */}
           <section className="liquid-glass overflow-hidden rounded-lg">
+            {/* Dải chẩn đoán & kiểm tra kết nối Gemini API */}
+            <div className="flex flex-col gap-3 border-b border-slate-200/75 bg-white/40 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-slate-900">
+                    Trạng thái Google Gemini API:
+                  </span>
+                  {testResult ? (
+                    <AdminBadge variant={testResult.connected ? "emerald" : "rose"} dot>
+                      {testResult.connected ? "Đang hoạt động" : "Kết nối thất bại"}
+                    </AdminBadge>
+                  ) : aiConfig ? (
+                    <AdminBadge variant={aiConfig.apiKeyConfigured ? "indigo" : "amber"} dot>
+                      {aiConfig.apiKeyConfigured ? "Đã cấu hình · Sẵn sàng test" : "Chưa cấu hình API Key"}
+                    </AdminBadge>
+                  ) : (
+                    <AdminBadge variant="neutral">Đang đọc cấu hình...</AdminBadge>
+                  )}
+                  {testResult?.httpStatusCode && (
+                    <span className="font-mono text-[11px] font-medium text-slate-600 tabular-nums">
+                      HTTP {testResult.httpStatusCode}
+                    </span>
+                  )}
+                  {testResult?.latencyMs !== null && testResult?.latencyMs !== undefined && (
+                    <span className="font-mono text-[11px] font-medium text-slate-600 tabular-nums">
+                      {testResult.latencyMs}ms
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                  <span>
+                    Model:{" "}
+                    <strong className="font-mono text-slate-900">
+                      {aiConfig?.modelName || "—"}
+                    </strong>
+                  </span>
+                  <span>
+                    API Key:{" "}
+                    <strong className="font-mono text-slate-800">
+                      {aiConfig?.maskedApiKey || "—"}
+                    </strong>
+                  </span>
+                  {testResult && (
+                    <span className="tabular-nums">
+                      Kiểm tra lúc {formatDateTime(testResult.checkedAtUtc)}
+                    </span>
+                  )}
+                </div>
+
+                {testResult && (
+                  <p
+                    className={`text-xs font-medium ${
+                      testResult.connected ? "text-emerald-700" : "text-red-600"
+                    }`}
+                  >
+                    {testResult.message}
+                    {testResult.connected && testResult.sampleReply
+                      ? ` Phản hồi: "${testResult.sampleReply}"`
+                      : ""}
+                  </p>
+                )}
+              </div>
+
+              <div className="shrink-0">
+                <AdminButton
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  loading={testingConnection}
+                  className="w-full whitespace-nowrap sm:w-auto"
+                  onClick={() => void handleTestGeminiConnection()}
+                >
+                  {testingConnection ? "Đang kiểm tra..." : "Kiểm tra kết nối ngay"}
+                </AdminButton>
+              </div>
+            </div>
+
             <div className="border-b border-slate-200/75 px-4 py-3.5 sm:px-5">
               <h2 className="font-heading text-[18px] leading-[1.35] font-semibold text-slate-900">
                 Tạo bộ câu hỏi mới bằng Google Gemini AI
@@ -1117,6 +1251,7 @@ export default function AdminAIQuestionsPage() {
               <option value="ExplainWrongAnswers">
                 Giải thích lỗi sai (ExplainWrongAnswers)
               </option>
+              <option value="ConnectionTest">Kiểm tra kết nối (ConnectionTest)</option>
             </AdminSelect>
             {hasLogFilters && (
               <AdminButton

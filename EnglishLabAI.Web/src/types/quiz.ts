@@ -86,6 +86,23 @@ export interface AdminApproveDraftResponse {
   question: QuestionItemResponse;
 }
 
+export interface AdminGeminiConfigStatusResponse {
+  apiKeyConfigured: boolean;
+  maskedApiKey: string;
+  modelName: string;
+  baseUrl: string;
+  timeoutSeconds: number;
+}
+
+export interface AdminGeminiConnectionTestResponse extends AdminGeminiConfigStatusResponse {
+  connected: boolean;
+  httpStatusCode: number | null;
+  latencyMs: number | null;
+  message: string;
+  sampleReply: string | null;
+  checkedAtUtc: string;
+}
+
 // =========================================================================
 // ADMIN QUIZZES
 // =========================================================================

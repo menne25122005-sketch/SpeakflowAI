@@ -4,6 +4,8 @@ import type {
   AdminApproveDraftResponse,
   AdminGenerateAIQuestionsRequest,
   AdminGenerateAIQuestionsResponse,
+  AdminGeminiConfigStatusResponse,
+  AdminGeminiConnectionTestResponse,
   AdminQuizDetailResponse,
   AdminQuizListItemResponse,
   AdminSyncQuizQuestionsRequest,
@@ -71,6 +73,17 @@ export const quizService = {
   getAdminDrafts(params?: AdminDraftsFilterParams): Promise<AIQuestionDraftItemResponse[]> {
     const qs = buildQueryString(params ? { ...params } : undefined);
     return apiClient.get<AIQuestionDraftItemResponse[]>(`/api/v1/admin/questions/drafts${qs}`);
+  },
+
+  getGeminiConfigStatus(): Promise<AdminGeminiConfigStatusResponse> {
+    return apiClient.get<AdminGeminiConfigStatusResponse>("/api/v1/admin/questions/ai-status");
+  },
+
+  testGeminiConnection(): Promise<AdminGeminiConnectionTestResponse> {
+    return apiClient.post<AdminGeminiConnectionTestResponse>(
+      "/api/v1/admin/questions/ai-test",
+      {},
+    );
   },
 
   generateAIQuestions(
