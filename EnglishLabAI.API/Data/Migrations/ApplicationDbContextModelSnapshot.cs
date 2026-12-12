@@ -426,6 +426,9 @@ namespace EnglishLabAI.Data.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasDefaultValue(0m);
 
+                    b.Property<int?>("ProgramDetailId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(220)
@@ -450,6 +453,9 @@ namespace EnglishLabAI.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("CourseId");
+
+                    b.HasIndex("ProgramDetailId")
+                        .HasDatabaseName("IX_Courses_ProgramDetailId");
 
                     b.HasIndex("Slug")
                         .IsUnique()
@@ -625,6 +631,9 @@ namespace EnglishLabAI.Data.Migrations
                     b.Property<bool>("IsPreview")
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
+
+                    b.Property<string>("Objectives")
+                        .HasColumnType("text");
 
                     b.Property<int>("SectionId")
                         .HasColumnType("integer");
@@ -1176,6 +1185,16 @@ namespace EnglishLabAI.Data.Migrations
                     b.Navigation("Course");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("EnglishLabAI.Entities.Course", b =>
+                {
+                    b.HasOne("EnglishLabAI.Entities.CategoryDetail", "ProgramDetail")
+                        .WithMany()
+                        .HasForeignKey("ProgramDetailId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ProgramDetail");
                 });
 
             modelBuilder.Entity("EnglishLabAI.Entities.CourseSection", b =>

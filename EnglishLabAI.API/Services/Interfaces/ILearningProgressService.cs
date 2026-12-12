@@ -20,6 +20,7 @@ public interface ILearningProgressService
     Task<CourseCatalogResponse> GetPublishedCatalogAsync(
         string? search,
         string? levelFilter,
+        int? programDetailId,
         int? currentUserId,
         CancellationToken cancellationToken = default);
 

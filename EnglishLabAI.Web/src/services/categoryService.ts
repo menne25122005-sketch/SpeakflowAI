@@ -15,6 +15,13 @@ export interface AdminCategoryFilterParams {
 }
 
 export const categoryService = {
+  getPublicDetailsByCode(code: string): Promise<CategoryDetailItemResponse[]> {
+    return apiClient.get<CategoryDetailItemResponse[]>(
+      `/api/v1/categories/${encodeURIComponent(code)}/details`,
+      { suppressUnauthorizedEvent: true },
+    );
+  },
+
   getCategories(params?: AdminCategoryFilterParams): Promise<AdminCategoryListResponse> {
     const qs = buildQueryString(params ? { ...params } : undefined);
     return apiClient.get<AdminCategoryListResponse>(`/api/v1/admin/categories${qs}`);

@@ -8,6 +8,8 @@ public class MyCourseItemResponse
     public string Title { get; set; } = string.Empty;
     public string Slug { get; set; } = string.Empty;
     public string Level { get; set; } = string.Empty;
+    public int? ProgramDetailId { get; set; }
+    public string? ProgramName { get; set; }
     public string? ThumbnailUrl { get; set; }
     public string CourseStatus { get; set; } = string.Empty;
     public int CompletedLessons { get; set; }
@@ -28,6 +30,7 @@ public class LearnLessonResponse
     public int CurrentLessonId { get; set; }
     public string LessonTitle { get; set; } = string.Empty;
     public string? LessonDescription { get; set; }
+    public string? LessonObjectives { get; set; }
     public string VideoSourceType { get; set; } = string.Empty;
     public string? VideoUrl { get; set; }
     public string? YouTubeVideoId { get; set; }
@@ -45,7 +48,18 @@ public class LearnLessonResponse
     public int? NextLessonId { get; set; }
 
     public List<LearnResourceResponse> Resources { get; set; } = new();
+    public List<LearnLessonQuestionResponse> LessonQuestions { get; set; } = new();
     public List<LearnSidebarSectionResponse> Sections { get; set; } = new();
+}
+
+public class LearnLessonQuestionResponse
+{
+    public int QuestionId { get; set; }
+    public string Topic { get; set; } = string.Empty;
+    public string Content { get; set; } = string.Empty;
+    public Dictionary<string, string> Options { get; set; } = new();
+    public string CorrectAnswer { get; set; } = string.Empty;
+    public string? Explanation { get; set; }
 }
 
 public class LearnResourceResponse

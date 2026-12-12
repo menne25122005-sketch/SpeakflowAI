@@ -53,6 +53,7 @@ public class CourseService : ICourseService
         string? search,
         string? statusFilter,
         string? levelFilter,
+        int? programDetailId = null,
         CancellationToken cancellationToken = default)
     {
         var query = _dbContext.Courses.AsNoTracking().AsQueryable();
@@ -76,6 +77,11 @@ public class CourseService : ICourseService
             query = query.Where(c => c.Level == level);
         }
 
+        if (programDetailId.HasValue)
+        {
+            query = query.Where(c => c.ProgramDetailId == programDetailId.Value);
+        }
+
         var items = await query
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new AdminCourseListItemResponse
@@ -85,6 +91,9 @@ public class CourseService : ICourseService
                 Slug = c.Slug,
                 Description = c.Description,
                 Level = c.Level,
+                ProgramDetailId = c.ProgramDetailId,
+                ProgramCode = c.ProgramDetail != null ? c.ProgramDetail.Code : null,
+                ProgramName = c.ProgramDetail != null ? c.ProgramDetail.Name : null,
                 Price = c.Price,
                 ThumbnailUrl = c.ThumbnailUrl,
                 Status = c.Status,
@@ -120,6 +129,7 @@ public class CourseService : ICourseService
     {
         var course = await _dbContext.Courses
             .AsNoTracking()
+            .Include(c => c.ProgramDetail)
             .FirstOrDefaultAsync(c => c.CourseId == courseId, cancellationToken);
 
         if (course is null)
@@ -138,6 +148,9 @@ public class CourseService : ICourseService
             Description = course.Description,
             Objectives = course.Objectives,
             Level = course.Level,
+            ProgramDetailId = course.ProgramDetailId,
+            ProgramCode = course.ProgramDetail?.Code,
+            ProgramName = course.ProgramDetail?.Name,
             Price = course.Price,
             ThumbnailUrl = course.ThumbnailUrl,
             PreviewVideoType = course.PreviewVideoType,
@@ -161,10 +174,32 @@ public class CourseService : ICourseService
             return CourseMutationResult.Fail("Trạng thái khóa học không hợp lệ.");
         }
 
+        if (request.ProgramDetailId.HasValue)
+        {
+            var programExists = await _dbContext.CategoryDetails
+                .AsNoTracking()
+                .AnyAsync(d => d.CategoryDetailId == request.ProgramDetailId.Value, cancellationToken);
+            if (!programExists)
+            {
+                return CourseMutationResult.Fail("Chương trình học đã chọn không tồn tại trong hệ thống danh mục.");
+            }
+        }
+
         // Theo thiết kế v2.0 Final Mục 2.3.1: Khóa mới tạo chưa có bài học nên không thể ở trạng thái Published
         if (request.Status == "Published")
         {
             return CourseMutationResult.Fail("Không thể xuất bản khóa học khi chưa có ít nhất 1 bài học hoạt động được tính vào tiến độ. Vui lòng lưu ở trạng thái Nháp (Draft) trước rồi thêm bài học.");
+        }
+
+        if (request.ProgramDetailId.HasValue)
+        {
+            var programExists = await _dbContext.CategoryDetails
+                .AsNoTracking()
+                .AnyAsync(d => d.CategoryDetailId == request.ProgramDetailId.Value, cancellationToken);
+            if (!programExists)
+            {
+                return CourseMutationResult.Fail("Chương trình học đã chọn không tồn tại trong hệ thống danh mục.");
+            }
         }
 
         // Xử lý upload file NGOÀI Database Transaction (v2.0 Final Mục 2.4.4)
@@ -215,6 +250,7 @@ public class CourseService : ICourseService
                     Description = NormalizeOptional(request.Description),
                     Objectives = NormalizeOptional(request.Objectives),
                     Level = request.Level.Trim(),
+                    ProgramDetailId = request.ProgramDetailId,
                     Price = request.Price,
                     ThumbnailUrl = uploadedThumbUrl ?? NormalizeOptional(request.ThumbnailUrl),
                     PreviewVideoType = previewValidation.FinalType,
@@ -257,6 +293,17 @@ public class CourseService : ICourseService
         if (!AllowedCourseStatuses.Contains(request.Status))
         {
             return CourseMutationResult.Fail("Trạng thái khóa học không hợp lệ.");
+        }
+
+        if (request.ProgramDetailId.HasValue)
+        {
+            var programExists = await _dbContext.CategoryDetails
+                .AsNoTracking()
+                .AnyAsync(d => d.CategoryDetailId == request.ProgramDetailId.Value, cancellationToken);
+            if (!programExists)
+            {
+                return CourseMutationResult.Fail("Chương trình học đã chọn không tồn tại trong hệ thống danh mục.");
+            }
         }
 
         string? uploadedThumbUrl = null;
@@ -367,6 +414,7 @@ public class CourseService : ICourseService
                 course.Description = NormalizeOptional(request.Description);
                 course.Objectives = NormalizeOptional(request.Objectives);
                 course.Level = request.Level.Trim();
+                course.ProgramDetailId = request.ProgramDetailId;
                 course.Price = request.Price;
                 course.PreviewVideoType = previewValidation.FinalType;
                 course.PreviewVideoUrl = previewValidation.FinalUrl;
@@ -585,6 +633,7 @@ public class CourseService : ICourseService
                 Description = source.Description,
                 Objectives = source.Objectives,
                 Level = source.Level,
+                ProgramDetailId = source.ProgramDetailId,
                 Price = source.Price,
                 ThumbnailUrl = source.ThumbnailUrl,
                 PreviewVideoType = source.PreviewVideoType,
@@ -622,6 +671,7 @@ public class CourseService : ICourseService
                         SectionId = newSection.SectionId,
                         Title = srcLesson.Title,
                         Description = srcLesson.Description,
+                        Objectives = srcLesson.Objectives,
                         TranscriptText = srcLesson.TranscriptText,
                         VideoSourceType = srcLesson.VideoSourceType,
                         VideoUrl = srcLesson.VideoUrl,
@@ -729,6 +779,14 @@ public class CourseService : ICourseService
                 .Distinct()
                 .ToListAsync(cancellationToken)).ToHashSet();
 
+        var questionCountsByLesson = lessonIds.Count == 0
+            ? new Dictionary<int, int>()
+            : await _dbContext.Questions
+                .AsNoTracking()
+                .Where(q => q.SourceLessonId != null && lessonIds.Contains(q.SourceLessonId.Value) && q.Status == "Active")
+                .GroupBy(q => q.SourceLessonId!.Value)
+                .ToDictionaryAsync(g => g.Key, g => g.Count(), cancellationToken);
+
         var activeCountedCount = course.Sections
             .Where(s => s.IsActive)
             .SelectMany(s => s.Lessons)
@@ -755,6 +813,8 @@ public class CourseService : ICourseService
                             LessonId = l.LessonId,
                             SectionId = l.SectionId,
                             Title = l.Title,
+                            Description = l.Description,
+                            Objectives = l.Objectives,
                             VideoSourceType = l.VideoSourceType,
                             VideoUrl = l.VideoUrl,
                             DurationSeconds = l.DurationSeconds,
@@ -764,6 +824,7 @@ public class CourseService : ICourseService
                             IsActive = l.IsActive,
                             HasProgressRecords = lessonIdsWithProgress.Contains(l.LessonId),
                             ResourceCount = l.Resources.Count,
+                            QuestionCount = questionCountsByLesson.GetValueOrDefault(l.LessonId, 0),
                             Resources = l.Resources
                                 .OrderBy(r => r.ResourceId)
                                 .Select(r => new AdminResourceItemResponse
@@ -1090,6 +1151,10 @@ public class CourseService : ICourseService
             })
             .ToListAsync(cancellationToken);
 
+        var questionCount = await _dbContext.Questions
+            .AsNoTracking()
+            .CountAsync(q => q.SourceLessonId == lessonId && q.Status == "Active", cancellationToken);
+
         return new AdminLessonDetailResponse
         {
             LessonId = lesson.LessonId,
@@ -1098,6 +1163,7 @@ public class CourseService : ICourseService
             SectionId = lesson.SectionId,
             Title = lesson.Title,
             Description = lesson.Description,
+            Objectives = lesson.Objectives,
             TranscriptText = lesson.TranscriptText,
             VideoSourceType = lesson.VideoSourceType,
             VideoUrl = lesson.VideoUrl,
@@ -1107,6 +1173,7 @@ public class CourseService : ICourseService
             IsCountedForProgress = lesson.IsCountedForProgress,
             IsActive = lesson.IsActive,
             IsStructureLocked = isStructureLocked,
+            QuestionCount = questionCount,
             AvailableSections = sections
         };
     }
@@ -1173,6 +1240,7 @@ public class CourseService : ICourseService
                     SectionId = request.SectionId,
                     Title = request.Title.Trim(),
                     Description = NormalizeOptional(request.Description),
+                    Objectives = NormalizeOptional(request.Objectives),
                     TranscriptText = NormalizeOptional(request.TranscriptText),
                     VideoSourceType = request.VideoSourceType,
                     VideoUrl = videoResolution.FinalUrl,
@@ -1346,6 +1414,7 @@ public class CourseService : ICourseService
                 lesson.SectionId = request.SectionId;
                 lesson.Title = request.Title.Trim();
                 lesson.Description = NormalizeOptional(request.Description);
+                lesson.Objectives = NormalizeOptional(request.Objectives);
                 lesson.TranscriptText = NormalizeOptional(request.TranscriptText);
                 lesson.VideoSourceType = request.VideoSourceType;
                 lesson.VideoUrl = videoResolution.FinalUrl;

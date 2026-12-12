@@ -13,6 +13,8 @@ public class Lesson
 
     public string? Description { get; set; }
 
+    public string? Objectives { get; set; }
+
     public string? TranscriptText { get; set; }
 
     [MaxLength(20)]

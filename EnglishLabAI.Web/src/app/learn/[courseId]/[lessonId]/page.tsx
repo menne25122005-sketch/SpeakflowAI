@@ -25,57 +25,67 @@ export default function LearnLessonPage() {
   const [savingHint, setSavingHint] = useState<string | null>(null);
   const [markingComplete, setMarkingComplete] = useState(false);
   const [courseQuizzes, setCourseQuizzes] = useState<StudentCourseQuizItemResponse[]>([]);
+  const [selectedAnswers, setSelectedAnswers] = useState<Record<number, string>>({});
+  const [checkedQuestions, setCheckedQuestions] = useState<Record<number, boolean>>({});
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const lastSyncTimestampRef = useRef<number>(0);
 
   useEffect(() => {
-    if (!lessonIdNum || Number.isNaN(lessonIdNum)) {
-      setError("Mã bài học không hợp lệ.");
-      setLoading(false);
-      return;
-    }
-
     let mounted = true;
-    setLoading(true);
-    setError(null);
-    setForbidden(false);
-    setSavingHint(null);
 
-    async function loadLesson() {
-      try {
-        const data = await learningService.watchLesson(lessonIdNum);
-        if (mounted) {
-          setLesson(data);
-          if (data.isEnrolled) {
-            quizService
-              .getCourseQuizzes(data.courseId)
-              .then((qList) => {
-                if (mounted) setCourseQuizzes(qList);
-              })
-              .catch(() => {
-                if (mounted) setCourseQuizzes([]);
-              });
-          } else {
-            setCourseQuizzes([]);
+    const timer = window.setTimeout(() => {
+      if (!mounted) return;
+      if (!lessonIdNum || Number.isNaN(lessonIdNum)) {
+        setError("Mã bài học không hợp lệ.");
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setError(null);
+      setForbidden(false);
+      setSavingHint(null);
+      setSelectedAnswers({});
+      setCheckedQuestions({});
+
+      async function loadLesson() {
+        try {
+          const data = await learningService.watchLesson(lessonIdNum);
+          if (mounted) {
+            setLesson(data);
+            if (data.isEnrolled) {
+              quizService
+                .getCourseQuizzes(data.courseId)
+                .then((qList) => {
+                  if (mounted) setCourseQuizzes(qList);
+                })
+                .catch(() => {
+                  if (mounted) setCourseQuizzes([]);
+                });
+            } else {
+              setCourseQuizzes([]);
+            }
+          }
+        } catch (err) {
+          if (!mounted) return;
+          if (err instanceof ApiError && err.status === 403) {
+            setForbidden(true);
+          }
+          setError(parseApiError(err, "Không thể tải nội dung bài học.").message);
+        } finally {
+          if (mounted) {
+            setLoading(false);
           }
         }
-      } catch (err) {
-        if (!mounted) return;
-        if (err instanceof ApiError && err.status === 403) {
-          setForbidden(true);
-        }
-        setError(parseApiError(err, "Không thể tải nội dung bài học.").message);
-      } finally {
-        if (mounted) {
-          setLoading(false);
-        }
       }
-    }
 
-    void loadLesson();
+      void loadLesson();
+    }, 0);
+
     return () => {
       mounted = false;
+      window.clearTimeout(timer);
     };
   }, [lessonIdNum]);
 
@@ -326,12 +336,177 @@ export default function LearnLessonPage() {
             )}
           </div>
 
+          {lesson.lessonObjectives && (
+            <section className="liquid-glass rounded-lg p-5">
+              <h2 className="font-heading text-base font-semibold text-slate-900">
+                Mục tiêu đạt được của bài học
+              </h2>
+              <ul className="mt-2.5 space-y-1.5 text-sm leading-relaxed text-slate-700">
+                {lesson.lessonObjectives
+                  .split(/\r?\n/)
+                  .map((line) => line.trim())
+                  .filter(Boolean)
+                  .map((line, idx) => (
+                    <li key={idx} className="flex items-start gap-2.5">
+                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-700" />
+                      <span>{line}</span>
+                    </li>
+                  ))}
+              </ul>
+            </section>
+          )}
+
           {lesson.lessonDescription && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-              <h2 className="text-sm font-bold text-slate-900">Mô tả bài học</h2>
+            <section className="liquid-glass rounded-lg p-5">
+              <h2 className="font-heading text-base font-semibold text-slate-900">
+                Nội dung học
+              </h2>
               <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-700">
                 {lesson.lessonDescription}
               </p>
+            </section>
+          )}
+
+          {lesson.lessonQuestions && lesson.lessonQuestions.length > 0 && (
+            <section className="liquid-glass overflow-hidden rounded-lg">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/75 px-5 py-3.5">
+                <div>
+                  <h2 className="font-heading text-base font-semibold text-slate-900">
+                    Câu hỏi ôn tập bài học ({lesson.lessonQuestions.length})
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-700">
+                    Chọn đáp án và kiểm tra ngay kiến thức vừa học trong bài.
+                  </p>
+                </div>
+              </div>
+
+              <div className="divide-y divide-slate-200/75">
+                {lesson.lessonQuestions.map((q, qIdx) => {
+                  const picked = selectedAnswers[q.questionId];
+                  const isChecked = Boolean(checkedQuestions[q.questionId]);
+                  const isCorrect = picked === q.correctAnswer;
+
+                  return (
+                    <div key={q.questionId} className="space-y-3 px-5 py-4">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-semibold text-slate-700">
+                          Câu {qIdx + 1}
+                        </span>
+                        <span className="rounded bg-blue-50 px-2 py-0.5 text-[11px] font-semibold tracking-[0.06em] text-blue-700 uppercase">
+                          {q.topic}
+                        </span>
+                      </div>
+
+                      <p className="text-sm font-medium leading-relaxed text-slate-900">
+                        {q.content}
+                      </p>
+
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {(["A", "B", "C", "D"] as const).map((optKey) => {
+                          const optText = q.options[optKey];
+                          if (!optText) return null;
+                          const isSelected = picked === optKey;
+                          const showRight = isChecked && optKey === q.correctAnswer;
+                          const showWrong = isChecked && isSelected && optKey !== q.correctAnswer;
+
+                          return (
+                            <button
+                              key={optKey}
+                              type="button"
+                              onClick={() => {
+                                setSelectedAnswers((prev) => ({ ...prev, [q.questionId]: optKey }));
+                                if (isChecked) {
+                                  setCheckedQuestions((prev) => ({
+                                    ...prev,
+                                    [q.questionId]: false,
+                                  }));
+                                }
+                              }}
+                              className={`flex min-h-11 items-start gap-2.5 rounded-md border px-3.5 py-2.5 text-left text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                                showRight
+                                  ? "border-emerald-500 bg-emerald-50/90 text-slate-900"
+                                  : showWrong
+                                    ? "border-red-600 bg-red-50/90 text-slate-900"
+                                    : isSelected
+                                      ? "border-blue-700 bg-blue-50/90 text-slate-900"
+                                      : "border-slate-200 bg-white/80 text-slate-700 hover:border-blue-700/40 hover:bg-white"
+                              }`}
+                            >
+                              <span
+                                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded font-mono text-xs font-bold ${
+                                  showRight
+                                    ? "bg-emerald-500 text-white"
+                                    : showWrong
+                                      ? "bg-red-600 text-white"
+                                      : isSelected
+                                        ? "bg-blue-700 text-white"
+                                        : "bg-slate-100 text-slate-700"
+                                }`}
+                              >
+                                {optKey}
+                              </span>
+                              <span className="leading-snug">{optText}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="text-xs">
+                          {isChecked && (
+                            <span
+                              className={`font-semibold ${
+                                isCorrect ? "text-emerald-700" : "text-red-600"
+                              }`}
+                            >
+                              {isCorrect
+                                ? "Chính xác!"
+                                : `Chưa đúng. Đáp án đúng là ${q.correctAnswer}.`}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {isChecked && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedAnswers((prev) => {
+                                  const next = { ...prev };
+                                  delete next[q.questionId];
+                                  return next;
+                                });
+                                setCheckedQuestions((prev) => ({
+                                  ...prev,
+                                  [q.questionId]: false,
+                                }));
+                              }}
+                              className="h-9 rounded-md border border-slate-200 bg-white/85 px-3 text-xs font-semibold text-slate-900 transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                            >
+                              Làm lại
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={!picked}
+                            onClick={() =>
+                              setCheckedQuestions((prev) => ({ ...prev, [q.questionId]: true }))
+                            }
+                            className="h-9 rounded-md bg-blue-700 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Kiểm tra đáp án
+                          </button>
+                        </div>
+                      </div>
+
+                      {isChecked && q.explanation && (
+                        <p className="border-l-2 border-blue-700 pl-3 text-xs leading-relaxed text-slate-700">
+                          <strong className="text-slate-900">Giải thích:</strong> {q.explanation}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </section>
           )}
 

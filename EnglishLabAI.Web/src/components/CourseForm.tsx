@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import { COURSE_LEVELS, parseApiError } from "@/lib/format";
+import { categoryService } from "@/services";
 import type {
   AdminCourseDetailResponse,
   AdminUpsertCourseRequest,
+  CategoryDetailItemResponse,
   CourseStatus,
   VideoSourceType,
 } from "@/types";
@@ -24,6 +26,10 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
   const [description, setDescription] = useState(initialData?.description ?? "");
   const [objectives, setObjectives] = useState(initialData?.objectives ?? "");
   const [level, setLevel] = useState(initialData?.level ?? "Beginner");
+  const [programDetailId, setProgramDetailId] = useState<string>(
+    initialData?.programDetailId ? String(initialData.programDetailId) : "",
+  );
+  const [programs, setPrograms] = useState<CategoryDetailItemResponse[]>([]);
   const [price, setPrice] = useState(String(initialData?.price ?? 0));
   const [status, setStatus] = useState<CourseStatus>(initialData?.status ?? "Draft");
   const [thumbnailUrl] = useState(initialData?.thumbnailUrl ?? "");
@@ -37,6 +43,21 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
   const [submitting, setSubmitting] = useState(false);
   const [errorInfo, setErrorInfo] = useState<{ message: string; details: string[] } | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    categoryService
+      .getPublicDetailsByCode("COURSE_PROGRAM")
+      .then((items) => {
+        if (active) setPrograms(items);
+      })
+      .catch(() => {
+        // Giữ nguyên danh sách rỗng nếu chưa có danh mục chương trình học
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setSubmitting(true);
@@ -49,6 +70,7 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
         description: description.trim() || null,
         objectives: objectives.trim() || null,
         level,
+        programDetailId: programDetailId ? Number(programDetailId) : null,
         price: Number(price) || 0,
         thumbnailUrl: thumbnailUrl || null,
         thumbnailFile,
@@ -135,6 +157,31 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
         </div>
 
         <div className="space-y-4">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              Chương trình học
+            </label>
+            <select
+              value={programDetailId}
+              onChange={(e) => setProgramDetailId(e.target.value)}
+              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3 text-sm text-slate-900 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+            >
+              <option value="">-- Chưa gắn chương trình học --</option>
+              {programs.map((prog) => (
+                <option key={prog.categoryDetailId} value={prog.categoryDetailId}>
+                  {prog.name}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-slate-700">
+              Quản lý chương trình học (Ôn TOEIC, IELTS 5.5 – 7.5...) tại mục{" "}
+              <Link href="/admin/programs" className="font-medium text-blue-700 hover:underline">
+                Quản lý chương trình học
+              </Link>
+              .
+            </p>
+          </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">Trình độ *</label>
             <select

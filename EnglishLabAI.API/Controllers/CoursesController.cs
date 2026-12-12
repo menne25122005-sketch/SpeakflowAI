@@ -23,11 +23,13 @@ public class CoursesController : ControllerBase
     public async Task<IActionResult> GetCatalog(
         [FromQuery] string? search,
         [FromQuery] string? level,
+        [FromQuery] int? programDetailId,
         CancellationToken cancellationToken)
     {
         var catalog = await _learningService.GetPublishedCatalogAsync(
             search,
             level,
+            programDetailId,
             User.TryGetUserId(),
             cancellationToken);
 

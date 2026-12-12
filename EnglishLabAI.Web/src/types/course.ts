@@ -13,6 +13,9 @@ export interface PublicCourseCardResponse {
   slug: string;
   description: string | null;
   level: string;
+  programDetailId?: number | null;
+  programCode?: string | null;
+  programName?: string | null;
   price: number;
   thumbnailUrl: string | null;
   lessonCount: number;
@@ -23,12 +26,15 @@ export interface PublicCourseCardResponse {
 export interface CourseCatalogResponse {
   search: string | null;
   levelFilter: string | null;
+  programDetailId?: number | null;
   courses: PublicCourseCardResponse[];
 }
 
 export interface PublicLessonSummaryResponse {
   lessonId: number;
   title: string;
+  objectives?: string | null;
+  questionCount?: number;
   durationSeconds: number;
   isPreview: boolean;
   canAccess: boolean;
@@ -49,6 +55,9 @@ export interface PublicCourseDetailResponse {
   description: string | null;
   objectives: string | null;
   level: string;
+  programDetailId?: number | null;
+  programCode?: string | null;
+  programName?: string | null;
   price: number;
   thumbnailUrl: string | null;
   previewVideoUrl: string | null;
@@ -63,6 +72,7 @@ export interface PublicCourseDetailResponse {
 export interface PublicCourseCatalogQuery {
   search?: string;
   level?: string;
+  programDetailId?: number;
 }
 
 // ============================================================================
@@ -73,6 +83,7 @@ export interface AdminCourseListQuery {
   search?: string;
   statusFilter?: CourseStatus | "";
   levelFilter?: string;
+  programDetailId?: number;
 }
 
 export interface AdminCourseListItemResponse {
@@ -81,6 +92,9 @@ export interface AdminCourseListItemResponse {
   slug: string;
   description?: string | null;
   level: string;
+  programDetailId?: number | null;
+  programCode?: string | null;
+  programName?: string | null;
   price: number;
   thumbnailUrl: string | null;
   status: CourseStatus;
@@ -100,6 +114,9 @@ export interface AdminCourseDetailResponse {
   description: string | null;
   objectives: string | null;
   level: string;
+  programDetailId?: number | null;
+  programCode?: string | null;
+  programName?: string | null;
   price: number;
   thumbnailUrl: string | null;
   previewVideoType: VideoSourceType | null;
@@ -128,6 +145,7 @@ export interface AdminUpsertCourseRequest {
   description?: string | null;
   objectives?: string | null;
   level: string;
+  programDetailId?: number | null;
   price: number;
   thumbnailUrl?: string | null;
   thumbnailFile?: File | null;
@@ -154,6 +172,8 @@ export interface AdminLessonItemResponse {
   lessonId: number;
   sectionId: number;
   title: string;
+  description?: string | null;
+  objectives?: string | null;
   videoSourceType: VideoSourceType;
   videoUrl: string | null;
   durationSeconds: number;
@@ -163,6 +183,7 @@ export interface AdminLessonItemResponse {
   isActive: boolean;
   hasProgressRecords: boolean;
   resourceCount: number;
+  questionCount?: number;
   resources: AdminResourceItemResponse[];
 }
 
@@ -215,6 +236,7 @@ export interface AdminLessonDetailResponse {
   sectionId: number;
   title: string;
   description: string | null;
+  objectives?: string | null;
   transcriptText: string | null;
   videoSourceType: VideoSourceType;
   videoUrl: string | null;
@@ -224,6 +246,7 @@ export interface AdminLessonDetailResponse {
   isCountedForProgress: boolean;
   isActive: boolean;
   isStructureLocked: boolean;
+  questionCount?: number;
   availableSections: AdminSectionOptionDto[];
 }
 
@@ -231,6 +254,7 @@ export interface AdminUpsertLessonRequest {
   sectionId: number;
   title: string;
   description?: string | null;
+  objectives?: string | null;
   transcriptText?: string | null;
   videoSourceType: VideoSourceType;
   videoUrl?: string | null;

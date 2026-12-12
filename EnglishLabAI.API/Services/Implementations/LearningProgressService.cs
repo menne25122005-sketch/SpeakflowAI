@@ -26,6 +26,7 @@ public class LearningProgressService : ILearningProgressService
     public async Task<CourseCatalogResponse> GetPublishedCatalogAsync(
         string? search,
         string? levelFilter,
+        int? programDetailId,
         int? currentUserId,
         CancellationToken cancellationToken = default)
     {
@@ -47,6 +48,11 @@ public class LearningProgressService : ILearningProgressService
             query = query.Where(c => c.Level == level);
         }
 
+        if (programDetailId.HasValue)
+        {
+            query = query.Where(c => c.ProgramDetailId == programDetailId.Value);
+        }
+
         var enrolledCourseIds = currentUserId.HasValue
             ? (await _dbContext.Enrollments
                 .AsNoTracking()
@@ -64,6 +70,9 @@ public class LearningProgressService : ILearningProgressService
                 Slug = c.Slug,
                 Description = c.Description,
                 Level = c.Level,
+                ProgramDetailId = c.ProgramDetailId,
+                ProgramCode = c.ProgramDetail != null ? c.ProgramDetail.Code : null,
+                ProgramName = c.ProgramDetail != null ? c.ProgramDetail.Name : null,
                 Price = c.Price,
                 ThumbnailUrl = c.ThumbnailUrl,
                 LessonCount = c.Sections
@@ -87,6 +96,7 @@ public class LearningProgressService : ILearningProgressService
         {
             Search = search,
             LevelFilter = levelFilter,
+            ProgramDetailId = programDetailId,
             Courses = courses
         };
     }
@@ -98,6 +108,7 @@ public class LearningProgressService : ILearningProgressService
     {
         var query = _dbContext.Courses
             .AsNoTracking()
+            .Include(c => c.ProgramDetail)
             .Include(c => c.Sections)
                 .ThenInclude(s => s.Lessons);
 
@@ -156,6 +167,15 @@ public class LearningProgressService : ILearningProgressService
             continueLessonId = lastAccessed?.LessonId;
         }
 
+        var allCourseLessonIds = course.Sections.SelectMany(s => s.Lessons).Select(l => l.LessonId).ToList();
+        var questionCountsByLesson = allCourseLessonIds.Count == 0
+            ? new Dictionary<int, int>()
+            : await _dbContext.Questions
+                .AsNoTracking()
+                .Where(q => q.SourceLessonId != null && allCourseLessonIds.Contains(q.SourceLessonId.Value) && q.Status == "Active")
+                .GroupBy(q => q.SourceLessonId!.Value)
+                .ToDictionaryAsync(g => g.Key, g => g.Count(), cancellationToken);
+
         var visibleSections = new List<PublicSectionResponse>();
 
         foreach (var section in course.Sections.OrderBy(s => s.SortOrder).ThenBy(s => s.SectionId))
@@ -187,6 +207,8 @@ public class LearningProgressService : ILearningProgressService
                 {
                     LessonId = lesson.LessonId,
                     Title = lesson.Title,
+                    Objectives = lesson.Objectives,
+                    QuestionCount = questionCountsByLesson.GetValueOrDefault(lesson.LessonId, 0),
                     DurationSeconds = lesson.DurationSeconds,
                     IsPreview = lesson.IsPreview,
                     CanAccess = isEnrolled || lesson.IsPreview,
@@ -222,6 +244,9 @@ public class LearningProgressService : ILearningProgressService
             Description = course.Description,
             Objectives = course.Objectives,
             Level = course.Level,
+            ProgramDetailId = course.ProgramDetailId,
+            ProgramCode = course.ProgramDetail?.Code,
+            ProgramName = course.ProgramDetail?.Name,
             Price = course.Price,
             ThumbnailUrl = course.ThumbnailUrl,
             PreviewVideoType = course.PreviewVideoType,
@@ -243,6 +268,8 @@ public class LearningProgressService : ILearningProgressService
         // Học viên cũ vẫn truy cập được khóa học dù Course.Status == 'Hidden'
         var enrollments = await _dbContext.Enrollments
             .AsNoTracking()
+            .Include(e => e.Course)
+                .ThenInclude(c => c.ProgramDetail)
             .Include(e => e.Course)
                 .ThenInclude(c => c.Sections)
                     .ThenInclude(s => s.Lessons)
@@ -312,6 +339,8 @@ public class LearningProgressService : ILearningProgressService
                 Title = course.Title,
                 Slug = course.Slug,
                 Level = course.Level,
+                ProgramDetailId = course.ProgramDetailId,
+                ProgramName = course.ProgramDetail?.Name,
                 ThumbnailUrl = course.ThumbnailUrl,
                 CourseStatus = course.Status,
                 CompletedLessons = completedRequired,
@@ -487,6 +516,12 @@ public class LearningProgressService : ILearningProgressService
         var totalRequired = requiredProgresses.Count;
         var courseProgressPercent = CalculateCourseProgressPercent(completedRequired, totalRequired);
 
+        var lessonQuestions = await _dbContext.Questions
+            .AsNoTracking()
+            .Where(q => q.SourceLessonId == lesson.LessonId && q.Status == "Active")
+            .OrderBy(q => q.QuestionId)
+            .ToListAsync(cancellationToken);
+
         var dto = new LearnLessonResponse
         {
             CourseId = course.CourseId,
@@ -497,6 +532,7 @@ public class LearningProgressService : ILearningProgressService
             CurrentLessonId = lesson.LessonId,
             LessonTitle = lesson.Title,
             LessonDescription = lesson.Description,
+            LessonObjectives = lesson.Objectives,
             VideoSourceType = lesson.VideoSourceType,
             VideoUrl = lesson.VideoUrl,
             YouTubeVideoId = lesson.VideoSourceType == "YouTube"
@@ -520,6 +556,17 @@ public class LearningProgressService : ILearningProgressService
                     FileUrl = r.FileUrl,
                     ResourceType = r.ResourceType,
                     FileSizeBytes = r.FileSizeBytes
+                })
+                .ToList(),
+            LessonQuestions = lessonQuestions
+                .Select(q => new LearnLessonQuestionResponse
+                {
+                    QuestionId = q.QuestionId,
+                    Topic = q.Topic,
+                    Content = q.Content,
+                    Options = QuestionOptionsHelper.ParseOptions(q.OptionsJson),
+                    CorrectAnswer = q.CorrectAnswer,
+                    Explanation = q.Explanation
                 })
                 .ToList(),
             Sections = sidebarSections

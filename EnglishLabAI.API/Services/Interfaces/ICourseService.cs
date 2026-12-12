@@ -15,6 +15,7 @@ public interface ICourseService
         string? search,
         string? statusFilter,
         string? levelFilter,
+        int? programDetailId = null,
         CancellationToken cancellationToken = default);
 
     Task<AdminCourseDetailResponse?> GetCourseDetailForAdminAsync(int courseId, CancellationToken cancellationToken = default);

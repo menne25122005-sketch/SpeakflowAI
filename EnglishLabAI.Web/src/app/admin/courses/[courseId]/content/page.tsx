@@ -51,6 +51,7 @@ interface LessonModalState {
   sectionId: number;
   title: string;
   description: string;
+  objectives: string;
   transcriptText: string;
   videoSourceType: VideoSourceType;
   videoUrl: string;
@@ -252,6 +253,7 @@ export default function AdminCourseContentPage() {
       sectionId,
       title: "",
       description: "",
+      objectives: "",
       transcriptText: "",
       videoSourceType: "Upload",
       videoUrl: "",
@@ -276,6 +278,7 @@ export default function AdminCourseContentPage() {
         sectionId: detail.sectionId,
         title: detail.title,
         description: detail.description ?? "",
+        objectives: detail.objectives ?? "",
         transcriptText: detail.transcriptText ?? "",
         videoSourceType: detail.videoSourceType,
         videoUrl: detail.videoUrl ?? "",
@@ -327,6 +330,7 @@ export default function AdminCourseContentPage() {
         sectionId: lessonModal.sectionId,
         title: lessonModal.title.trim(),
         description: lessonModal.description.trim() || null,
+        objectives: lessonModal.objectives.trim() || null,
         transcriptText: lessonModal.transcriptText.trim() || null,
         videoSourceType: lessonModal.videoSourceType,
         videoUrl:
@@ -721,13 +725,22 @@ export default function AdminCourseContentPage() {
                           {lesson.hasProgressRecords && (
                             <AdminBadge variant="sky">Có tiến độ HV</AdminBadge>
                           )}
+                          <AdminBadge variant={(lesson.questionCount ?? 0) > 0 ? "amber" : "neutral"}>
+                            {lesson.questionCount ?? 0} câu hỏi
+                          </AdminBadge>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Link
+                            href={`/admin/questions?courseId=${content.courseId}&lessonId=${lesson.lessonId}`}
+                            className="inline-flex h-9 items-center rounded-md border border-slate-200 bg-white/85 px-2.5 text-xs font-semibold text-slate-800 transition-colors hover:border-blue-700/40 hover:text-blue-700 sm:h-7"
+                          >
+                            Câu hỏi ({lesson.questionCount ?? 0})
+                          </Link>
+                          <Link
                             href={`/learn/${content.courseId}/${lesson.lessonId}`}
                             target="_blank"
-                            className="inline-flex h-7 items-center gap-1 rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100"
+                            className="inline-flex h-9 items-center gap-1 rounded-md border border-blue-200 bg-blue-50/80 px-2.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100 sm:h-7"
                           >
                             <IconExternalLink className="h-3 w-3" />
                             <span>Xem thử</span>
@@ -776,6 +789,24 @@ export default function AdminCourseContentPage() {
                           )}
                         </div>
                       </div>
+
+                      {/* Mục tiêu & nội dung ngắn của bài học */}
+                      {(lesson.objectives || lesson.description) && (
+                        <div className="ml-4 space-y-1 border-l-2 border-blue-700/30 pl-3 text-xs text-slate-700">
+                          {lesson.objectives && (
+                            <p className="line-clamp-2">
+                              <strong className="text-slate-900">Mục tiêu đạt được:</strong>{" "}
+                              {lesson.objectives.replace(/\n+/g, " · ")}
+                            </p>
+                          )}
+                          {lesson.description && (
+                            <p className="line-clamp-2">
+                              <strong className="text-slate-900">Nội dung học:</strong>{" "}
+                              {lesson.description}
+                            </p>
+                          )}
+                        </div>
+                      )}
 
                       {/* Resources List */}
                       {lesson.resources.length > 0 && (
@@ -1065,13 +1096,26 @@ export default function AdminCourseContentPage() {
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                Mô tả bài học
+                Mục tiêu đạt được của bài học (mỗi mục tiêu 1 dòng)
+              </label>
+              <textarea
+                rows={2}
+                value={lessonModal.objectives}
+                onChange={(e) => setLessonModal({ ...lessonModal, objectives: e.target.value })}
+                placeholder={"VD: Nắm chắc cấu trúc câu hỏi Part 5 TOEIC\nGiải đúng 80% câu hỏi luyện tập cuối bài"}
+                className="w-full rounded-md border border-slate-200 bg-white/90 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Nội dung học / Mô tả bài học
               </label>
               <textarea
                 rows={2}
                 value={lessonModal.description}
                 onChange={(e) => setLessonModal({ ...lessonModal, description: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+                className="w-full rounded-md border border-slate-200 bg-white/90 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
               />
             </div>
 

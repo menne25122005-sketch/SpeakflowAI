@@ -30,9 +30,10 @@ public class AdminCoursesController : ControllerBase
         [FromQuery] string? search,
         [FromQuery] string? statusFilter,
         [FromQuery] string? levelFilter,
+        [FromQuery] int? programDetailId,
         CancellationToken cancellationToken)
     {
-        var items = await _courseService.GetCoursesForAdminAsync(search, statusFilter, levelFilter, cancellationToken);
+        var items = await _courseService.GetCoursesForAdminAsync(search, statusFilter, levelFilter, programDetailId, cancellationToken);
         return Ok(items);
     }
 

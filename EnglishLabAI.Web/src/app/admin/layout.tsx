@@ -21,6 +21,7 @@ import {
   IconMenu,
   IconOrders,
   IconPanelLeft,
+  IconPrograms,
   IconQuestionBank,
   IconQuiz,
   IconShield,
@@ -55,6 +56,11 @@ const NAV_GROUPS: NavGroup[] = [
         label: "Dashboard tổng quan",
         exact: true,
         icon: (p) => <IconDashboard {...p} />,
+      },
+      {
+        href: "/admin/programs",
+        label: "Quản lý chương trình học",
+        icon: (p) => <IconPrograms {...p} />,
       },
       {
         href: "/admin/courses",
@@ -131,6 +137,9 @@ function buildBreadcrumbs(pathname: string): { title: string; crumbs: Breadcrumb
 
   if (pathname === "/admin") {
     return { title: "Dashboard tổng quan", crumbs: [base, { label: "Tổng quan" }] };
+  }
+  if (pathname === "/admin/programs") {
+    return { title: "Quản lý chương trình học", crumbs: [base, { label: "Chương trình học" }] };
   }
   if (pathname === "/admin/courses") {
     return { title: "Quản lý khóa học", crumbs: [base, { label: "Khóa học" }] };

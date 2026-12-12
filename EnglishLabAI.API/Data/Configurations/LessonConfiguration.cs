@@ -24,6 +24,10 @@ public class LessonConfiguration : IEntityTypeConfiguration<Lesson>
             .HasColumnType("text")
             .IsRequired(false);
 
+        builder.Property(l => l.Objectives)
+            .HasColumnType("text")
+            .IsRequired(false);
+
         builder.Property(l => l.TranscriptText)
             .HasColumnType("text")
             .IsRequired(false);

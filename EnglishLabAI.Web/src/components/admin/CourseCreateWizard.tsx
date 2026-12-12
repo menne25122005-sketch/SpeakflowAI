@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import {
@@ -32,12 +32,13 @@ import {
   parseApiError,
   readVideoDurationSeconds,
 } from "@/lib/format";
-import { courseService } from "@/services";
+import { categoryService, courseService } from "@/services";
 import type {
   AdminCourseContentResponse,
   AdminCourseDetailResponse,
   AdminLessonItemResponse,
   AdminSectionItemResponse,
+  CategoryDetailItemResponse,
   ResourceType,
   VideoSourceType,
 } from "@/types";
@@ -58,6 +59,7 @@ interface LessonModalState {
   sectionId: number;
   title: string;
   description: string;
+  objectives: string;
   transcriptText: string;
   videoSourceType: VideoSourceType;
   videoUrl: string;
@@ -125,7 +127,9 @@ function extractYouTubeId(url: string | null | undefined): string | null {
 
 export function CourseCreateWizard() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const toast = useAdminToast();
+  const initialProgramDetailId = searchParams?.get("programDetailId") ?? "";
 
   const [currentStep, setCurrentStep] = useState<WizardStep>(1);
   const [courseId, setCourseId] = useState<number | null>(null);
@@ -139,6 +143,8 @@ export function CourseCreateWizard() {
   const [description, setDescription] = useState("");
   const [objectives, setObjectives] = useState("");
   const [level, setLevel] = useState<string>("Beginner");
+  const [programDetailId, setProgramDetailId] = useState<string>(initialProgramDetailId);
+  const [programs, setPrograms] = useState<CategoryDetailItemResponse[]>([]);
   const [price, setPrice] = useState("0");
   const [thumbnailUrl, setThumbnailUrl] = useState("");
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
@@ -151,7 +157,17 @@ export function CourseCreateWizard() {
 
   const objectUrlRef = useRef<string | null>(null);
   useEffect(() => {
+    let active = true;
+    categoryService
+      .getPublicDetailsByCode("COURSE_PROGRAM")
+      .then((items) => {
+        if (active) setPrograms(items);
+      })
+      .catch(() => {
+        // Không làm gián đoạn wizard nếu chưa cấu hình chương trình học
+      });
     return () => {
+      active = false;
       if (objectUrlRef.current) {
         URL.revokeObjectURL(objectUrlRef.current);
       }
@@ -238,6 +254,7 @@ export function CourseCreateWizard() {
       description: description.trim() || null,
       objectives: objectives.trim() || null,
       level,
+      programDetailId: programDetailId ? Number(programDetailId) : null,
       price: Math.max(0, Number(price) || 0),
       thumbnailUrl: thumbnailUrl || null,
       thumbnailFile,
@@ -381,6 +398,7 @@ export function CourseCreateWizard() {
       sectionId,
       title: "",
       description: "",
+      objectives: "",
       transcriptText: "",
       videoSourceType: "Upload",
       videoUrl: "",
@@ -404,6 +422,7 @@ export function CourseCreateWizard() {
         sectionId: detail.sectionId,
         title: detail.title,
         description: detail.description ?? "",
+        objectives: detail.objectives ?? "",
         transcriptText: detail.transcriptText ?? "",
         videoSourceType: detail.videoSourceType,
         videoUrl: detail.videoUrl ?? "",
@@ -447,6 +466,7 @@ export function CourseCreateWizard() {
         sectionId: lessonModal.sectionId,
         title: lessonModal.title.trim(),
         description: lessonModal.description.trim() || null,
+        objectives: lessonModal.objectives.trim() || null,
         transcriptText: lessonModal.transcriptText.trim() || null,
         videoSourceType: lessonModal.videoSourceType,
         videoUrl:
@@ -488,6 +508,7 @@ export function CourseCreateWizard() {
         sectionId: detail.sectionId,
         title: detail.title,
         description: detail.description,
+        objectives: detail.objectives ?? null,
         transcriptText: detail.transcriptText,
         videoSourceType: detail.videoSourceType,
         videoUrl: detail.videoUrl,
@@ -538,6 +559,7 @@ export function CourseCreateWizard() {
           sectionId: currentDetail.sectionId,
           title: currentDetail.title,
           description: currentDetail.description,
+          objectives: currentDetail.objectives ?? null,
           transcriptText: currentDetail.transcriptText,
           videoSourceType: currentDetail.videoSourceType,
           videoUrl: currentDetail.videoUrl,
@@ -552,6 +574,7 @@ export function CourseCreateWizard() {
           sectionId: neighborDetail.sectionId,
           title: neighborDetail.title,
           description: neighborDetail.description,
+          objectives: neighborDetail.objectives ?? null,
           transcriptText: neighborDetail.transcriptText,
           videoSourceType: neighborDetail.videoSourceType,
           videoUrl: neighborDetail.videoUrl,
@@ -879,6 +902,23 @@ export function CourseCreateWizard() {
 
               {/* Right 1 col */}
               <div className="space-y-4">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Chương trình học
+                  </label>
+                  <AdminSelect
+                    value={programDetailId}
+                    onChange={(e) => setProgramDetailId(e.target.value)}
+                  >
+                    <option value="">-- Chưa gắn chương trình học --</option>
+                    {programs.map((prog) => (
+                      <option key={prog.categoryDetailId} value={prog.categoryDetailId}>
+                        {prog.name}
+                      </option>
+                    ))}
+                  </AdminSelect>
+                </div>
+
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                     Trình độ *
@@ -2085,13 +2125,26 @@ export function CourseCreateWizard() {
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                Mô tả bài học
+                Mục tiêu đạt được của bài học (mỗi mục tiêu 1 dòng)
+              </label>
+              <textarea
+                rows={2}
+                value={lessonModal.objectives}
+                onChange={(e) => setLessonModal({ ...lessonModal, objectives: e.target.value })}
+                placeholder={"VD: Phân biệt cách dùng thì Hiện tại đơn và Hiện tại tiếp diễn\nÁp dụng làm đúng ít nhất 80% câu hỏi Part 5 TOEIC"}
+                className="w-full rounded-md border border-slate-200 bg-white/90 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Nội dung bài học / Mô tả
               </label>
               <textarea
                 rows={2}
                 value={lessonModal.description}
                 onChange={(e) => setLessonModal({ ...lessonModal, description: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+                className="w-full rounded-md border border-slate-200 bg-white/90 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
               />
             </div>
 

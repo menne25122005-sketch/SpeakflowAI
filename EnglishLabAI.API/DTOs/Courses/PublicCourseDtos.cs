@@ -7,6 +7,9 @@ public class PublicCourseCardResponse
     public string Slug { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string Level { get; set; } = string.Empty;
+    public int? ProgramDetailId { get; set; }
+    public string? ProgramCode { get; set; }
+    public string? ProgramName { get; set; }
     public decimal Price { get; set; }
     public string? ThumbnailUrl { get; set; }
     public int LessonCount { get; set; }
@@ -18,6 +21,7 @@ public class CourseCatalogResponse
 {
     public string? Search { get; set; }
     public string? LevelFilter { get; set; }
+    public int? ProgramDetailId { get; set; }
     public List<PublicCourseCardResponse> Courses { get; set; } = new();
 }
 
@@ -29,6 +33,9 @@ public class PublicCourseDetailResponse
     public string? Description { get; set; }
     public string? Objectives { get; set; }
     public string Level { get; set; } = string.Empty;
+    public int? ProgramDetailId { get; set; }
+    public string? ProgramCode { get; set; }
+    public string? ProgramName { get; set; }
     public decimal Price { get; set; }
     public string? ThumbnailUrl { get; set; }
     public string? PreviewVideoUrl { get; set; }
@@ -52,6 +59,8 @@ public class PublicLessonSummaryResponse
 {
     public int LessonId { get; set; }
     public string Title { get; set; } = string.Empty;
+    public string? Objectives { get; set; }
+    public int QuestionCount { get; set; }
     public int DurationSeconds { get; set; }
     public bool IsPreview { get; set; }
     public bool CanAccess { get; set; }

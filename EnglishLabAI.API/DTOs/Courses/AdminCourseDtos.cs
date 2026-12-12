@@ -10,6 +10,9 @@ public class AdminCourseListItemResponse
     public string Slug { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string Level { get; set; } = string.Empty;
+    public int? ProgramDetailId { get; set; }
+    public string? ProgramCode { get; set; }
+    public string? ProgramName { get; set; }
     public decimal Price { get; set; }
     public string? ThumbnailUrl { get; set; }
     public string Status { get; set; } = string.Empty;
@@ -30,6 +33,9 @@ public class AdminCourseDetailResponse
     public string? Description { get; set; }
     public string? Objectives { get; set; }
     public string Level { get; set; } = string.Empty;
+    public int? ProgramDetailId { get; set; }
+    public string? ProgramCode { get; set; }
+    public string? ProgramName { get; set; }
     public decimal Price { get; set; }
     public string? ThumbnailUrl { get; set; }
     public string? PreviewVideoType { get; set; }
@@ -68,6 +74,8 @@ public class AdminUpsertCourseRequest
     [Required(ErrorMessage = "Vui lòng chọn trình độ.")]
     [StringLength(50, ErrorMessage = "Trình độ không được vượt quá 50 ký tự.")]
     public string Level { get; set; } = "Beginner";
+
+    public int? ProgramDetailId { get; set; }
 
     [Range(0, 100000000, ErrorMessage = "Giá bán phải lớn hơn hoặc bằng 0.")]
     public decimal Price { get; set; } = 0m;
@@ -126,6 +134,8 @@ public class AdminLessonItemResponse
     public int LessonId { get; set; }
     public int SectionId { get; set; }
     public string Title { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? Objectives { get; set; }
     public string VideoSourceType { get; set; } = string.Empty;
     public string? VideoUrl { get; set; }
     public int DurationSeconds { get; set; }
@@ -135,6 +145,7 @@ public class AdminLessonItemResponse
     public bool IsActive { get; set; }
     public bool HasProgressRecords { get; set; }
     public int ResourceCount { get; set; }
+    public int QuestionCount { get; set; }
     public List<AdminResourceItemResponse> Resources { get; set; } = new();
 }
 
@@ -184,6 +195,7 @@ public class AdminLessonDetailResponse
     public int SectionId { get; set; }
     public string Title { get; set; } = string.Empty;
     public string? Description { get; set; }
+    public string? Objectives { get; set; }
     public string? TranscriptText { get; set; }
     public string VideoSourceType { get; set; } = string.Empty;
     public string? VideoUrl { get; set; }
@@ -193,6 +205,7 @@ public class AdminLessonDetailResponse
     public bool IsCountedForProgress { get; set; }
     public bool IsActive { get; set; }
     public bool IsStructureLocked { get; set; }
+    public int QuestionCount { get; set; }
     public List<AdminSectionOptionDto> AvailableSections { get; set; } = new();
 }
 
@@ -207,6 +220,7 @@ public class AdminUpsertLessonRequest
     public string Title { get; set; } = string.Empty;
 
     public string? Description { get; set; }
+    public string? Objectives { get; set; }
     public string? TranscriptText { get; set; }
 
     [Required(ErrorMessage = "Vui lòng chọn nguồn video.")]

@@ -34,6 +34,7 @@ function toCourseFormData(payload: AdminUpsertCourseRequest): FormData {
   appendOptional(formData, "Description", payload.description);
   appendOptional(formData, "Objectives", payload.objectives);
   formData.append("Level", payload.level);
+  appendOptional(formData, "ProgramDetailId", payload.programDetailId);
   formData.append("Price", String(payload.price));
   appendOptional(formData, "ThumbnailUrl", payload.thumbnailUrl);
   if (payload.thumbnailFile) {
@@ -53,6 +54,7 @@ function toLessonFormData(payload: AdminUpsertLessonRequest): FormData {
   formData.append("SectionId", String(payload.sectionId));
   formData.append("Title", payload.title);
   appendOptional(formData, "Description", payload.description);
+  appendOptional(formData, "Objectives", payload.objectives);
   appendOptional(formData, "TranscriptText", payload.transcriptText);
   formData.append("VideoSourceType", payload.videoSourceType);
   appendOptional(formData, "VideoUrl", payload.videoUrl);
@@ -87,6 +89,7 @@ export const courseService = {
     const qs = buildQueryString({
       search: query?.search,
       level: query?.level,
+      programDetailId: query?.programDetailId,
     });
     return apiClient.get<CourseCatalogResponse>(`${PUBLIC_COURSES_BASE}${qs}`);
   },
@@ -106,6 +109,7 @@ export const courseService = {
       search: query?.search,
       statusFilter: query?.statusFilter,
       levelFilter: query?.levelFilter,
+      programDetailId: query?.programDetailId,
     });
     return apiClient.get<AdminCourseListItemResponse[]>(`${ADMIN_COURSES_BASE}${qs}`);
   },

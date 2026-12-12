@@ -11,9 +11,9 @@ public static class DbInitializer
     public const string DefaultAdminFullName = "Quản trị viên SpeakFlow AI";
 
     /// <summary>
-    /// Khởi tạo dữ liệu mặc định (idempotent — chỉ tạo nếu chưa tồn tại):
+    /// Khởi tạo dữ liệu mặc định (idempotent — chỉ tạo những mục chưa tồn tại):
     /// 1. Tài khoản Admin mặc định (mật khẩu băm PBKDF2 theo NFR-01).
-    /// 2. Bộ danh mục và danh mục chi tiết chuẩn cho hệ thống LMS.
+    /// 2. Bộ danh mục và danh mục chi tiết chuẩn (bao gồm Chương trình học: Ôn TOEIC, IELTS 5.5 – 7.5...).
     /// </summary>
     public static async Task SeedAsync(IServiceProvider serviceProvider)
     {
@@ -66,21 +66,74 @@ public static class DbInitializer
         ApplicationDbContext dbContext,
         ILogger logger)
     {
-        if (await dbContext.Categories.AsNoTracking().AnyAsync())
-        {
-            return;
-        }
+        var existingCodes = (await dbContext.Categories
+            .AsNoTracking()
+            .Select(c => c.Code)
+            .ToListAsync())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var now = DateTime.UtcNow;
 
-        var categories = new List<Category>
+        var defaultCategories = new List<Category>
         {
             new()
             {
-                Code = "COURSE_LEVEL",
-                Name = "Trình độ & Lộ trình khóa học",
-                Description = "Phân loại các nhóm trình độ và chương trình đào tạo tiếng Anh trên hệ thống LMS.",
+                Code = "COURSE_PROGRAM",
+                Name = "Chương trình học",
+                Description = "Các chương trình đào tạo chính (Ôn TOEIC, IELTS 5.5 – 7.5, Giao tiếp thực chiến...) chứa các khóa học liên quan.",
                 SortOrder = 1,
+                IsActive = true,
+                CreatedAt = now,
+                Details =
+                [
+                    new CategoryDetail
+                    {
+                        Code = "ON_TOEIC",
+                        Name = "Ôn TOEIC",
+                        Value = "TOEIC",
+                        Description = "Chương trình ôn luyện TOEIC Listening & Reading theo mục tiêu điểm số.",
+                        SortOrder = 1,
+                        IsActive = true,
+                        CreatedAt = now
+                    },
+                    new CategoryDetail
+                    {
+                        Code = "IELTS_55_75",
+                        Name = "IELTS 5.5 – 7.5",
+                        Value = "IELTS 5.5 - 7.5",
+                        Description = "Chương trình luyện thi IELTS học thuật nâng band 5.5 lên 7.5+.",
+                        SortOrder = 2,
+                        IsActive = true,
+                        CreatedAt = now
+                    },
+                    new CategoryDetail
+                    {
+                        Code = "GIAO_TIEP",
+                        Name = "Giao tiếp thực chiến",
+                        Value = "Communication",
+                        Description = "Lộ trình luyện phản xạ nghe nói tiếng Anh trong công việc và đời sống.",
+                        SortOrder = 3,
+                        IsActive = true,
+                        CreatedAt = now
+                    },
+                    new CategoryDetail
+                    {
+                        Code = "NEN_TANG",
+                        Name = "Tiếng Anh nền tảng",
+                        Value = "Foundation",
+                        Description = "Chương trình xây dựng gốc phát âm, từ vựng và ngữ pháp cơ bản.",
+                        SortOrder = 4,
+                        IsActive = true,
+                        CreatedAt = now
+                    }
+                ]
+            },
+            new()
+            {
+                Code = "COURSE_LEVEL",
+                Name = "Trình độ khóa học",
+                Description = "Phân bậc trình độ đầu vào của khóa học tiếng Anh.",
+                SortOrder = 2,
                 IsActive = true,
                 CreatedAt = now,
                 Details =
@@ -90,7 +143,7 @@ public static class DbInitializer
                         Code = "BEGINNER",
                         Name = "Cơ bản (Beginner)",
                         Value = "Beginner",
-                        Description = "Dành cho người mất gốc hoặc mới bắt đầu xây dựng nền tảng tiếng Anh.",
+                        Description = "Dành cho người mất gốc hoặc mới bắt đầu.",
                         SortOrder = 1,
                         IsActive = true,
                         CreatedAt = now
@@ -114,36 +167,6 @@ public static class DbInitializer
                         SortOrder = 3,
                         IsActive = true,
                         CreatedAt = now
-                    },
-                    new CategoryDetail
-                    {
-                        Code = "COMMUNICATION",
-                        Name = "Giao tiếp thực chiến",
-                        Value = "Communication",
-                        Description = "Lộ trình luyện nghe nói và phản xạ trong công việc, đời sống.",
-                        SortOrder = 4,
-                        IsActive = true,
-                        CreatedAt = now
-                    },
-                    new CategoryDetail
-                    {
-                        Code = "TOEIC",
-                        Name = "Luyện thi TOEIC",
-                        Value = "TOEIC",
-                        Description = "Ôn tập chiến lược và đề chuẩn TOEIC Listening & Reading.",
-                        SortOrder = 5,
-                        IsActive = true,
-                        CreatedAt = now
-                    },
-                    new CategoryDetail
-                    {
-                        Code = "IELTS",
-                        Name = "Luyện thi IELTS",
-                        Value = "IELTS",
-                        Description = "Chương trình luyện thi IELTS học thuật theo mục tiêu band điểm.",
-                        SortOrder = 6,
-                        IsActive = true,
-                        CreatedAt = now
                     }
                 ]
             },
@@ -152,7 +175,7 @@ public static class DbInitializer
                 Code = "QUESTION_TOPIC",
                 Name = "Chủ đề ngân hàng câu hỏi",
                 Description = "Nhóm kiến thức phân loại câu hỏi trắc nghiệm và sinh câu hỏi AI Gemini.",
-                SortOrder = 2,
+                SortOrder = 3,
                 IsActive = true,
                 CreatedAt = now,
                 Details =
@@ -194,7 +217,7 @@ public static class DbInitializer
                 Code = "QUESTION_DIFFICULTY",
                 Name = "Mức độ câu hỏi",
                 Description = "Thang phân bậc độ khó cho câu hỏi trong ngân hàng và đề kiểm tra.",
-                SortOrder = 3,
+                SortOrder = 4,
                 IsActive = true,
                 CreatedAt = now,
                 Details =
@@ -233,9 +256,18 @@ public static class DbInitializer
             }
         };
 
-        dbContext.Categories.AddRange(categories);
+        var missing = defaultCategories
+            .Where(c => !existingCodes.Contains(c.Code))
+            .ToList();
+
+        if (missing.Count == 0)
+        {
+            return;
+        }
+
+        dbContext.Categories.AddRange(missing);
         await dbContext.SaveChangesAsync();
 
-        logger.LogInformation("Đã khởi tạo {Count} danh mục mặc định cùng danh mục chi tiết.", categories.Count);
+        logger.LogInformation("Đã khởi tạo thêm {Count} nhóm danh mục mặc định.", missing.Count);
     }
 }

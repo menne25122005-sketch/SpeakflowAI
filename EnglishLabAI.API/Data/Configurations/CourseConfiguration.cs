@@ -68,5 +68,13 @@ public class CourseConfiguration : IEntityTypeConfiguration<Course>
         builder.HasIndex(c => c.Slug)
             .IsUnique()
             .HasDatabaseName("UX_Courses_Slug");
+
+        builder.HasIndex(c => c.ProgramDetailId)
+            .HasDatabaseName("IX_Courses_ProgramDetailId");
+
+        builder.HasOne(c => c.ProgramDetail)
+            .WithMany()
+            .HasForeignKey(c => c.ProgramDetailId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

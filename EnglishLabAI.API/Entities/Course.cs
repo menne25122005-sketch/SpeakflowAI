@@ -19,6 +19,8 @@ public class Course
     [MaxLength(50)]
     public string Level { get; set; } = string.Empty;
 
+    public int? ProgramDetailId { get; set; }
+
     public decimal Price { get; set; } = 0m;
 
     [MaxLength(500)]
@@ -38,6 +40,7 @@ public class Course
     public DateTime? UpdatedAt { get; set; }
 
     // Navigation properties
+    public CategoryDetail? ProgramDetail { get; set; }
     public ICollection<CourseSection> Sections { get; set; } = new List<CourseSection>();
     public ICollection<Order> Orders { get; set; } = new List<Order>();
     public ICollection<Enrollment> Enrollments { get; set; } = new List<Enrollment>();

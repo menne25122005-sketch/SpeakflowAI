@@ -9,49 +9,60 @@ import {
   formatTotalDurationLabel,
   parseApiError,
 } from "@/lib/format";
-import { courseService } from "@/services";
-import type { PublicCourseCardResponse } from "@/types";
-
-const PROGRAM_QUICK_FILTERS: { label: string; levelValue: string }[] = [
-  { label: "Tất cả", levelValue: "" },
-  { label: "Giao tiếp", levelValue: "Communication" },
-  { label: "Ôn TOEIC", levelValue: "TOEIC" },
-  { label: "IELTS 5.5 – 7.5", levelValue: "IELTS" },
-  { label: "Cơ bản", levelValue: "Beginner" },
-  { label: "Trung cấp", levelValue: "Intermediate" },
-  { label: "Nâng cao", levelValue: "Advanced" },
-];
+import { categoryService, courseService } from "@/services";
+import type { CategoryDetailItemResponse, PublicCourseCardResponse } from "@/types";
 
 export default function CoursesPage() {
   const [search, setSearch] = useState("");
   const [level, setLevel] = useState("");
+  const [programDetailId, setProgramDetailId] = useState<number | null>(null);
+  const [programs, setPrograms] = useState<CategoryDetailItemResponse[]>([]);
   const [courses, setCourses] = useState<PublicCourseCardResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const loadCatalog = useCallback(async (qSearch: string, qLevel: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await courseService.getPublicCatalog({
-        search: qSearch.trim() || undefined,
-        level: qLevel || undefined,
+  useEffect(() => {
+    let active = true;
+    categoryService
+      .getPublicDetailsByCode("COURSE_PROGRAM")
+      .then((items) => {
+        if (active) setPrograms(items);
+      })
+      .catch(() => {
+        // Bỏ qua nếu chưa cấu hình chương trình học
       });
-      setCourses(data.courses);
-    } catch (err) {
-      setError(parseApiError(err, "Không thể tải danh mục khóa học.").message);
-    } finally {
-      setLoading(false);
-    }
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const loadCatalog = useCallback(
+    async (qSearch: string, qLevel: string, qProgramId: number | null) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await courseService.getPublicCatalog({
+          search: qSearch.trim() || undefined,
+          level: qLevel || undefined,
+          programDetailId: qProgramId ?? undefined,
+        });
+        setCourses(data.courses);
+      } catch (err) {
+        setError(parseApiError(err, "Không thể tải danh mục khóa học.").message);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void loadCatalog(search, level);
+      void loadCatalog(search, level, programDetailId);
     }, search.trim() ? 300 : 0);
     return () => window.clearTimeout(timer);
-  }, [search, level, loadCatalog]);
+  }, [search, level, programDetailId, loadCatalog]);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -83,12 +94,13 @@ export default function CoursesPage() {
 
   function handleFilterSubmit(e: FormEvent) {
     e.preventDefault();
-    void loadCatalog(search, level);
+    void loadCatalog(search, level, programDetailId);
   }
 
   function handleReset() {
     setSearch("");
     setLevel("");
+    setProgramDetailId(null);
   }
 
   return (
@@ -105,27 +117,40 @@ export default function CoursesPage() {
 
       {/* Unified Glass Filter Surface (0 nested cards) */}
       <section className="liquid-glass rounded-lg p-4 sm:p-5">
-        {/* Quick Program Filters */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200/70 pb-3.5">
-          <span className="mr-1.5 text-xs font-medium text-slate-700">Chương trình:</span>
-          {PROGRAM_QUICK_FILTERS.map((chip) => {
-            const active = level === chip.levelValue;
-            return (
-              <button
-                key={chip.label}
-                type="button"
-                onClick={() => setLevel(chip.levelValue)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
-                  active
-                    ? "bg-blue-700 text-white"
-                    : "border border-white/80 bg-white/45 text-slate-700 hover:bg-blue-50/90 hover:text-blue-700"
-                }`}
-              >
-                {chip.label}
-              </button>
-            );
-          })}
-        </div>
+        {/* Dynamic Program Quick Filters từ bảng CategoryDetails (COURSE_PROGRAM) */}
+        {programs.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/70 pb-3.5">
+            <span className="mr-1 text-xs font-medium text-slate-700">Chương trình học:</span>
+            <button
+              type="button"
+              onClick={() => setProgramDetailId(null)}
+              className={`min-h-10 rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:min-h-0 ${
+                programDetailId === null
+                  ? "bg-blue-700 text-white"
+                  : "border border-white/80 bg-white/45 text-slate-700 hover:bg-blue-50/90 hover:text-blue-700"
+              }`}
+            >
+              Tất cả chương trình
+            </button>
+            {programs.map((prog) => {
+              const active = programDetailId === prog.categoryDetailId;
+              return (
+                <button
+                  key={prog.categoryDetailId}
+                  type="button"
+                  onClick={() => setProgramDetailId(prog.categoryDetailId)}
+                  className={`min-h-10 rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:min-h-0 ${
+                    active
+                      ? "bg-blue-700 text-white"
+                      : "border border-white/80 bg-white/45 text-slate-700 hover:bg-blue-50/90 hover:text-blue-700"
+                  }`}
+                >
+                  {prog.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Search & Level Form — Thứ tự nút chuẩn Rule: [Đặt lại (Secondary)] → [Tìm kiếm (Primary)] */}
         <form onSubmit={handleFilterSubmit} className="mt-3.5 grid gap-3 md:grid-cols-12">
@@ -263,10 +288,17 @@ export default function CoursesPage() {
                 </div>
               )}
               <div className="flex flex-1 flex-col p-5">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="rounded bg-blue-50 px-2 py-0.5 text-[11px] font-semibold tracking-[0.06em] text-blue-700 uppercase">
-                    {course.level}
-                  </span>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {course.programName && (
+                      <span className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-semibold tracking-[0.06em] text-amber-800 uppercase">
+                        {course.programName}
+                      </span>
+                    )}
+                    <span className="rounded bg-blue-50 px-2 py-0.5 text-[11px] font-semibold tracking-[0.06em] text-blue-700 uppercase">
+                      {course.level}
+                    </span>
+                  </div>
                   {course.isEnrolled && (
                     <span className="inline-flex items-center gap-1.5 rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                       <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />

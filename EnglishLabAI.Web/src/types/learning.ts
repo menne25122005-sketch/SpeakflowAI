@@ -10,6 +10,8 @@ export interface MyCourseItemResponse {
   title: string;
   slug: string;
   level: string;
+  programDetailId?: number | null;
+  programName?: string | null;
   thumbnailUrl: string | null;
   courseStatus: CourseStatus;
   completedLessons: number;
@@ -43,6 +45,15 @@ export interface LearnSidebarSectionResponse {
   lessons: LearnSidebarLessonResponse[];
 }
 
+export interface LearnLessonQuestionResponse {
+  questionId: number;
+  topic: string;
+  content: string;
+  options: Record<string, string>;
+  correctAnswer: string;
+  explanation?: string | null;
+}
+
 export interface LearnLessonResponse {
   courseId: number;
   courseTitle: string;
@@ -53,6 +64,7 @@ export interface LearnLessonResponse {
   currentLessonId: number;
   lessonTitle: string;
   lessonDescription: string | null;
+  lessonObjectives?: string | null;
   videoSourceType: VideoSourceType;
   videoUrl: string | null;
   youTubeVideoId: string | null;
@@ -70,6 +82,7 @@ export interface LearnLessonResponse {
   nextLessonId: number | null;
 
   resources: LearnResourceResponse[];
+  lessonQuestions?: LearnLessonQuestionResponse[];
   sections: LearnSidebarSectionResponse[];
 }
 

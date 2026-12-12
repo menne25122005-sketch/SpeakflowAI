@@ -25,10 +25,11 @@ import {
   useAdminToast,
 } from "@/components/admin";
 import { COURSE_LEVELS, formatCurrencyVnd, formatDateTime, parseApiError } from "@/lib/format";
-import { courseService } from "@/services";
+import { categoryService, courseService } from "@/services";
 import type {
   AdminCourseDetailResponse,
   AdminCourseListItemResponse,
+  CategoryDetailItemResponse,
   CourseStatus,
 } from "@/types";
 
@@ -59,6 +60,8 @@ export default function AdminCoursesPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<CourseStatus | "">("");
   const [levelFilter, setLevelFilter] = useState("");
+  const [programFilter, setProgramFilter] = useState("");
+  const [programs, setPrograms] = useState<CategoryDetailItemResponse[]>([]);
   const [page, setPage] = useState(1);
 
   const [courses, setCourses] = useState<AdminCourseListItemResponse[]>([]);
@@ -89,7 +92,12 @@ export default function AdminCoursesPage() {
   }
 
   const loadCourses = useCallback(
-    async (qSearch: string, qStatus: CourseStatus | "", qLevel: string) => {
+    async (
+      qSearch: string,
+      qStatus: CourseStatus | "",
+      qLevel: string,
+      qProgramId: string,
+    ) => {
       setLoading(true);
       setError(null);
       try {
@@ -97,6 +105,7 @@ export default function AdminCoursesPage() {
           search: qSearch.trim() || undefined,
           statusFilter: qStatus || undefined,
           levelFilter: qLevel || undefined,
+          programDetailId: qProgramId ? Number(qProgramId) : undefined,
         });
         setCourses(items);
         setPage(1);
@@ -111,11 +120,26 @@ export default function AdminCoursesPage() {
   );
 
   useEffect(() => {
+    let active = true;
+    categoryService
+      .getPublicDetailsByCode("COURSE_PROGRAM")
+      .then((items) => {
+        if (active) setPrograms(items);
+      })
+      .catch(() => {
+        // Không ảnh hưởng trang nếu chưa có chương trình học
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => {
-      void loadCourses(search, statusFilter, levelFilter);
+      void loadCourses(search, statusFilter, levelFilter, programFilter);
     }, search.trim() ? 300 : 0);
     return () => window.clearTimeout(timer);
-  }, [search, statusFilter, levelFilter, loadCourses]);
+  }, [search, statusFilter, levelFilter, programFilter, loadCourses]);
 
   const totalPages = Math.max(1, Math.ceil(courses.length / PAGE_SIZE));
   const pagedCourses = useMemo(() => {
@@ -125,13 +149,14 @@ export default function AdminCoursesPage() {
 
   function handleFilterSubmit(e: FormEvent) {
     e.preventDefault();
-    void loadCourses(search, statusFilter, levelFilter);
+    void loadCourses(search, statusFilter, levelFilter, programFilter);
   }
 
   function handleReset() {
     setSearch("");
     setStatusFilter("");
     setLevelFilter("");
+    setProgramFilter("");
   }
 
   async function handleChangeStatus(courseId: number, newStatus: CourseStatus) {
@@ -144,7 +169,7 @@ export default function AdminCoursesPage() {
           ? "Đã xuất bản khóa học công khai."
           : "Đã ẩn khóa học khỏi danh mục công khai (học viên cũ vẫn giữ quyền học).",
       );
-      await loadCourses(search, statusFilter, levelFilter);
+      await loadCourses(search, statusFilter, levelFilter, programFilter);
     } catch (err) {
       const parsed = parseApiError(err, "Không thể đổi trạng thái khóa học.");
       setError({ message: parsed.message, details: parsed.details });
@@ -170,7 +195,7 @@ export default function AdminCoursesPage() {
         await courseService.deleteCourse(course.courseId);
         toast.success(`Đã xóa khóa học "${course.title}".`);
         setConfirmAction(null);
-        await loadCourses(search, statusFilter, levelFilter);
+        await loadCourses(search, statusFilter, levelFilter, programFilter);
       }
     } catch (err) {
       const parsed = parseApiError(
@@ -213,19 +238,34 @@ export default function AdminCoursesPage() {
       {/* Filter Bar */}
       <AdminCard className="p-4">
         <form onSubmit={handleFilterSubmit} className="grid gap-3 md:grid-cols-12">
-          <div className="md:col-span-5">
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+          <div className="md:col-span-4">
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
               Tìm tên hoặc slug khóa học
             </label>
             <AdminSearchInput
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              onClear={() => setSearch("")}
               placeholder="Nhập từ khóa tìm kiếm..."
             />
           </div>
 
           <div className="md:col-span-2">
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">Trạng thái</label>
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+              Chương trình học
+            </label>
+            <AdminSelect value={programFilter} onChange={(e) => setProgramFilter(e.target.value)}>
+              <option value="">Tất cả chương trình</option>
+              {programs.map((prog) => (
+                <option key={prog.categoryDetailId} value={prog.categoryDetailId}>
+                  {prog.name}
+                </option>
+              ))}
+            </AdminSelect>
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700">Trạng thái</label>
             <AdminSelect
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as CourseStatus | "")}
@@ -237,9 +277,9 @@ export default function AdminCoursesPage() {
             </AdminSelect>
           </div>
 
-          <div className="md:col-span-3">
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-              Trình độ / Chương trình
+          <div className="md:col-span-2">
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+              Trình độ
             </label>
             <AdminSelect value={levelFilter} onChange={(e) => setLevelFilter(e.target.value)}>
               <option value="">Tất cả trình độ</option>
@@ -355,7 +395,12 @@ export default function AdminCoursesPage() {
                     </td>
 
                     <td className="whitespace-nowrap px-4 py-4">
-                      <AdminBadge variant="indigo">{course.level}</AdminBadge>
+                      <div className="flex flex-col items-start gap-1">
+                        {course.programName && (
+                          <AdminBadge variant="amber">{course.programName}</AdminBadge>
+                        )}
+                        <AdminBadge variant="indigo">{course.level}</AdminBadge>
+                      </div>
                     </td>
 
                     <td className="whitespace-nowrap px-4 py-4 text-right font-semibold text-slate-900 tabular-nums">
