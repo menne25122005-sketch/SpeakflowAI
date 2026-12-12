@@ -1,0 +1,34 @@
+name: Deploy API to Render
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "EnglishLabAI.API/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/deploy-api.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-api-render
+  cancel-in-progress: false
+
+jobs:
+  trigger-render-deploy:
+    name: Trigger Render Deploy Hook
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Web Service deploy
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "Thiếu GitHub Secret 'RENDER_DEPLOY_HOOK_URL'. Vui lòng thêm URL Deploy Hook của Render vào Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+          echo ""
+          echo "Đã gửi yêu cầu deploy tới Render thành công."
