@@ -12,11 +12,11 @@ public class EnrollmentConfiguration : IEntityTypeConfiguration<Enrollment>
         {
             t.HasCheckConstraint(
                 "CK_Enrollments_RequiredQuizIdsSnapshot_IsJson",
-                "ISJSON([RequiredQuizIdsSnapshot], ARRAY) = 1");
+                "jsonb_typeof(\"RequiredQuizIdsSnapshot\") = 'array'");
         });
 
         builder.HasKey(e => e.EnrollmentId);
-        builder.Property(e => e.EnrollmentId).UseIdentityColumn();
+        builder.Property(e => e.EnrollmentId).UseIdentityByDefaultColumn();
 
         builder.Property(e => e.UserId)
             .IsRequired();
@@ -28,28 +28,27 @@ public class EnrollmentConfiguration : IEntityTypeConfiguration<Enrollment>
             .IsRequired(false);
 
         builder.Property(e => e.RequiredQuizIdsSnapshot)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("jsonb")
             .IsRequired()
             .HasDefaultValue("[]")
             .ValueGeneratedNever();
 
         builder.Property(e => e.Status)
-            .HasColumnType("nvarchar(20)")
             .HasMaxLength(20)
             .IsRequired()
             .HasDefaultValue("Active")
             .ValueGeneratedNever();
 
         builder.Property(e => e.ActivatedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired(false);
 
         builder.Property(e => e.ExpiresAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired(false);
 
         builder.Property(e => e.CreatedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired();
 
         // Unique Index #6
@@ -60,7 +59,7 @@ public class EnrollmentConfiguration : IEntityTypeConfiguration<Enrollment>
         // Filtered Unique Index #7: 1 đơn hàng tối đa 1 Enrollment
         builder.HasIndex(e => e.OrderId)
             .IsUnique()
-            .HasFilter("[OrderId] IS NOT NULL")
+            .HasFilter("\"OrderId\" IS NOT NULL")
             .HasDatabaseName("UX_Enrollments_OrderId");
 
         // FK02: Enrollments.UserId -> Users.UserId (NO ACTION)

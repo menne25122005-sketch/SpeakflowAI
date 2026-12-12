@@ -11,41 +11,38 @@ public class PaymentTransactionConfiguration : IEntityTypeConfiguration<PaymentT
         builder.ToTable("PaymentTransactions");
 
         builder.HasKey(pt => pt.TransactionId);
-        builder.Property(pt => pt.TransactionId).UseIdentityColumn();
+        builder.Property(pt => pt.TransactionId).UseIdentityByDefaultColumn();
 
         builder.Property(pt => pt.OrderId)
             .IsRequired();
 
         builder.Property(pt => pt.Provider)
-            .HasColumnType("nvarchar(50)")
             .HasMaxLength(50)
             .IsRequired();
 
         builder.Property(pt => pt.ProviderReference)
-            .HasColumnType("nvarchar(100)")
             .HasMaxLength(100)
             .IsRequired();
 
         builder.Property(pt => pt.Amount)
-            .HasColumnType("decimal(18,2)")
+            .HasColumnType("numeric(18,2)")
             .IsRequired();
 
         // Không có SQL DEFAULT — Service phải gán trạng thái tường minh
         builder.Property(pt => pt.Status)
-            .HasColumnType("nvarchar(20)")
             .HasMaxLength(20)
             .IsRequired();
 
         builder.Property(pt => pt.RawPayload)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("text")
             .IsRequired(false);
 
         builder.Property(pt => pt.CreatedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired();
 
         builder.Property(pt => pt.PaidAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired(false);
 
         // Unique Index #4
@@ -56,7 +53,7 @@ public class PaymentTransactionConfiguration : IEntityTypeConfiguration<PaymentT
         // Filtered Unique Index #5: 1 đơn hàng tối đa 1 giao dịch thành công
         builder.HasIndex(pt => pt.OrderId)
             .IsUnique()
-            .HasFilter("[Status] = N'Success'")
+            .HasFilter("\"Status\" = 'Success'")
             .HasDatabaseName("UX_PaymentTransactions_OrderId_Success");
 
         // FK22: PaymentTransactions.OrderId -> Orders.OrderId (NO ACTION)

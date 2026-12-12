@@ -148,8 +148,12 @@ public class AdminDashboardController : ControllerBase
         CancellationToken cancellationToken)
     {
         var utcNow = DateTime.UtcNow;
-        DateTime? fromUtc = fromDate?.Date;
-        DateTime? toExclusiveUtc = toDate.HasValue ? toDate.Value.Date.AddDays(1) : null;
+        DateTime? fromUtc = fromDate.HasValue
+            ? DateTime.SpecifyKind(fromDate.Value.Date, DateTimeKind.Utc)
+            : null;
+        DateTime? toExclusiveUtc = toDate.HasValue
+            ? DateTime.SpecifyKind(toDate.Value.Date.AddDays(1), DateTimeKind.Utc)
+            : null;
 
         var coursesQuery = _dbContext.Courses.AsNoTracking().AsQueryable();
         if (courseId.HasValue)

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using EnglishLabAI.Common;
 using EnglishLabAI.Data;
 using EnglishLabAI.DTOs.Courses;
 using EnglishLabAI.Entities;
@@ -58,8 +59,10 @@ public class CourseService : ICourseService
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim();
-            query = query.Where(c => c.Title.Contains(term) || c.Slug.Contains(term));
+            var pattern = PostgreSqlSearchHelper.ToContainsPattern(search.Trim());
+            query = query.Where(c =>
+                EF.Functions.ILike(c.Title, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                EF.Functions.ILike(c.Slug, pattern, PostgreSqlSearchHelper.EscapeChar));
         }
 
         if (!string.IsNullOrWhiteSpace(statusFilter) && AllowedCourseStatuses.Contains(statusFilter))

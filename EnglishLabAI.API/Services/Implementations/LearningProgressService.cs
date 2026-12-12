@@ -1,3 +1,4 @@
+using EnglishLabAI.Common;
 using EnglishLabAI.Data;
 using EnglishLabAI.DTOs.Courses;
 using EnglishLabAI.DTOs.Learning;
@@ -34,10 +35,10 @@ public class LearningProgressService : ILearningProgressService
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim();
+            var pattern = PostgreSqlSearchHelper.ToContainsPattern(search.Trim());
             query = query.Where(c =>
-                c.Title.Contains(term) ||
-                (c.Description != null && c.Description.Contains(term)));
+                EF.Functions.ILike(c.Title, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                (c.Description != null && EF.Functions.ILike(c.Description, pattern, PostgreSqlSearchHelper.EscapeChar)));
         }
 
         if (!string.IsNullOrWhiteSpace(levelFilter))

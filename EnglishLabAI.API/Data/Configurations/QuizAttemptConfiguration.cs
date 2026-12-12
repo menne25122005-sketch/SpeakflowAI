@@ -11,7 +11,7 @@ public class QuizAttemptConfiguration : IEntityTypeConfiguration<QuizAttempt>
         builder.ToTable("QuizAttempts");
 
         builder.HasKey(qa => qa.AttemptId);
-        builder.Property(qa => qa.AttemptId).UseIdentityColumn();
+        builder.Property(qa => qa.AttemptId).UseIdentityByDefaultColumn();
 
         builder.Property(qa => qa.UserId)
             .IsRequired();
@@ -20,7 +20,6 @@ public class QuizAttemptConfiguration : IEntityTypeConfiguration<QuizAttempt>
             .IsRequired();
 
         builder.Property(qa => qa.QuizTitleSnapshot)
-            .HasColumnType("nvarchar(200)")
             .HasMaxLength(200)
             .IsRequired();
 
@@ -28,47 +27,45 @@ public class QuizAttemptConfiguration : IEntityTypeConfiguration<QuizAttempt>
             .IsRequired(false);
 
         builder.Property(qa => qa.PassScoreSnapshot)
-            .HasColumnType("decimal(5,2)")
+            .HasColumnType("numeric(5,2)")
             .IsRequired();
 
         builder.Property(qa => qa.ShowAnswersAfterSubmitSnapshot)
             .IsRequired();
 
         builder.Property(qa => qa.Status)
-            .HasColumnType("nvarchar(20)")
             .HasMaxLength(20)
             .IsRequired()
             .HasDefaultValue("InProgress")
             .ValueGeneratedNever();
 
         builder.Property(qa => qa.StartedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired();
 
         builder.Property(qa => qa.SubmittedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired(false);
 
         builder.Property(qa => qa.TotalScore)
-            .HasColumnType("decimal(6,2)")
+            .HasColumnType("numeric(6,2)")
             .IsRequired()
             .HasDefaultValue(0m)
             .ValueGeneratedNever();
 
         builder.Property(qa => qa.MaxScore)
-            .HasColumnType("decimal(6,2)")
+            .HasColumnType("numeric(6,2)")
             .IsRequired()
             .HasDefaultValue(0m)
             .ValueGeneratedNever();
 
         builder.Property(qa => qa.ScorePercent)
-            .HasColumnType("decimal(5,2)")
+            .HasColumnType("numeric(5,2)")
             .IsRequired()
             .HasDefaultValue(0m)
             .ValueGeneratedNever();
 
         builder.Property(qa => qa.ResultStatus)
-            .HasColumnType("nvarchar(20)")
             .HasMaxLength(20)
             .IsRequired(false);
 

@@ -11,7 +11,7 @@ public class QuizConfiguration : IEntityTypeConfiguration<Quiz>
         builder.ToTable("Quizzes");
 
         builder.HasKey(q => q.QuizId);
-        builder.Property(q => q.QuizId).UseIdentityColumn();
+        builder.Property(q => q.QuizId).UseIdentityByDefaultColumn();
 
         builder.Property(q => q.CourseId)
             .IsRequired();
@@ -20,19 +20,18 @@ public class QuizConfiguration : IEntityTypeConfiguration<Quiz>
             .IsRequired(false);
 
         builder.Property(q => q.Title)
-            .HasColumnType("nvarchar(200)")
             .HasMaxLength(200)
             .IsRequired();
 
         builder.Property(q => q.Description)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("text")
             .IsRequired(false);
 
         builder.Property(q => q.DurationMinutes)
             .IsRequired(false);
 
         builder.Property(q => q.PassScore)
-            .HasColumnType("decimal(5,2)")
+            .HasColumnType("numeric(5,2)")
             .IsRequired()
             .HasDefaultValue(70.00m)
             .ValueGeneratedNever();
@@ -48,18 +47,17 @@ public class QuizConfiguration : IEntityTypeConfiguration<Quiz>
             .ValueGeneratedNever();
 
         builder.Property(q => q.Status)
-            .HasColumnType("nvarchar(20)")
             .HasMaxLength(20)
             .IsRequired()
             .HasDefaultValue("Published")
             .ValueGeneratedNever();
 
         builder.Property(q => q.CreatedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired();
 
         builder.Property(q => q.UpdatedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired(false);
 
         // FK14: Quizzes.CourseId -> Courses.CourseId (NO ACTION)

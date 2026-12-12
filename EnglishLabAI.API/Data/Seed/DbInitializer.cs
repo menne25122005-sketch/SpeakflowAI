@@ -6,7 +6,8 @@ namespace EnglishLabAI.Data.Seed;
 
 public static class DbInitializer
 {
-    public const string DefaultAdminEmail = "admin@englishlab.ai";
+    public const string DefaultAdminEmail = "admin@englishlab.com";
+    public const string DefaultAdminPassword = "12345678";
     public const string DefaultAdminFullName = "Quản trị viên SpeakFlow AI";
 
     /// <summary>
@@ -21,8 +22,8 @@ public static class DbInitializer
         var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DbInitializer");
 
-        var adminEmail = configuration["SeedAdmin:Email"] ?? DefaultAdminEmail;
-        var adminPassword = configuration["SeedAdmin:Password"] ?? "Admin@123456";
+        var adminEmail = (configuration["SeedAdmin:Email"] ?? DefaultAdminEmail).Trim().ToLowerInvariant();
+        var adminPassword = configuration["SeedAdmin:Password"] ?? DefaultAdminPassword;
         var adminFullName = configuration["SeedAdmin:FullName"] ?? DefaultAdminFullName;
 
         var existingAdmin = await dbContext.Users

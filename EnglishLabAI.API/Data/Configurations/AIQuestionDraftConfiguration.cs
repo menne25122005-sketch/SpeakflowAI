@@ -11,54 +11,50 @@ public class AIQuestionDraftConfiguration : IEntityTypeConfiguration<AIQuestionD
         builder.ToTable("AIQuestionDrafts");
 
         builder.HasKey(d => d.DraftId);
-        builder.Property(d => d.DraftId).UseIdentityColumn();
+        builder.Property(d => d.DraftId).UseIdentityByDefaultColumn();
 
         builder.Property(d => d.BatchId)
-            .HasColumnType("uniqueidentifier")
+            .HasColumnType("uuid")
             .IsRequired();
 
         builder.Property(d => d.SourceLessonId)
             .IsRequired(false);
 
         builder.Property(d => d.Topic)
-            .HasColumnType("nvarchar(30)")
             .HasMaxLength(30)
             .IsRequired();
 
         builder.Property(d => d.SourceText)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("text")
             .IsRequired(false);
 
         builder.Property(d => d.PromptConfigJson)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("text")
             .IsRequired(false);
 
         builder.Property(d => d.GeneratedContent)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("text")
             .IsRequired();
 
         builder.Property(d => d.OptionsJson)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("text")
             .IsRequired();
 
         builder.Property(d => d.SuggestedAnswer)
-            .HasColumnType("nvarchar(10)")
             .HasMaxLength(10)
             .IsRequired();
 
         builder.Property(d => d.SuggestedExplanation)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("text")
             .IsRequired(false);
 
         builder.Property(d => d.ReviewStatus)
-            .HasColumnType("nvarchar(20)")
             .HasMaxLength(20)
             .IsRequired()
             .HasDefaultValue("Pending")
             .ValueGeneratedNever();
 
         builder.Property(d => d.ValidationWarning)
-            .HasColumnType("nvarchar(500)")
             .HasMaxLength(500)
             .IsRequired(false);
 
@@ -66,14 +62,14 @@ public class AIQuestionDraftConfiguration : IEntityTypeConfiguration<AIQuestionD
             .IsRequired(false);
 
         builder.Property(d => d.ReviewedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired(false);
 
         builder.Property(d => d.CreatedBy)
             .IsRequired();
 
         builder.Property(d => d.CreatedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired();
 
         // FK20: AIQuestionDrafts.SourceLessonId -> Lessons.LessonId (NULL, SET NULL)

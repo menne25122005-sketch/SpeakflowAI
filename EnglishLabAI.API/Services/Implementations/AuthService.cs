@@ -1,3 +1,4 @@
+using EnglishLabAI.Common;
 using EnglishLabAI.Data;
 using EnglishLabAI.DTOs.Admin.Users;
 using EnglishLabAI.DTOs.Auth;
@@ -5,8 +6,8 @@ using EnglishLabAI.Entities;
 using EnglishLabAI.Services.Interfaces;
 using EnglishLabAI.Services.Transactions;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace EnglishLabAI.Services.Implementations;
 
@@ -179,11 +180,11 @@ public class AuthService : IAuthService
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var kw = search.Trim();
+            var pattern = PostgreSqlSearchHelper.ToContainsPattern(search.Trim());
             query = query.Where(u =>
-                u.FullName.Contains(kw) ||
-                u.Email.Contains(kw) ||
-                (u.PhoneNumber != null && u.PhoneNumber.Contains(kw)));
+                EF.Functions.ILike(u.FullName, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                EF.Functions.ILike(u.Email, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                (u.PhoneNumber != null && EF.Functions.ILike(u.PhoneNumber, pattern, PostgreSqlSearchHelper.EscapeChar)));
         }
 
         if (!string.IsNullOrWhiteSpace(statusFilter) && (statusFilter == "Active" || statusFilter == "Locked"))
@@ -510,7 +511,7 @@ public class AuthService : IAuthService
         var inner = ex.InnerException;
         while (inner is not null)
         {
-            if (inner is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627))
+            if (inner is PostgresException pgEx && pgEx.SqlState == PostgresErrorCodes.UniqueViolation)
             {
                 return true;
             }

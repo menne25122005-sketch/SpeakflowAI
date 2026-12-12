@@ -11,65 +11,58 @@ public class CourseConfiguration : IEntityTypeConfiguration<Course>
         builder.ToTable("Courses");
 
         builder.HasKey(c => c.CourseId);
-        builder.Property(c => c.CourseId).UseIdentityColumn();
+        builder.Property(c => c.CourseId).UseIdentityByDefaultColumn();
 
         builder.Property(c => c.Title)
-            .HasColumnType("nvarchar(200)")
             .HasMaxLength(200)
             .IsRequired();
 
         builder.Property(c => c.Slug)
-            .HasColumnType("nvarchar(220)")
             .HasMaxLength(220)
             .IsRequired();
 
         builder.Property(c => c.Description)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("text")
             .IsRequired(false);
 
         builder.Property(c => c.Objectives)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("text")
             .IsRequired(false);
 
         builder.Property(c => c.Level)
-            .HasColumnType("nvarchar(50)")
             .HasMaxLength(50)
             .IsRequired();
 
         builder.Property(c => c.Price)
-            .HasColumnType("decimal(18,2)")
+            .HasColumnType("numeric(18,2)")
             .IsRequired()
             .HasDefaultValue(0m)
             .ValueGeneratedNever();
 
         builder.Property(c => c.ThumbnailUrl)
-            .HasColumnType("nvarchar(500)")
             .HasMaxLength(500)
             .IsRequired(false);
 
         builder.Property(c => c.PreviewVideoUrl)
-            .HasColumnType("nvarchar(500)")
             .HasMaxLength(500)
             .IsRequired(false);
 
         builder.Property(c => c.PreviewVideoType)
-            .HasColumnType("nvarchar(20)")
             .HasMaxLength(20)
             .IsRequired(false);
 
         builder.Property(c => c.Status)
-            .HasColumnType("nvarchar(20)")
             .HasMaxLength(20)
             .IsRequired()
             .HasDefaultValue("Draft")
             .ValueGeneratedNever();
 
         builder.Property(c => c.CreatedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired();
 
         builder.Property(c => c.UpdatedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired(false);
 
         builder.HasIndex(c => c.Slug)

@@ -11,23 +11,20 @@ public class LessonResourceConfiguration : IEntityTypeConfiguration<LessonResour
         builder.ToTable("LessonResources");
 
         builder.HasKey(lr => lr.ResourceId);
-        builder.Property(lr => lr.ResourceId).UseIdentityColumn();
+        builder.Property(lr => lr.ResourceId).UseIdentityByDefaultColumn();
 
         builder.Property(lr => lr.LessonId)
             .IsRequired();
 
         builder.Property(lr => lr.FileName)
-            .HasColumnType("nvarchar(255)")
             .HasMaxLength(255)
             .IsRequired();
 
         builder.Property(lr => lr.FileUrl)
-            .HasColumnType("nvarchar(500)")
             .HasMaxLength(500)
             .IsRequired();
 
         builder.Property(lr => lr.ResourceType)
-            .HasColumnType("nvarchar(30)")
             .HasMaxLength(30)
             .IsRequired();
 
@@ -36,7 +33,7 @@ public class LessonResourceConfiguration : IEntityTypeConfiguration<LessonResour
             .IsRequired(false);
 
         builder.Property(lr => lr.CreatedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired();
 
         // FK17: LessonResources.LessonId -> Lessons.LessonId (CASCADE - bảng lá)

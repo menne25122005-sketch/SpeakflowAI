@@ -11,18 +11,16 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.ToTable("AuditLogs");
 
         builder.HasKey(a => a.LogId);
-        builder.Property(a => a.LogId).UseIdentityColumn();
+        builder.Property(a => a.LogId).UseIdentityByDefaultColumn();
 
         builder.Property(a => a.AdminId)
             .IsRequired();
 
         builder.Property(a => a.Action)
-            .HasColumnType("nvarchar(100)")
             .HasMaxLength(100)
             .IsRequired();
 
         builder.Property(a => a.ObjectType)
-            .HasColumnType("nvarchar(50)")
             .HasMaxLength(50)
             .IsRequired();
 
@@ -30,11 +28,11 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
             .IsRequired(false);
 
         builder.Property(a => a.DetailJson)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("text")
             .IsRequired(false);
 
         builder.Property(a => a.CreatedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired();
 
         // FK10: AuditLogs.AdminId -> Users.UserId (NO ACTION)
