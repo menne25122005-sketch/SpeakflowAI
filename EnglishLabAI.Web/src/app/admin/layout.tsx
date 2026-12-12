@@ -289,15 +289,15 @@ function AdminShell({ children }: { children: ReactNode }) {
         >
           {isCompact ? (
             <img
-              src="/logo.png"
+              src="/logo.png?v=2"
               alt="English Lab AI"
-              className="h-11 w-11 shrink-0 object-contain mix-blend-multiply"
+              className="h-11 w-11 shrink-0 object-contain"
             />
           ) : (
             <img
-              src="/logo_text.png"
+              src="/logo_text.png?v=2"
               alt="English Lab AI"
-              className="h-auto max-h-[54px] w-full max-w-[216px] object-contain mix-blend-multiply"
+              className="h-auto max-h-[54px] w-full max-w-[216px] object-contain"
             />
           )}
         </Link>

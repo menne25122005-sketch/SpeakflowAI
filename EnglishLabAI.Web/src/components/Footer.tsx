@@ -6,9 +6,9 @@ export function Footer() {
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2.5 px-4 py-3.5 text-sm text-slate-700 sm:flex-row sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
           <img
-            src="/logo.png"
+            src="/logo.png?v=2"
             alt="SpeakFlow AI"
-            className="h-9 w-9 shrink-0 object-contain mix-blend-multiply"
+            className="h-9 w-9 shrink-0 object-contain"
           />
           <p className="leading-snug">
             <span className="font-heading font-semibold text-slate-900">SpeakFlow AI</span> — Nền tảng học

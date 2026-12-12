@@ -59,9 +59,9 @@ function LoginFormContent() {
       <div className="liquid-glass-auth rounded-lg p-5 sm:p-6">
         <div className="mb-4 flex flex-col items-center text-center">
           <img
-            src="/logo_text.png"
+            src="/logo_text.png?v=2"
             alt="SpeakFlow AI"
-            className="mb-3 h-11 w-auto max-w-[230px] object-contain mix-blend-multiply sm:h-12"
+            className="mb-3 h-11 w-auto max-w-[230px] object-contain sm:h-12"
           />
           <h1 className="font-heading text-[22px] leading-[1.3] font-semibold text-slate-900">
             Đăng nhập tài khoản

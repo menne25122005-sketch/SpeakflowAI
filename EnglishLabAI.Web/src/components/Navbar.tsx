@@ -74,14 +74,14 @@ export function Navbar() {
             className="flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"
           >
             <img
-              src="/logo.png"
+              src="/logo.png?v=2"
               alt="SpeakFlow AI"
-              className="h-10 w-10 object-contain mix-blend-multiply sm:hidden"
+              className="h-10 w-10 object-contain sm:hidden"
             />
             <img
-              src="/logo_text.png"
+              src="/logo_text.png?v=2"
               alt="SpeakFlow AI"
-              className="hidden h-10 w-auto object-contain mix-blend-multiply sm:block lg:h-11"
+              className="hidden h-10 w-auto object-contain sm:block lg:h-11"
             />
           </Link>
 
