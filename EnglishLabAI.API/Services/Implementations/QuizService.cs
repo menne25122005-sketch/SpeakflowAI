@@ -72,11 +72,11 @@ public class QuizService : IQuizService
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim();
+            var pattern = PostgreSqlSearchHelper.ToContainsPattern(search.Trim());
             query = query.Where(q =>
-                q.Title.Contains(term) ||
-                (q.Description != null && q.Description.Contains(term)) ||
-                q.Course.Title.Contains(term));
+                EF.Functions.ILike(q.Title, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                (q.Description != null && EF.Functions.ILike(q.Description, pattern, PostgreSqlSearchHelper.EscapeChar)) ||
+                EF.Functions.ILike(q.Course.Title, pattern, PostgreSqlSearchHelper.EscapeChar));
         }
 
         var entities = await query

@@ -1,0 +1,26 @@
+# Git & IDE
+.git
+.gitignore
+.vs
+.vscode
+.idea
+.agents
+
+# Frontend & docs (không cần trong Docker image của API)
+EnglishLabAI.Web
+docs
+*.md
+*.sql
+
+# Build outputs
+**/bin/
+**/obj/
+**/out/
+**/publish/
+
+# Local secrets & temp
+**/.env
+**/.env.*
+**/*.user
+**/*.suo
+*.log

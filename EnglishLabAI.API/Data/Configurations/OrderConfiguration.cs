@@ -11,10 +11,9 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.ToTable("Orders");
 
         builder.HasKey(o => o.OrderId);
-        builder.Property(o => o.OrderId).UseIdentityColumn();
+        builder.Property(o => o.OrderId).UseIdentityByDefaultColumn();
 
         builder.Property(o => o.OrderCode)
-            .HasColumnType("nvarchar(50)")
             .HasMaxLength(50)
             .IsRequired();
 
@@ -25,34 +24,31 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             .IsRequired();
 
         builder.Property(o => o.TotalAmount)
-            .HasColumnType("decimal(18,2)")
+            .HasColumnType("numeric(18,2)")
             .IsRequired();
 
         builder.Property(o => o.Status)
-            .HasColumnType("nvarchar(20)")
             .HasMaxLength(20)
             .IsRequired()
             .HasDefaultValue("Pending")
             .ValueGeneratedNever();
 
         builder.Property(o => o.PaymentMethod)
-            .HasColumnType("nvarchar(30)")
             .HasMaxLength(30)
             .IsRequired()
             .HasDefaultValue("QR_Sandbox")
             .ValueGeneratedNever();
 
         builder.Property(o => o.Note)
-            .HasColumnType("nvarchar(500)")
             .HasMaxLength(500)
             .IsRequired(false);
 
         builder.Property(o => o.CreatedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired();
 
         builder.Property(o => o.PaidAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired(false);
 
         builder.HasIndex(o => o.OrderCode)

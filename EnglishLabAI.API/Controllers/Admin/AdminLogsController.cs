@@ -1,3 +1,4 @@
+using EnglishLabAI.Common;
 using EnglishLabAI.Data;
 using EnglishLabAI.DTOs.Admin.Logs;
 using Microsoft.AspNetCore.Authorization;
@@ -50,13 +51,13 @@ public class AdminLogsController : ControllerBase
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim();
+            var pattern = PostgreSqlSearchHelper.ToContainsPattern(search.Trim());
             query = query.Where(l =>
-                l.Action.Contains(term) ||
-                l.ObjectType.Contains(term) ||
-                l.Admin.FullName.Contains(term) ||
-                l.Admin.Email.Contains(term) ||
-                (l.DetailJson != null && l.DetailJson.Contains(term)));
+                EF.Functions.ILike(l.Action, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                EF.Functions.ILike(l.ObjectType, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                EF.Functions.ILike(l.Admin.FullName, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                EF.Functions.ILike(l.Admin.Email, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                (l.DetailJson != null && EF.Functions.ILike(l.DetailJson, pattern, PostgreSqlSearchHelper.EscapeChar)));
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
@@ -155,13 +156,14 @@ public class AdminLogsController : ControllerBase
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim();
+            var pattern = PostgreSqlSearchHelper.ToContainsPattern(search.Trim());
             query = query.Where(l =>
-                l.RequestType.Contains(term) ||
-                (l.ModelName != null && l.ModelName.Contains(term)) ||
-                (l.ErrorMessage != null && l.ErrorMessage.Contains(term)) ||
+                EF.Functions.ILike(l.RequestType, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                (l.ModelName != null && EF.Functions.ILike(l.ModelName, pattern, PostgreSqlSearchHelper.EscapeChar)) ||
+                (l.ErrorMessage != null && EF.Functions.ILike(l.ErrorMessage, pattern, PostgreSqlSearchHelper.EscapeChar)) ||
                 (l.RequestedByUser != null &&
-                 (l.RequestedByUser.FullName.Contains(term) || l.RequestedByUser.Email.Contains(term))));
+                 (EF.Functions.ILike(l.RequestedByUser.FullName, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                  EF.Functions.ILike(l.RequestedByUser.Email, pattern, PostgreSqlSearchHelper.EscapeChar))));
         }
 
         var totalCount = await query.CountAsync(cancellationToken);

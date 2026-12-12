@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace EnglishLabAI.Services.Transactions;
 
 /// <summary>
-/// Helper khóa dòng bằng WITH (UPDLOCK, HOLDLOCK) tuân thủ nghiêm ngặt
+/// Helper khóa dòng bằng SELECT ... FOR UPDATE (PostgreSQL) tuân thủ nghiêm ngặt
 /// Thứ tự khóa toàn cục 5 bậc (thiết kế v2.0 Final):
 /// Bậc 1: Orders (OrderId ASC)
 /// Bậc 2: Questions (QuestionId ASC)
@@ -27,7 +27,7 @@ public static class RowLockHelper
         foreach (var id in orderIds.Distinct().OrderBy(x => x))
         {
             await dbContext.Database
-                .SqlQuery<int>($"SELECT [OrderId] AS [Value] FROM [Orders] WITH (UPDLOCK, HOLDLOCK) WHERE [OrderId] = {id}")
+                .SqlQuery<int>($"SELECT \"OrderId\" AS \"Value\" FROM \"Orders\" WHERE \"OrderId\" = {id} FOR UPDATE")
                 .ToListAsync(cancellationToken);
         }
     }
@@ -47,7 +47,7 @@ public static class RowLockHelper
         foreach (var id in questionIds.Distinct().OrderBy(x => x))
         {
             await dbContext.Database
-                .SqlQuery<int>($"SELECT [QuestionId] AS [Value] FROM [Questions] WITH (UPDLOCK, HOLDLOCK) WHERE [QuestionId] = {id}")
+                .SqlQuery<int>($"SELECT \"QuestionId\" AS \"Value\" FROM \"Questions\" WHERE \"QuestionId\" = {id} FOR UPDATE")
                 .ToListAsync(cancellationToken);
         }
     }
@@ -67,7 +67,7 @@ public static class RowLockHelper
         foreach (var id in courseIds.Distinct().OrderBy(x => x))
         {
             await dbContext.Database
-                .SqlQuery<int>($"SELECT [CourseId] AS [Value] FROM [Courses] WITH (UPDLOCK, HOLDLOCK) WHERE [CourseId] = {id}")
+                .SqlQuery<int>($"SELECT \"CourseId\" AS \"Value\" FROM \"Courses\" WHERE \"CourseId\" = {id} FOR UPDATE")
                 .ToListAsync(cancellationToken);
         }
     }
@@ -87,7 +87,7 @@ public static class RowLockHelper
         foreach (var id in quizIds.Distinct().OrderBy(x => x))
         {
             await dbContext.Database
-                .SqlQuery<int>($"SELECT [QuizId] AS [Value] FROM [Quizzes] WITH (UPDLOCK, HOLDLOCK) WHERE [QuizId] = {id}")
+                .SqlQuery<int>($"SELECT \"QuizId\" AS \"Value\" FROM \"Quizzes\" WHERE \"QuizId\" = {id} FOR UPDATE")
                 .ToListAsync(cancellationToken);
         }
     }
@@ -107,7 +107,7 @@ public static class RowLockHelper
         foreach (var id in attemptIds.Distinct().OrderBy(x => x))
         {
             await dbContext.Database
-                .SqlQuery<int>($"SELECT [AttemptId] AS [Value] FROM [QuizAttempts] WITH (UPDLOCK, HOLDLOCK) WHERE [AttemptId] = {id}")
+                .SqlQuery<int>($"SELECT \"AttemptId\" AS \"Value\" FROM \"QuizAttempts\" WHERE \"AttemptId\" = {id} FOR UPDATE")
                 .ToListAsync(cancellationToken);
         }
     }
@@ -125,7 +125,7 @@ public static class RowLockHelper
         CancellationToken cancellationToken = default)
     {
         await dbContext.Database
-            .SqlQuery<int>($"SELECT [DraftId] AS [Value] FROM [AIQuestionDrafts] WITH (UPDLOCK, HOLDLOCK) WHERE [DraftId] = {draftId}")
+            .SqlQuery<int>($"SELECT \"DraftId\" AS \"Value\" FROM \"AIQuestionDrafts\" WHERE \"DraftId\" = {draftId} FOR UPDATE")
             .ToListAsync(cancellationToken);
     }
 }

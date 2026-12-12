@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using EnglishLabAI.Common;
 using EnglishLabAI.Data;
 using EnglishLabAI.DTOs.Certificates;
 using EnglishLabAI.Entities;
@@ -258,12 +259,12 @@ public class CertificateService : ICertificateService
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim();
+            var pattern = PostgreSqlSearchHelper.ToContainsPattern(search.Trim());
             query = query.Where(c =>
-                c.CertificateCode.Contains(term) ||
-                c.User.FullName.Contains(term) ||
-                c.User.Email.Contains(term) ||
-                c.Course.Title.Contains(term));
+                EF.Functions.ILike(c.CertificateCode, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                EF.Functions.ILike(c.User.FullName, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                EF.Functions.ILike(c.User.Email, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                EF.Functions.ILike(c.Course.Title, pattern, PostgreSqlSearchHelper.EscapeChar));
         }
 
         var rows = await query

@@ -11,7 +11,7 @@ public class LearningProgressConfiguration : IEntityTypeConfiguration<LearningPr
         builder.ToTable("LearningProgresses");
 
         builder.HasKey(lp => lp.ProgressId);
-        builder.Property(lp => lp.ProgressId).UseIdentityColumn();
+        builder.Property(lp => lp.ProgressId).UseIdentityByDefaultColumn();
 
         builder.Property(lp => lp.UserId)
             .IsRequired();
@@ -20,13 +20,12 @@ public class LearningProgressConfiguration : IEntityTypeConfiguration<LearningPr
             .IsRequired();
 
         builder.Property(lp => lp.ProgressPercent)
-            .HasColumnType("decimal(5,2)")
+            .HasColumnType("numeric(5,2)")
             .IsRequired()
             .HasDefaultValue(0m)
             .ValueGeneratedNever();
 
         builder.Property(lp => lp.Status)
-            .HasColumnType("nvarchar(20)")
             .HasMaxLength(20)
             .IsRequired()
             .HasDefaultValue("NotStarted")
@@ -38,15 +37,15 @@ public class LearningProgressConfiguration : IEntityTypeConfiguration<LearningPr
             .ValueGeneratedNever();
 
         builder.Property(lp => lp.FirstAccessedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired(false);
 
         builder.Property(lp => lp.CompletedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired(false);
 
         builder.Property(lp => lp.UpdatedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired();
 
         // Unique Index #8

@@ -20,7 +20,7 @@ public class QuizQuestionConfiguration : IEntityTypeConfiguration<QuizQuestion>
             .IsRequired();
 
         builder.Property(qq => qq.Score)
-            .HasColumnType("decimal(5,2)")
+            .HasColumnType("numeric(5,2)")
             .IsRequired()
             .HasDefaultValue(1.00m)
             .ValueGeneratedNever();

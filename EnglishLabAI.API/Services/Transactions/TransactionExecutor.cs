@@ -1,14 +1,13 @@
 using System.Data;
 using EnglishLabAI.Data;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace EnglishLabAI.Services.Transactions;
 
 public class TransactionExecutor : ITransactionExecutor
 {
     private const int MaxRetries = 3;
-    private const int SqlServerDeadlockErrorNumber = 1205;
     private static readonly int[] BaseBackoffMs = [50, 150, 350];
 
     private readonly ApplicationDbContext _dbContext;
@@ -51,7 +50,7 @@ public class TransactionExecutor : ITransactionExecutor
                 _logger.LogWarning(
                     ex,
                     "Giao dịch gặp xung đột đồng thời ({Reason}). Rollback, làm sạch ChangeTracker và thử lại lần {Retry}/{MaxRetries} sau {DelayMs}ms.",
-                    ex is StaleLockRetryException ? "StaleLock" : "SqlDeadlock1205",
+                    ex is StaleLockRetryException ? "StaleLock" : "PostgresConcurrencyConflict",
                     attempt + 1,
                     MaxRetries,
                     delayMs);
@@ -86,14 +85,16 @@ public class TransactionExecutor : ITransactionExecutor
             return true;
         }
 
-        return ContainsSqlError(ex, SqlServerDeadlockErrorNumber);
+        return ContainsRetryablePostgresError(ex);
     }
 
-    private static bool ContainsSqlError(Exception? ex, int errorNumber)
+    private static bool ContainsRetryablePostgresError(Exception? ex)
     {
         while (ex is not null)
         {
-            if (ex is SqlException sqlEx && sqlEx.Number == errorNumber)
+            if (ex is PostgresException pgEx &&
+                (pgEx.SqlState == PostgresErrorCodes.DeadlockDetected ||
+                 pgEx.SqlState == PostgresErrorCodes.SerializationFailure))
             {
                 return true;
             }
@@ -102,7 +103,7 @@ public class TransactionExecutor : ITransactionExecutor
             {
                 foreach (var inner in aggEx.InnerExceptions)
                 {
-                    if (ContainsSqlError(inner, errorNumber))
+                    if (ContainsRetryablePostgresError(inner))
                     {
                         return true;
                     }
@@ -123,7 +124,7 @@ public class TransactionExecutor : ITransactionExecutor
         }
         catch (Exception rollbackEx)
         {
-            _logger.LogDebug(rollbackEx, "Rollback bỏ qua vì giao dịch SQL Server đã tự hủy do lỗi trước đó.");
+            _logger.LogDebug(rollbackEx, "Rollback bỏ qua vì giao dịch PostgreSQL đã tự hủy do lỗi trước đó.");
         }
     }
 }

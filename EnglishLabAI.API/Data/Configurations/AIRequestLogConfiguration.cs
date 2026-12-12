@@ -11,10 +11,9 @@ public class AIRequestLogConfiguration : IEntityTypeConfiguration<AIRequestLog>
         builder.ToTable("AIRequestLogs");
 
         builder.HasKey(l => l.RequestId);
-        builder.Property(l => l.RequestId).UseIdentityColumn();
+        builder.Property(l => l.RequestId).UseIdentityByDefaultColumn();
 
         builder.Property(l => l.RequestType)
-            .HasColumnType("nvarchar(30)")
             .HasMaxLength(30)
             .IsRequired();
 
@@ -25,12 +24,10 @@ public class AIRequestLogConfiguration : IEntityTypeConfiguration<AIRequestLog>
             .IsRequired(false);
 
         builder.Property(l => l.ModelName)
-            .HasColumnType("nvarchar(100)")
             .HasMaxLength(100)
             .IsRequired(false);
 
         builder.Property(l => l.Status)
-            .HasColumnType("nvarchar(20)")
             .HasMaxLength(20)
             .IsRequired();
 
@@ -41,12 +38,11 @@ public class AIRequestLogConfiguration : IEntityTypeConfiguration<AIRequestLog>
             .IsRequired(false);
 
         builder.Property(l => l.ErrorMessage)
-            .HasColumnType("nvarchar(1000)")
             .HasMaxLength(1000)
             .IsRequired(false);
 
         builder.Property(l => l.CreatedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired();
 
         // FK09: AIRequestLogs.RequestedByUserId -> Users.UserId (NULL, SET NULL)

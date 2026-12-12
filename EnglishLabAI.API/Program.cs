@@ -10,6 +10,7 @@ using EnglishLabAI.Services.Interfaces;
 using EnglishLabAI.Services.Transactions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -36,14 +37,14 @@ builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
-// Đăng ký ApplicationDbContext kết nối SQL Server (.\SQLEXPRESS -> EnglishLabAIDB).
+// Đăng ký ApplicationDbContext kết nối PostgreSQL (EnglishLabAIDB).
 // Theo thiết kế v2.0 Final (C3): KHÔNG bật EnableRetryOnFailure() toàn cục để tương thích
 // với Database Transaction thủ công và cơ chế Retry tập trung trong ITransactionExecutor.
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Không tìm thấy chuỗi kết nối 'DefaultConnection' trong cấu hình.");
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(connectionString));
+    options.UseNpgsql(connectionString));
 
 // Đăng ký hạ tầng dùng chung & Service nghiệp vụ
 builder.Services.AddScoped<ITransactionExecutor, TransactionExecutor>();
@@ -144,7 +145,7 @@ builder.Services.AddAuthentication(options =>
             return Task.CompletedTask;
         },
 
-        // Kiểm tra tài khoản còn Active trong SQL Server ở mọi request (hiệu lực khóa tài khoản tức thì FR-ACC-04)
+        // Kiểm tra tài khoản còn Active trong PostgreSQL ở mọi request (hiệu lực khóa tài khoản tức thì FR-ACC-04)
         OnTokenValidated = async context =>
         {
             var userId = context.Principal.TryGetUserId();
@@ -215,10 +216,40 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+// Tự động áp dụng EF Core Migrations mỗi lần khởi động/deploy (mặc định bật, có thể tắt bằng Database:AutoMigrate=false)
+if (!EF.IsDesignTime && app.Configuration.GetValue("Database:AutoMigrate", true))
+{
+    using var scope = app.Services.CreateScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    var migrationLogger = scope.ServiceProvider
+        .GetRequiredService<ILoggerFactory>()
+        .CreateLogger("DatabaseMigration");
+
+    try
+    {
+        migrationLogger.LogInformation("Đang kiểm tra và áp dụng EF Core Migrations cho PostgreSQL...");
+        await dbContext.Database.MigrateAsync();
+        migrationLogger.LogInformation("Hoàn tất áp dụng EF Core Migrations.");
+    }
+    catch (Exception ex)
+    {
+        migrationLogger.LogCritical(ex, "Áp dụng EF Core Migrations thất bại khi khởi động ứng dụng.");
+        throw;
+    }
+}
+
+app.UseForwardedHeaders();
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
 // Configure the HTTP request pipeline.
@@ -242,6 +273,7 @@ app.UseCors(FrontendCorsPolicy);
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapControllers();
 
-app.Run();
+await app.RunAsync();

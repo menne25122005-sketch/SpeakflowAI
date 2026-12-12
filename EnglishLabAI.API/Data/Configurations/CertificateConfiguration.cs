@@ -11,7 +11,7 @@ public class CertificateConfiguration : IEntityTypeConfiguration<Certificate>
         builder.ToTable("Certificates");
 
         builder.HasKey(c => c.CertificateId);
-        builder.Property(c => c.CertificateId).UseIdentityColumn();
+        builder.Property(c => c.CertificateId).UseIdentityByDefaultColumn();
 
         builder.Property(c => c.UserId)
             .IsRequired();
@@ -20,16 +20,14 @@ public class CertificateConfiguration : IEntityTypeConfiguration<Certificate>
             .IsRequired();
 
         builder.Property(c => c.CertificateCode)
-            .HasColumnType("nvarchar(50)")
             .HasMaxLength(50)
             .IsRequired();
 
         builder.Property(c => c.IssuedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired();
 
         builder.Property(c => c.Status)
-            .HasColumnType("nvarchar(20)")
             .HasMaxLength(20)
             .IsRequired()
             .HasDefaultValue("Valid")

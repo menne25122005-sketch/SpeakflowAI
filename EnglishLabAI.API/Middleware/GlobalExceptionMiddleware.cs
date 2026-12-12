@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace EnglishLabAI.Middleware;
 
@@ -109,7 +109,7 @@ public class GlobalExceptionMiddleware
         var inner = ex.InnerException;
         while (inner is not null)
         {
-            if (inner is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627))
+            if (inner is PostgresException pgEx && pgEx.SqlState == PostgresErrorCodes.UniqueViolation)
             {
                 return true;
             }

@@ -11,13 +11,12 @@ public class CourseSectionConfiguration : IEntityTypeConfiguration<CourseSection
         builder.ToTable("CourseSections");
 
         builder.HasKey(cs => cs.SectionId);
-        builder.Property(cs => cs.SectionId).UseIdentityColumn();
+        builder.Property(cs => cs.SectionId).UseIdentityByDefaultColumn();
 
         builder.Property(cs => cs.CourseId)
             .IsRequired();
 
         builder.Property(cs => cs.Title)
-            .HasColumnType("nvarchar(200)")
             .HasMaxLength(200)
             .IsRequired();
 
@@ -32,7 +31,7 @@ public class CourseSectionConfiguration : IEntityTypeConfiguration<CourseSection
             .ValueGeneratedNever();
 
         builder.Property(cs => cs.CreatedAt)
-            .HasColumnType("datetime2")
+            .HasColumnType("timestamp with time zone")
             .IsRequired();
 
         // FK11: CourseSections.CourseId -> Courses.CourseId (NO ACTION)

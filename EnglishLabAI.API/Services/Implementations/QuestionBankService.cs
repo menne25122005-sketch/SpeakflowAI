@@ -84,10 +84,10 @@ public class QuestionBankService : IQuestionBankService
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim();
+            var pattern = PostgreSqlSearchHelper.ToContainsPattern(search.Trim());
             query = query.Where(q =>
-                q.Content.Contains(term) ||
-                (q.Explanation != null && q.Explanation.Contains(term)));
+                EF.Functions.ILike(q.Content, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                (q.Explanation != null && EF.Functions.ILike(q.Explanation, pattern, PostgreSqlSearchHelper.EscapeChar)));
         }
 
         var entities = await query
@@ -340,10 +340,10 @@ public class QuestionBankService : IQuestionBankService
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim();
+            var pattern = PostgreSqlSearchHelper.ToContainsPattern(search.Trim());
             query = query.Where(d =>
-                d.GeneratedContent.Contains(term) ||
-                (d.SuggestedExplanation != null && d.SuggestedExplanation.Contains(term)));
+                EF.Functions.ILike(d.GeneratedContent, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                (d.SuggestedExplanation != null && EF.Functions.ILike(d.SuggestedExplanation, pattern, PostgreSqlSearchHelper.EscapeChar)));
         }
 
         var entities = await query

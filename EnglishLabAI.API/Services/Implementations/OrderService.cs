@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using EnglishLabAI.Common;
 using EnglishLabAI.Data;
 using EnglishLabAI.DTOs.Orders;
 using EnglishLabAI.Entities;
@@ -355,12 +356,12 @@ public class OrderService : IOrderService
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim();
+            var pattern = PostgreSqlSearchHelper.ToContainsPattern(search.Trim());
             query = query.Where(o =>
-                o.OrderCode.Contains(term) ||
-                o.User.FullName.Contains(term) ||
-                o.User.Email.Contains(term) ||
-                o.Course.Title.Contains(term));
+                EF.Functions.ILike(o.OrderCode, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                EF.Functions.ILike(o.User.FullName, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                EF.Functions.ILike(o.User.Email, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                EF.Functions.ILike(o.Course.Title, pattern, PostgreSqlSearchHelper.EscapeChar));
         }
 
         var rows = await query
@@ -444,7 +445,7 @@ public class OrderService : IOrderService
     {
         var txOutcome = await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
         {
-            // Bậc 1: Khóa dòng Orders (WITH UPDLOCK, HOLDLOCK) chống gọi lặp / race condition
+            // Bậc 1: Khóa dòng Orders (SELECT ... FOR UPDATE) chống gọi lặp / race condition
             await RowLockHelper.LockOrderAsync(_dbContext, orderId, ct);
 
             var order = await _dbContext.Orders

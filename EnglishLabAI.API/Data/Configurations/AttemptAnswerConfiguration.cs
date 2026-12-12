@@ -11,7 +11,7 @@ public class AttemptAnswerConfiguration : IEntityTypeConfiguration<AttemptAnswer
         builder.ToTable("AttemptAnswers");
 
         builder.HasKey(aa => aa.AnswerId);
-        builder.Property(aa => aa.AnswerId).UseIdentityColumn();
+        builder.Property(aa => aa.AnswerId).UseIdentityByDefaultColumn();
 
         builder.Property(aa => aa.AttemptId)
             .IsRequired();
@@ -20,24 +20,23 @@ public class AttemptAnswerConfiguration : IEntityTypeConfiguration<AttemptAnswer
             .IsRequired();
 
         builder.Property(aa => aa.QuestionContentSnapshot)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("text")
             .IsRequired();
 
         builder.Property(aa => aa.OptionsJsonSnapshot)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("text")
             .IsRequired();
 
         builder.Property(aa => aa.CorrectAnswerSnapshot)
-            .HasColumnType("nvarchar(10)")
             .HasMaxLength(10)
             .IsRequired();
 
         builder.Property(aa => aa.ExplanationSnapshot)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("text")
             .IsRequired(false);
 
         builder.Property(aa => aa.QuestionScoreSnapshot)
-            .HasColumnType("decimal(5,2)")
+            .HasColumnType("numeric(5,2)")
             .IsRequired()
             .HasDefaultValue(1.00m)
             .ValueGeneratedNever();
@@ -48,7 +47,6 @@ public class AttemptAnswerConfiguration : IEntityTypeConfiguration<AttemptAnswer
             .ValueGeneratedNever();
 
         builder.Property(aa => aa.SelectedAnswer)
-            .HasColumnType("nvarchar(10)")
             .HasMaxLength(10)
             .IsRequired(false);
 
@@ -58,17 +56,16 @@ public class AttemptAnswerConfiguration : IEntityTypeConfiguration<AttemptAnswer
             .ValueGeneratedNever();
 
         builder.Property(aa => aa.AwardedScore)
-            .HasColumnType("decimal(5,2)")
+            .HasColumnType("numeric(5,2)")
             .IsRequired()
             .HasDefaultValue(0m)
             .ValueGeneratedNever();
 
         builder.Property(aa => aa.AIExplanation)
-            .HasColumnType("nvarchar(max)")
+            .HasColumnType("text")
             .IsRequired(false);
 
         builder.Property(aa => aa.AIExplanationStatus)
-            .HasColumnType("nvarchar(20)")
             .HasMaxLength(20)
             .IsRequired()
             .HasDefaultValue("NotRequired")

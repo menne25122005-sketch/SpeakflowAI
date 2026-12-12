@@ -21,7 +21,7 @@ public static class DbInitializer
         var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DbInitializer");
 
-        var adminEmail = configuration["SeedAdmin:Email"] ?? DefaultAdminEmail;
+        var adminEmail = (configuration["SeedAdmin:Email"] ?? DefaultAdminEmail).Trim().ToLowerInvariant();
         var adminPassword = configuration["SeedAdmin:Password"] ?? "Admin@123456";
         var adminFullName = configuration["SeedAdmin:FullName"] ?? DefaultAdminFullName;
 
