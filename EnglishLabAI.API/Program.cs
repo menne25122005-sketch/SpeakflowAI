@@ -68,8 +68,20 @@ builder.Services.AddScoped<IQuizService, QuizService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<ICertificateService, CertificateService>();
 
-// Cấu hình CORS cho Next.js Frontend (chỉ cho phép origin khai báo rõ ràng, hỗ trợ credentials)
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+// Cấu hình CORS cho Next.js Frontend (hỗ trợ cả mảng Cors:AllowedOrigins:0 lẫn chuỗi ngăn cách dấu phẩy, tự bỏ dấu '/' cuối)
+var corsSection = builder.Configuration.GetSection("Cors:AllowedOrigins");
+var rawOrigins = corsSection.Get<string[]>() ?? [];
+if (rawOrigins.Length == 0 && !string.IsNullOrWhiteSpace(corsSection.Value))
+{
+    rawOrigins = corsSection.Value.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}
+
+var allowedOrigins = rawOrigins
+    .Select(origin => origin.Trim().TrimEnd('/'))
+    .Where(origin => !string.IsNullOrWhiteSpace(origin))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(FrontendCorsPolicy, policy =>
