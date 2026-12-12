@@ -7,11 +7,11 @@ export function Footer() {
         <div className="flex items-center gap-3">
           <img
             src="/logo.png?v=2"
-            alt="SpeakFlow AI"
+            alt="English Lab AI"
             className="h-9 w-9 shrink-0 object-contain"
           />
           <p className="leading-snug">
-            <span className="font-heading font-semibold text-slate-900">SpeakFlow AI</span> — Nền tảng học
+            <span className="font-heading font-semibold text-slate-900">English Lab AI</span> — Nền tảng học
             tiếng Anh trực tuyến qua video, tích hợp AI hỗ trợ kiểm tra và đánh giá.
           </p>
         </div>
@@ -22,7 +22,7 @@ export function Footer() {
           <Link href="/login" className="transition-colors hover:text-blue-700">
             Đăng nhập
           </Link>
-          <span>© 2026 SpeakFlow AI</span>
+          <span>© 2026 English Lab AI</span>
         </div>
       </div>
     </footer>

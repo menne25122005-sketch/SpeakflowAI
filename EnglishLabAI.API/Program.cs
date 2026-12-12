@@ -68,6 +68,9 @@ builder.Services.AddScoped<IQuizService, QuizService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<ICertificateService, CertificateService>();
 
+// Phân hệ Quản lý Danh mục & Danh mục chi tiết
+builder.Services.AddScoped<ICategoryService, CategoryService>();
+
 // Cấu hình CORS cho Next.js Frontend (hỗ trợ cả mảng Cors:AllowedOrigins:0 lẫn chuỗi ngăn cách dấu phẩy, tự bỏ dấu '/' cuối)
 var corsSection = builder.Configuration.GetSection("Cors:AllowedOrigins");
 var rawOrigins = corsSection.Get<string[]>() ?? [];

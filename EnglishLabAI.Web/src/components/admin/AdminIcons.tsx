@@ -290,3 +290,13 @@ export function IconMoreVertical(props: IconProps) {
     </svg>
   );
 }
+
+export function IconCategories(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H9l2 2h7.5A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-11Z" />
+      <path d="M8 12h8" />
+      <path d="M8 15.5h5" />
+    </svg>
+  );
+}

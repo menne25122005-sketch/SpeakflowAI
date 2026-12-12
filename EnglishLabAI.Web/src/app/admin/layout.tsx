@@ -10,6 +10,7 @@ import {
   IconAward,
   IconBell,
   IconBookOpen,
+  IconCategories,
   IconChart,
   IconChevronDown,
   IconChevronRight,
@@ -59,6 +60,11 @@ const NAV_GROUPS: NavGroup[] = [
         href: "/admin/courses",
         label: "Quản lý khóa học",
         icon: (p) => <IconBookOpen {...p} />,
+      },
+      {
+        href: "/admin/categories",
+        label: "Quản lý danh mục",
+        icon: (p) => <IconCategories {...p} />,
       },
       {
         href: "/admin/users",
@@ -146,6 +152,9 @@ function buildBreadcrumbs(pathname: string): { title: string; crumbs: Breadcrumb
       title: "Nội dung chương & bài học",
       crumbs: [base, { label: "Khóa học", href: "/admin/courses" }, { label: "Nội dung" }],
     };
+  }
+  if (pathname === "/admin/categories") {
+    return { title: "Quản lý danh mục", crumbs: [base, { label: "Danh mục" }] };
   }
   if (pathname === "/admin/users") {
     return { title: "Quản lý học viên", crumbs: [base, { label: "Học viên" }] };
@@ -318,9 +327,12 @@ function AdminShell({ children }: { children: ReactNode }) {
       </div>
 
       {/* Navigation */}
-      <nav aria-label="Điều hướng quản trị" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      <nav
+        aria-label="Điều hướng quản trị"
+        className="scrollbar-sidebar flex-1 space-y-3.5 overflow-y-auto px-3 py-3"
+      >
         {NAV_GROUPS.map((group) => (
-          <div key={group.title} className="space-y-1">
+          <div key={group.title} className="space-y-0.5">
             {!isCompact ? (
               <p className="px-3 pb-1 text-[11px] font-semibold tracking-[0.06em] text-slate-700/80 uppercase">
                 {group.title}
@@ -339,7 +351,7 @@ function AdminShell({ children }: { children: ReactNode }) {
                   href={item.href}
                   title={isCompact ? item.label : undefined}
                   onClick={() => setMobileOpen(false)}
-                  className={`group relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                  className={`group relative flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 lg:min-h-0 lg:py-[7px] ${
                     isCompact ? "justify-center px-0" : ""
                   } ${
                     active

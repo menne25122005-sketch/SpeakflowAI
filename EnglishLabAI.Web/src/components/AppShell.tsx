@@ -18,22 +18,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     scrollContainerRef.current?.scrollTo({ top: 0 });
   }, [pathname]);
 
-  if (isLoading) {
-    return (
-      <MascotPreloader
-        fullScreen
-        canvasClass={
-          isAdminRoute
-            ? "bg-app-canvas"
-            : isAuthRoute
-              ? "bg-auth-canvas"
-              : "bg-student-canvas"
-        }
-        label={isAdminRoute ? "Đang tải khu vực quản trị..." : "Đang tải SpeakFlow AI..."}
-      />
-    );
-  }
-
   if (isAdminRoute) {
     return (
       <Suspense
@@ -74,6 +58,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
         <Footer />
       </div>
+
+      {isLoading && (
+        <MascotPreloader
+          fullScreen
+          canvasClass={isAuthRoute ? "bg-auth-canvas" : "bg-student-canvas"}
+          label="Đang tải SpeakFlow AI..."
+        />
+      )}
     </div>
   );
 }

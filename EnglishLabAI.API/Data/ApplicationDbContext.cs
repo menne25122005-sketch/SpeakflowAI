@@ -28,6 +28,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<Certificate> Certificates => Set<Certificate>();
     public DbSet<AIRequestLog> AIRequestLogs => Set<AIRequestLog>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<CategoryDetail> CategoryDetails => Set<CategoryDetail>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

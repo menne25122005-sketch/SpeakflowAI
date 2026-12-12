@@ -6,3 +6,4 @@ export * from "./admin";
 export * from "./quiz";
 export * from "./order";
 export * from "./certificate";
+export * from "./category";

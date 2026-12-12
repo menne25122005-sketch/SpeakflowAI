@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
-import { Suspense } from "react";
 import { AppShell } from "@/components/AppShell";
-import { MascotPreloader } from "@/components/MascotPreloader";
 import { AuthProvider } from "@/contexts/AuthContext";
 import "./globals.css";
 
@@ -47,9 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body suppressHydrationWarning className="min-h-full flex flex-col">
         <AuthProvider>
-          <Suspense fallback={<MascotPreloader fullScreen label="Đang tải SpeakFlow AI..." />}>
-            <AppShell>{children}</AppShell>
-          </Suspense>
+          <AppShell>{children}</AppShell>
         </AuthProvider>
       </body>
     </html>

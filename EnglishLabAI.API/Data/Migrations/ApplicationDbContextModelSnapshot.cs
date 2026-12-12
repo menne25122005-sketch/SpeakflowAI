@@ -251,6 +251,104 @@ namespace EnglishLabAI.Data.Migrations
                     b.ToTable("AuditLogs", (string)null);
                 });
 
+            modelBuilder.Entity("EnglishLabAI.Entities.Category", b =>
+                {
+                    b.Property<int>("CategoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("CategoryId"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("CategoryId");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Categories_Code");
+
+                    b.ToTable("Categories", (string)null);
+                });
+
+            modelBuilder.Entity("EnglishLabAI.Entities.CategoryDetail", b =>
+                {
+                    b.Property<int>("CategoryDetailId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("CategoryDetailId"));
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Value")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("CategoryDetailId");
+
+                    b.HasIndex("CategoryId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CategoryDetails_CategoryId_Code");
+
+                    b.HasIndex("CategoryId", "SortOrder")
+                        .HasDatabaseName("IX_CategoryDetails_CategoryId_SortOrder");
+
+                    b.ToTable("CategoryDetails", (string)null);
+                });
+
             modelBuilder.Entity("EnglishLabAI.Entities.Certificate", b =>
                 {
                     b.Property<int>("CertificateId")
@@ -1050,6 +1148,17 @@ namespace EnglishLabAI.Data.Migrations
                     b.Navigation("Admin");
                 });
 
+            modelBuilder.Entity("EnglishLabAI.Entities.CategoryDetail", b =>
+                {
+                    b.HasOne("EnglishLabAI.Entities.Category", "Category")
+                        .WithMany("Details")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+                });
+
             modelBuilder.Entity("EnglishLabAI.Entities.Certificate", b =>
                 {
                     b.HasOne("EnglishLabAI.Entities.Course", "Course")
@@ -1261,6 +1370,11 @@ namespace EnglishLabAI.Data.Migrations
             modelBuilder.Entity("EnglishLabAI.Entities.AIQuestionDraft", b =>
                 {
                     b.Navigation("ApprovedQuestion");
+                });
+
+            modelBuilder.Entity("EnglishLabAI.Entities.Category", b =>
+                {
+                    b.Navigation("Details");
                 });
 
             modelBuilder.Entity("EnglishLabAI.Entities.Course", b =>

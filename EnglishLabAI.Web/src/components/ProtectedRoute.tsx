@@ -33,7 +33,14 @@ export function ProtectedRoute({ children, requiredRole }: ProtectedRouteProps) 
   }, [isLoading, isAuthenticated, requiredRole, user, pathname, router]);
 
   if (isLoading) {
-    return <MascotPreloader fullScreen label="Đang kiểm tra phiên đăng nhập..." />;
+    const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
+    return (
+      <MascotPreloader
+        fullScreen
+        canvasClass={isAdminRoute ? "bg-app-canvas" : "bg-student-canvas"}
+        label={isAdminRoute ? "Đang tải khu vực quản trị..." : "Đang kiểm tra phiên đăng nhập..."}
+      />
+    );
   }
 
   if (!isAuthenticated || (requiredRole && user?.role !== requiredRole)) {

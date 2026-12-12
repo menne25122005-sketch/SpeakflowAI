@@ -20,3 +20,4 @@ export { adminService } from "./adminService";
 export { quizService } from "./quizService";
 export { orderService } from "./orderService";
 export { certificateService } from "./certificateService";
+export { categoryService } from "./categoryService";
