@@ -20,6 +20,16 @@ public class AuthTokenResponse
     public AuthUserDto User { get; set; } = null!;
 }
 
+public class SendRegisterOtpResponse
+{
+    public string Email { get; set; } = string.Empty;
+    public int ExpiresInSeconds { get; set; }
+    public int ResendAfterSeconds { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public bool DevMode { get; set; }
+    public string? DevOtpCode { get; set; }
+}
+
 public class ProfileResponse
 {
     public int UserId { get; set; }

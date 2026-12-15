@@ -5,6 +5,8 @@ import type {
   MessageResponse,
   ProfileResponse,
   RegisterRequest,
+  SendRegisterOtpRequest,
+  SendRegisterOtpResponse,
   UpdateProfileRequest,
 } from "@/types";
 import { apiClient, type ApiRequestOptions } from "./apiClient";
@@ -13,6 +15,12 @@ import { tokenStorage } from "./tokenStorage";
 const AUTH_BASE = "/api/v1/auth";
 
 export const authService = {
+  sendRegisterOtp(payload: SendRegisterOtpRequest): Promise<SendRegisterOtpResponse> {
+    return apiClient.post<SendRegisterOtpResponse>(`${AUTH_BASE}/send-register-otp`, payload, {
+      skipAuthHeader: true,
+    });
+  },
+
   async register(payload: RegisterRequest): Promise<AuthTokenResponse> {
     const response = await apiClient.post<AuthTokenResponse>(`${AUTH_BASE}/register`, payload, {
       skipAuthHeader: true,

@@ -24,6 +24,29 @@ public class AuthController : ControllerBase
     }
 
     [AllowAnonymous]
+    [HttpPost("send-register-otp")]
+    [ProducesResponseType(typeof(SendRegisterOtpResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> SendRegisterOtp(
+        [FromBody] SendRegisterOtpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _authService.SendRegistrationOtpAsync(request, cancellationToken);
+        if (!result.Succeeded || result.Data is null)
+        {
+            return Problem(
+                title: "Không thể gửi mã xác nhận",
+                detail: result.ErrorMessage ?? "Không thể gửi mã xác nhận về email.",
+                statusCode: result.StatusCode);
+        }
+
+        return Ok(result.Data);
+    }
+
+    [AllowAnonymous]
     [HttpPost("register")]
     [ProducesResponseType(typeof(AuthTokenResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -35,10 +58,15 @@ public class AuthController : ControllerBase
         var result = await _authService.RegisterStudentAsync(request, cancellationToken);
         if (!result.Succeeded || result.User is null)
         {
+            var detail = result.ErrorMessage ?? "Không thể đăng ký tài khoản.";
+            var statusCode = detail.Contains("đã được đăng ký", StringComparison.OrdinalIgnoreCase)
+                ? StatusCodes.Status409Conflict
+                : StatusCodes.Status400BadRequest;
+
             return Problem(
                 title: "Đăng ký thất bại",
-                detail: result.ErrorMessage ?? "Không thể đăng ký tài khoản.",
-                statusCode: StatusCodes.Status409Conflict);
+                detail: detail,
+                statusCode: statusCode);
         }
 
         var tokenResponse = _jwtTokenService.GenerateToken(result.User);

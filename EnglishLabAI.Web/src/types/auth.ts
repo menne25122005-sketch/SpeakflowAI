@@ -1,12 +1,27 @@
 export type UserRole = "Admin" | "Student";
 export type UserStatus = "Active" | "Locked";
 
+export interface SendRegisterOtpRequest {
+  email: string;
+  fullName?: string | null;
+}
+
+export interface SendRegisterOtpResponse {
+  email: string;
+  expiresInSeconds: number;
+  resendAfterSeconds: number;
+  message: string;
+  devMode: boolean;
+  devOtpCode: string | null;
+}
+
 export interface RegisterRequest {
   fullName: string;
   email: string;
   phoneNumber?: string | null;
   password: string;
   confirmPassword: string;
+  otpCode: string;
 }
 
 export interface LoginRequest {

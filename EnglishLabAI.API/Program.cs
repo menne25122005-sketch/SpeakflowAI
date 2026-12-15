@@ -6,6 +6,7 @@ using EnglishLabAI.Data;
 using EnglishLabAI.Data.Seed;
 using EnglishLabAI.Entities;
 using EnglishLabAI.Middleware;
+using EnglishLabAI.Options;
 using EnglishLabAI.Services.Implementations;
 using EnglishLabAI.Services.Interfaces;
 using EnglishLabAI.Services.Transactions;
@@ -16,6 +17,10 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+
+// Nạp biến môi trường từ file .env cục bộ (nếu tồn tại) — không ghi đè biến môi trường của hệ thống/Render
+LoadDotEnvIfExists(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
+LoadDotEnvIfExists(Path.Combine(Directory.GetCurrentDirectory(), "..", ".env"));
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -48,6 +53,9 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(connectionString));
 
 // Đăng ký hạ tầng dùng chung & Service nghiệp vụ
+builder.Services.AddMemoryCache();
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
+builder.Services.AddScoped<IEmailService, SmtpEmailService>();
 builder.Services.AddScoped<ITransactionExecutor, TransactionExecutor>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
@@ -299,3 +307,33 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapControllers();
 
 await app.RunAsync();
+
+static void LoadDotEnvIfExists(string filePath)
+{
+    if (!File.Exists(filePath)) return;
+
+    foreach (var rawLine in File.ReadAllLines(filePath))
+    {
+        var line = rawLine.Trim();
+        if (string.IsNullOrEmpty(line) || line.StartsWith('#')) continue;
+
+        var eqIndex = line.IndexOf('=');
+        if (eqIndex <= 0) continue;
+
+        var key = line[..eqIndex].Trim();
+        var value = line[(eqIndex + 1)..].Trim();
+
+        if (value.Length >= 2 &&
+            ((value.StartsWith('"') && value.EndsWith('"')) ||
+             (value.StartsWith('\'') && value.EndsWith('\''))))
+        {
+            value = value[1..^1];
+        }
+
+        // Không ghi đè biến môi trường đã được thiết lập ở OS / Render
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(key)))
+        {
+            Environment.SetEnvironmentVariable(key, value);
+        }
+    }
+}

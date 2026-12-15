@@ -1,36 +1,74 @@
+using System.Security.Cryptography;
+using System.Text;
 using EnglishLabAI.Common;
 using EnglishLabAI.Data;
 using EnglishLabAI.DTOs.Admin.Users;
 using EnglishLabAI.DTOs.Auth;
 using EnglishLabAI.Entities;
+using EnglishLabAI.Options;
 using EnglishLabAI.Services.Interfaces;
 using EnglishLabAI.Services.Transactions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace EnglishLabAI.Services.Implementations;
 
 public class AuthService : IAuthService
 {
+    private const int MaxOtpFailedAttempts = 5;
+
+    private sealed class RegistrationOtpEntry
+    {
+        public byte[] CodeHash { get; init; } = [];
+        public byte[] Salt { get; init; } = [];
+        public DateTime ExpiresAtUtc { get; init; }
+        public DateTime CooldownUntilUtc { get; init; }
+        public int FailedAttempts { get; set; }
+    }
+
     private readonly ApplicationDbContext _dbContext;
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly ITransactionExecutor _transactionExecutor;
     private readonly IAuditLogService _auditLogService;
+    private readonly IMemoryCache _memoryCache;
+    private readonly IEmailService _emailService;
+    private readonly EmailOptions _emailOptions;
 
     public AuthService(
         ApplicationDbContext dbContext,
         IPasswordHasher<User> passwordHasher,
         ITransactionExecutor transactionExecutor,
-        IAuditLogService auditLogService)
+        IAuditLogService auditLogService,
+        IMemoryCache memoryCache,
+        IEmailService emailService,
+        IOptions<EmailOptions> emailOptions)
     {
         _dbContext = dbContext;
         _passwordHasher = passwordHasher;
         _transactionExecutor = transactionExecutor;
         _auditLogService = auditLogService;
+        _memoryCache = memoryCache;
+        _emailService = emailService;
+        _emailOptions = emailOptions.Value;
     }
 
-    public async Task<AuthResult> RegisterStudentAsync(RegisterRequest request, CancellationToken cancellationToken = default)
+    private static string BuildOtpCacheKey(string normalizedEmail) => $"auth:register-otp:{normalizedEmail}";
+
+    private static byte[] ComputeOtpHash(string otpCode, byte[] salt)
+    {
+        var otpBytes = Encoding.UTF8.GetBytes(otpCode);
+        var combined = new byte[salt.Length + otpBytes.Length];
+        Buffer.BlockCopy(salt, 0, combined, 0, salt.Length);
+        Buffer.BlockCopy(otpBytes, 0, combined, salt.Length, otpBytes.Length);
+        return SHA256.HashData(combined);
+    }
+
+    public async Task<SendOtpResult> SendRegistrationOtpAsync(
+        SendRegisterOtpRequest request,
+        CancellationToken cancellationToken = default)
     {
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
 
@@ -40,7 +78,109 @@ public class AuthService : IAuthService
 
         if (exists)
         {
+            return SendOtpResult.Fail(
+                "Địa chỉ email này đã được đăng ký. Vui lòng sử dụng email khác hoặc đăng nhập.",
+                StatusCodes.Status409Conflict);
+        }
+
+        var cacheKey = BuildOtpCacheKey(normalizedEmail);
+        var now = DateTime.UtcNow;
+
+        if (_memoryCache.TryGetValue<RegistrationOtpEntry>(cacheKey, out var existingEntry) &&
+            existingEntry is not null &&
+            existingEntry.CooldownUntilUtc > now)
+        {
+            var waitSeconds = Math.Max(1, (int)Math.Ceiling((existingEntry.CooldownUntilUtc - now).TotalSeconds));
+            return SendOtpResult.Fail(
+                $"Vui lòng đợi {waitSeconds} giây trước khi yêu cầu gửi lại mã xác nhận.",
+                StatusCodes.Status429TooManyRequests);
+        }
+
+        var expiryMinutes = Math.Clamp(_emailOptions.OtpExpiryMinutes, 1, 30);
+        var cooldownSeconds = Math.Clamp(_emailOptions.ResendCooldownSeconds, 15, 300);
+
+        var otpCode = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        var salt = RandomNumberGenerator.GetBytes(16);
+        var codeHash = ComputeOtpHash(otpCode, salt);
+
+        var sendResult = await _emailService.SendRegistrationOtpAsync(
+            normalizedEmail,
+            request.FullName,
+            otpCode,
+            expiryMinutes,
+            cancellationToken);
+
+        if (!sendResult.Succeeded)
+        {
+            return SendOtpResult.Fail(
+                sendResult.ErrorMessage ?? "Không thể gửi mã xác nhận về email lúc này.",
+                StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var entry = new RegistrationOtpEntry
+        {
+            CodeHash = codeHash,
+            Salt = salt,
+            ExpiresAtUtc = now.AddMinutes(expiryMinutes),
+            CooldownUntilUtc = now.AddSeconds(cooldownSeconds),
+            FailedAttempts = 0
+        };
+
+        _memoryCache.Set(cacheKey, entry, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpiration = entry.ExpiresAtUtc
+        });
+
+        var message = sendResult.UsedDevFallback
+            ? $"[Chế độ local] Chưa cấu hình Gmail App Password. Mã xác nhận tạm đã được ghi trên server log (hiệu lực {expiryMinutes} phút)."
+            : $"Mã xác nhận 6 chữ số đã được gửi tới {normalizedEmail}. Vui lòng kiểm tra hộp thư (kể cả mục Spam/Quảng cáo).";
+
+        return SendOtpResult.Ok(new SendRegisterOtpResponse
+        {
+            Email = normalizedEmail,
+            ExpiresInSeconds = expiryMinutes * 60,
+            ResendAfterSeconds = cooldownSeconds,
+            Message = message,
+            DevMode = sendResult.UsedDevFallback,
+            DevOtpCode = sendResult.UsedDevFallback ? otpCode : null
+        });
+    }
+
+    public async Task<AuthResult> RegisterStudentAsync(RegisterRequest request, CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var normalizedOtp = (request.OtpCode ?? string.Empty).Trim();
+
+        var exists = await _dbContext.Users
+            .AsNoTracking()
+            .AnyAsync(u => u.Email == normalizedEmail, cancellationToken);
+
+        if (exists)
+        {
             return AuthResult.Fail("Địa chỉ email này đã được đăng ký. Vui lòng sử dụng email khác hoặc đăng nhập.");
+        }
+
+        var cacheKey = BuildOtpCacheKey(normalizedEmail);
+        if (!_memoryCache.TryGetValue<RegistrationOtpEntry>(cacheKey, out var otpEntry) ||
+            otpEntry is null ||
+            otpEntry.ExpiresAtUtc <= DateTime.UtcNow)
+        {
+            _memoryCache.Remove(cacheKey);
+            return AuthResult.Fail("Mã xác nhận đã hết hạn hoặc chưa được gửi. Vui lòng bấm gửi lại mã xác nhận về email.");
+        }
+
+        var candidateHash = ComputeOtpHash(normalizedOtp, otpEntry.Salt);
+        if (!CryptographicOperations.FixedTimeEquals(candidateHash, otpEntry.CodeHash))
+        {
+            otpEntry.FailedAttempts++;
+            if (otpEntry.FailedAttempts >= MaxOtpFailedAttempts)
+            {
+                _memoryCache.Remove(cacheKey);
+                return AuthResult.Fail("Bạn đã nhập sai mã xác nhận quá 5 lần. Vui lòng bấm gửi lại mã mới.");
+            }
+
+            var remaining = MaxOtpFailedAttempts - otpEntry.FailedAttempts;
+            return AuthResult.Fail($"Mã xác nhận không chính xác (còn {remaining} lần thử).");
         }
 
         var user = new User
@@ -58,6 +198,7 @@ public class AuthService : IAuthService
         {
             _dbContext.Users.Add(user);
             await _dbContext.SaveChangesAsync(cancellationToken);
+            _memoryCache.Remove(cacheKey);
             return AuthResult.Ok(MapToAuthUserDto(user));
         }
         catch (DbUpdateException ex) when (IsUniqueKeyViolation(ex))

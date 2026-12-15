@@ -15,8 +15,19 @@ public record AuthResult(bool Succeeded, AuthUserDto? User = null, string? Error
     public static AuthResult Fail(string message) => new(false, null, message);
 }
 
+public record SendOtpResult(
+    bool Succeeded,
+    SendRegisterOtpResponse? Data = null,
+    string? ErrorMessage = null,
+    int StatusCode = 200)
+{
+    public static SendOtpResult Ok(SendRegisterOtpResponse data) => new(true, data, null, 200);
+    public static SendOtpResult Fail(string message, int statusCode) => new(false, null, message, statusCode);
+}
+
 public interface IAuthService
 {
+    Task<SendOtpResult> SendRegistrationOtpAsync(SendRegisterOtpRequest request, CancellationToken cancellationToken = default);
     Task<AuthResult> RegisterStudentAsync(RegisterRequest request, CancellationToken cancellationToken = default);
     Task<AuthResult> ValidateLoginAsync(string email, string password, CancellationToken cancellationToken = default);
     Task<bool> IsUserActiveAsync(int userId, CancellationToken cancellationToken = default);
