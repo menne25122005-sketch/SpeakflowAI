@@ -419,7 +419,9 @@ public class AdminCoursesController : ControllerBase
         {
             statusCode = StatusCodes.Status404NotFound;
         }
-        else if (detail.Contains("đã có học viên đăng ký", StringComparison.OrdinalIgnoreCase))
+        else if (
+            detail.Contains("đã có học viên đăng ký", StringComparison.OrdinalIgnoreCase) ||
+            detail.Contains("đã tồn tại", StringComparison.OrdinalIgnoreCase))
         {
             statusCode = StatusCodes.Status409Conflict;
         }

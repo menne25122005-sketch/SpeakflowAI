@@ -825,7 +825,7 @@ public class QuizService : IQuizService
             {
                 _logger.LogWarning(ex, "Fallback an toàn khi gọi Gemini giải thích lỗi sai cho AttemptId={AttemptId}", attempt.AttemptId);
                 aiSummaryStatus = "Unavailable";
-                aiNotice = "Giải thích lỗi sai từ SpeakFlow AI tạm thời chưa khả dụng. Điểm số và đáp án của bạn đã được lưu thành công.";
+                aiNotice = "Giải thích lỗi sai từ English Lab AI tạm thời chưa khả dụng. Điểm số và đáp án của bạn đã được lưu thành công.";
                 foreach (var wrong in wrongAnswers)
                 {
                     wrong.AIExplanationStatus = "Unavailable";
@@ -889,7 +889,7 @@ public class QuizService : IQuizService
         else
         {
             aiSummaryStatus = wrongAnswers.First().AIExplanationStatus;
-            aiNotice = "Giải thích lỗi sai từ SpeakFlow AI chưa khả dụng cho lượt làm bài này.";
+            aiNotice = "Giải thích lỗi sai từ English Lab AI chưa khả dụng cho lượt làm bài này.";
         }
 
         var detail = MapAttemptDetailResponse(

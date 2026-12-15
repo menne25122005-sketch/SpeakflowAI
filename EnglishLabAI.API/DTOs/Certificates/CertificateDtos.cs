@@ -40,8 +40,8 @@ public class CertificateItemResponse
     public string Status { get; set; } = "Valid";
     public string? RevokeReason { get; set; }
     public string? CertificateTemplateUrl { get; set; }
-    public string CertificateSignerName { get; set; } = "Giám đốc Đào tạo SpeakFlow AI";
-    public string PlatformName { get; set; } = "SpeakFlow AI";
+    public string CertificateSignerName { get; set; } = "Giám đốc Đào tạo English Lab AI";
+    public string PlatformName { get; set; } = "English Lab AI";
 }
 
 public class ClaimCertificateResponse

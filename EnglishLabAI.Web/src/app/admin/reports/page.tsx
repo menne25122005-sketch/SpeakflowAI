@@ -7,8 +7,8 @@ import {
   AdminButton,
   AdminCard,
   AdminCardHeader,
+  AdminDatePicker,
   AdminEmptyState,
-  AdminInput,
   AdminMetricStrip,
   AdminPageHeader,
   AdminPagination,
@@ -317,27 +317,29 @@ export default function AdminReportsPage() {
           <div className="grid gap-3 md:grid-cols-12">
             <div className="md:col-span-3">
               <label className="mb-1.5 block text-xs font-semibold text-slate-600">Từ ngày</label>
-              <AdminInput
-                type="date"
+              <AdminDatePicker
                 value={fromDate}
-                max={toDate || undefined}
-                onChange={(e) => {
+                maxDate={toDate || undefined}
+                placeholder="Chọn ngày bắt đầu"
+                ariaLabel="Từ ngày"
+                onChange={(nextIso) => {
                   setActivePreset(-1);
                   setDateValidationError(null);
-                  setFromDate(e.target.value);
+                  setFromDate(nextIso);
                 }}
               />
             </div>
             <div className="md:col-span-3">
               <label className="mb-1.5 block text-xs font-semibold text-slate-600">Đến ngày</label>
-              <AdminInput
-                type="date"
+              <AdminDatePicker
                 value={toDate}
-                min={fromDate || undefined}
-                onChange={(e) => {
+                minDate={fromDate || undefined}
+                placeholder="Chọn ngày kết thúc"
+                ariaLabel="Đến ngày"
+                onChange={(nextIso) => {
                   setActivePreset(-1);
                   setDateValidationError(null);
-                  setToDate(e.target.value);
+                  setToDate(nextIso);
                 }}
               />
             </div>

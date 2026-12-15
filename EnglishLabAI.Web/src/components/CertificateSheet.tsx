@@ -40,14 +40,14 @@ export function CertificateSheet({
   revokeReason,
   certificateTemplateUrl,
   certificateSignerName,
-  platformName = "SpeakFlow AI",
+  platformName = "English Lab AI",
   compact = false,
 }: CertificateSheetProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
   const isRevoked = status === "Revoked";
   const displayTitle = certificateTitle?.trim() || courseTitle?.trim() || "Khóa học tiếng Anh";
-  const signer = certificateSignerName?.trim() || "Giám đốc Đào tạo SpeakFlow AI";
+  const signer = certificateSignerName?.trim() || "Giám đốc Đào tạo English Lab AI";
   const hasTemplate = Boolean(certificateTemplateUrl && certificateTemplateUrl.trim().length > 0);
 
   useEffect(() => {

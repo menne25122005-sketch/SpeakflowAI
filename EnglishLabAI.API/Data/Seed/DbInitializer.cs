@@ -8,7 +8,7 @@ public static class DbInitializer
 {
     public const string DefaultAdminEmail = "admin@englishlab.com";
     public const string DefaultAdminPassword = "12345678";
-    public const string DefaultAdminFullName = "Quản trị viên SpeakFlow AI";
+    public const string DefaultAdminFullName = "Quản trị viên English Lab AI";
 
     /// <summary>
     /// Khởi tạo dữ liệu mặc định (idempotent — chỉ tạo những mục chưa tồn tại):

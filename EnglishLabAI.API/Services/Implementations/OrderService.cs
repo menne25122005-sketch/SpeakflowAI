@@ -653,7 +653,7 @@ public class OrderService : IOrderService
                 {
                     TransferContent = order.OrderCode,
                     Amount = order.TotalAmount,
-                    QrPayload = $"SPEAKFLOW-SANDBOX|ORDER={order.OrderCode}|AMOUNT={order.TotalAmount:0}|COURSE={order.CourseId}"
+                    QrPayload = $"ENGLISHLABAI-SANDBOX|ORDER={order.OrderCode}|AMOUNT={order.TotalAmount:0}|COURSE={order.CourseId}"
                 }
                 : null,
             Transactions = order.PaymentTransactions

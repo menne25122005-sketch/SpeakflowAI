@@ -198,21 +198,21 @@ public class CourseService : ICourseService
             }
         }
 
+        var normalizedTitle = (request.Title ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(normalizedTitle))
+        {
+            return CourseMutationResult.Fail("Vui lòng nhập tên khóa học.");
+        }
+
+        if (await IsCourseTitleDuplicateAsync(normalizedTitle, excludeCourseId: null, cancellationToken))
+        {
+            return CourseMutationResult.Fail("Tên khóa học đã tồn tại. Vui lòng chọn tên khóa học khác.");
+        }
+
         // Theo thiết kế v2.0 Final Mục 2.3.1: Khóa mới tạo chưa có bài học nên không thể ở trạng thái Published
         if (request.Status == "Published")
         {
             return CourseMutationResult.Fail("Không thể xuất bản khóa học khi chưa có ít nhất 1 bài học hoạt động được tính vào tiến độ. Vui lòng lưu ở trạng thái Nháp (Draft) trước rồi thêm bài học.");
-        }
-
-        if (request.ProgramDetailId.HasValue)
-        {
-            var programExists = await _dbContext.CategoryDetails
-                .AsNoTracking()
-                .AnyAsync(d => d.CategoryDetailId == request.ProgramDetailId.Value, cancellationToken);
-            if (!programExists)
-            {
-                return CourseMutationResult.Fail("Chương trình học đã chọn không tồn tại trong hệ thống danh mục.");
-            }
         }
 
         // Xử lý upload file NGOÀI Database Transaction (v2.0 Final Mục 2.4.4)
@@ -245,7 +245,7 @@ public class CourseService : ICourseService
             }
             uploadedPreviewUrl = previewValidation.NewUploadedUrl;
 
-            var slugResolution = await ResolveSlugAsync(request.Title, request.Slug, excludeCourseId: null, cancellationToken);
+            var slugResolution = await ResolveSlugAsync(normalizedTitle, request.Slug, excludeCourseId: null, cancellationToken);
             if (!slugResolution.Succeeded)
             {
                 _fileStorage.DeleteLocalFileIfExists(uploadedThumbUrl);
@@ -258,7 +258,7 @@ public class CourseService : ICourseService
                 var now = DateTime.UtcNow;
                 var course = new Course
                 {
-                    Title = request.Title.Trim(),
+                    Title = normalizedTitle,
                     Slug = slugResolution.Slug!,
                     Description = NormalizeOptional(request.Description),
                     Objectives = NormalizeOptional(request.Objectives),
@@ -325,6 +325,17 @@ public class CourseService : ICourseService
             }
         }
 
+        var normalizedTitle = (request.Title ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(normalizedTitle))
+        {
+            return CourseMutationResult.Fail("Vui lòng nhập tên khóa học.");
+        }
+
+        if (await IsCourseTitleDuplicateAsync(normalizedTitle, excludeCourseId: courseId, cancellationToken))
+        {
+            return CourseMutationResult.Fail("Tên khóa học đã tồn tại. Vui lòng chọn tên khóa học khác.");
+        }
+
         string? uploadedThumbUrl = null;
         string? uploadedPreviewUrl = null;
         string? oldThumbToDelete = null;
@@ -365,7 +376,7 @@ public class CourseService : ICourseService
             }
             uploadedPreviewUrl = previewValidation.NewUploadedUrl;
 
-            var slugResolution = await ResolveSlugAsync(request.Title, request.Slug, courseId, cancellationToken);
+            var slugResolution = await ResolveSlugAsync(normalizedTitle, request.Slug, courseId, cancellationToken);
             if (!slugResolution.Succeeded)
             {
                 _fileStorage.DeleteLocalFileIfExists(uploadedThumbUrl);
@@ -384,6 +395,11 @@ public class CourseService : ICourseService
                 if (course is null)
                 {
                     return CourseMutationResult.Fail("Không tìm thấy khóa học.");
+                }
+
+                if (await IsCourseTitleDuplicateAsync(normalizedTitle, excludeCourseId: courseId, ct))
+                {
+                    return CourseMutationResult.Fail("Tên khóa học đã tồn tại. Vui lòng chọn tên khóa học khác.");
                 }
 
                 // Kiểm tra điều kiện xuất bản sau khi đã giữ khóa Course
@@ -428,7 +444,7 @@ public class CourseService : ICourseService
                 }
 
                 var oldStatus = course.Status;
-                course.Title = request.Title.Trim();
+                course.Title = normalizedTitle;
                 course.Slug = slugResolution.Slug!;
                 course.Description = NormalizeOptional(request.Description);
                 course.Objectives = NormalizeOptional(request.Objectives);
@@ -667,7 +683,7 @@ public class CourseService : ICourseService
             }
 
             var now = DateTime.UtcNow;
-            var clonedTitle = BuildClonedTitle(source.Title);
+            var clonedTitle = await GenerateUniqueCloneTitleAsync(source.Title, ct);
             var clonedSlug = await GenerateUniqueCloneSlugAsync(source.Slug, ct);
 
             var clonedCourse = new Course
@@ -2037,21 +2053,55 @@ public class CourseService : ICourseService
         return result;
     }
 
-    private static string BuildClonedTitle(string sourceTitle)
+    private async Task<bool> IsCourseTitleDuplicateAsync(
+        string normalizedTitle,
+        int? excludeCourseId,
+        CancellationToken ct)
+    {
+        var lowerTitle = normalizedTitle.Trim().ToLowerInvariant();
+        var query = _dbContext.Courses.AsNoTracking();
+        if (excludeCourseId.HasValue)
+        {
+            query = query.Where(c => c.CourseId != excludeCourseId.Value);
+        }
+
+        return await query.AnyAsync(c => c.Title.ToLower() == lowerTitle, ct);
+    }
+
+    private async Task<string> GenerateUniqueCloneTitleAsync(string sourceTitle, CancellationToken ct)
     {
         const int maxLength = 200;
         var trimmed = sourceTitle.Trim();
-        var suffix = trimmed.EndsWith(" - Phiên bản mới", StringComparison.OrdinalIgnoreCase)
+        var baseSuffix = trimmed.EndsWith(" - Phiên bản mới", StringComparison.OrdinalIgnoreCase)
             ? " (Bản sao)"
             : " - Phiên bản mới";
 
-        if (trimmed.Length + suffix.Length <= maxLength)
+        string Fit(string baseText, string suffix)
         {
-            return trimmed + suffix;
+            if (baseText.Length + suffix.Length <= maxLength)
+            {
+                return baseText + suffix;
+            }
+            var allowedBase = Math.Max(1, maxLength - suffix.Length);
+            return baseText[..allowedBase].TrimEnd() + suffix;
         }
 
-        var allowedBase = Math.Max(1, maxLength - suffix.Length);
-        return trimmed[..allowedBase].TrimEnd() + suffix;
+        var firstCandidate = Fit(trimmed, baseSuffix);
+        if (!await IsCourseTitleDuplicateAsync(firstCandidate, excludeCourseId: null, ct))
+        {
+            return firstCandidate;
+        }
+
+        for (var version = 2; version <= 50; version++)
+        {
+            var candidate = Fit(trimmed, $"{baseSuffix} ({version})");
+            if (!await IsCourseTitleDuplicateAsync(candidate, excludeCourseId: null, ct))
+            {
+                return candidate;
+            }
+        }
+
+        return Fit(trimmed, $" - Bản sao {Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}");
     }
 
     private async Task<string> GenerateUniqueCloneSlugAsync(string sourceSlug, CancellationToken ct)

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import {
@@ -142,29 +141,15 @@ export default function AdminOrdersPage() {
         title="Quản lý đơn hàng"
         description="Tra cứu đơn hàng theo mã đơn, học viên, khóa học, trạng thái thanh toán, lịch sử giao dịch và xác nhận thủ công."
         actions={
-          <>
-            <AdminButton
-              type="button"
-              variant="secondary"
-              size="md"
-              loading={loading}
-              onClick={() => void loadOrders()}
-            >
-              Làm mới
-            </AdminButton>
-            <Link
-              href="/admin/certificates"
-              className="inline-flex h-10 items-center rounded-md border border-slate-200 bg-white/85 px-4 text-sm font-medium text-slate-700 transition hover:bg-white"
-            >
-              Quản lý chứng chỉ
-            </Link>
-            <Link
-              href="/admin/reports"
-              className="inline-flex h-10 items-center rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition hover:bg-blue-800"
-            >
-              Báo cáo doanh thu →
-            </Link>
-          </>
+          <AdminButton
+            type="button"
+            variant="secondary"
+            size="md"
+            loading={loading}
+            onClick={() => void loadOrders()}
+          >
+            Làm mới
+          </AdminButton>
         }
       />
 

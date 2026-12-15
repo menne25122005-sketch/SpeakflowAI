@@ -47,7 +47,7 @@ public class CertificatesController : ControllerBase
         {
             return Problem(
                 title: "Không tìm thấy chứng chỉ",
-                detail: "Mã chứng chỉ không tồn tại trong hệ thống SpeakFlow AI.",
+                detail: "Mã chứng chỉ không tồn tại trong hệ thống English Lab AI.",
                 statusCode: StatusCodes.Status404NotFound);
         }
 

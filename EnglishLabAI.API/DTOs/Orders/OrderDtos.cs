@@ -42,9 +42,9 @@ public class PaymentTransactionItemResponse
 
 public class SandboxPaymentInstructionResponse
 {
-    public string BankName { get; set; } = "SpeakFlow Sandbox Bank (MB / VietQR Demo)";
+    public string BankName { get; set; } = "English Lab AI Sandbox Bank (MB / VietQR Demo)";
     public string AccountNumber { get; set; } = "0988886666";
-    public string AccountName { get; set; } = "SPEAKFLOW AI EDUCATION";
+    public string AccountName { get; set; } = "ENGLISH LAB AI EDUCATION";
     public string TransferContent { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public string QrPayload { get; set; } = string.Empty;

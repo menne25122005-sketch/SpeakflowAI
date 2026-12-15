@@ -14,8 +14,8 @@ namespace EnglishLabAI.Services.Implementations;
 
 public class CertificateService : ICertificateService
 {
-    private const string PlatformBrandName = "SpeakFlow AI";
-    private const string DefaultSignerName = "Giám đốc Đào tạo SpeakFlow AI";
+    private const string PlatformBrandName = "English Lab AI";
+    private const string DefaultSignerName = "Giám đốc Đào tạo English Lab AI";
     private const string CodeRandomAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     private readonly ApplicationDbContext _dbContext;
@@ -266,7 +266,7 @@ public class CertificateService : ICertificateService
             AlreadyIssued = alreadyExisted,
             Message = alreadyExisted
                 ? "Chứng chỉ hoàn thành khóa học này đã được cấp trước đó."
-                : "Chúc mừng! Bạn đã hoàn thành khóa học và được cấp chứng chỉ SpeakFlow AI.",
+                : "Chúc mừng! Bạn đã hoàn thành khóa học và được cấp chứng chỉ English Lab AI.",
             CompletedRequiredLessons = completedLessons,
             TotalRequiredLessons = totalLessons,
             CompletionPercent = completionPercent,

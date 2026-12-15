@@ -17,6 +17,7 @@ import {
   AdminBadge,
   AdminButton,
   AdminConfirmDialog,
+  AdminDateRangeInput,
   AdminInput,
   AdminMetricStrip,
   AdminModal,
@@ -41,7 +42,7 @@ type ActiveTab = "issued" | "eligibility" | "config";
 
 const ISSUED_PAGE_SIZE = 10;
 const ELIGIBILITY_PAGE_SIZE = 10;
-const DEFAULT_SIGNER_NAME = "Giám đốc Đào tạo SpeakFlow AI";
+const DEFAULT_SIGNER_NAME = "Giám đốc Đào tạo English Lab AI";
 
 const TAB_ORDER: { id: ActiveTab; label: string }[] = [
   { id: "issued", label: "Danh sách chứng chỉ đã cấp" },
@@ -604,52 +605,18 @@ export default function AdminCertificatesPage() {
                   </AdminSelect>
                 </div>
 
-                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:shrink-0 sm:items-center">
-                  <input
-                    type="date"
-                    aria-label="Từ ngày cấp"
-                    title="Từ ngày cấp (Esc để xóa)"
-                    value={issuedFromDate}
-                    max={issuedToDate || undefined}
-                    onChange={(e) => {
-                      setIssuedFromDate(e.target.value);
-                      setIssuedPage(1);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing) return;
-                      if (e.key === "Escape" && issuedFromDate) {
-                        e.preventDefault();
-                        setIssuedFromDate("");
-                        setIssuedPage(1);
-                      }
-                    }}
-                    className={`h-10 w-full rounded-md border border-slate-200 bg-white/90 px-2.5 text-[13px] tabular-nums transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:w-[146px] ${
-                      issuedFromDate ? "font-medium text-slate-900" : "text-slate-400"
-                    }`}
-                  />
-                  <input
-                    type="date"
-                    aria-label="Đến ngày cấp"
-                    title="Đến ngày cấp (Esc để xóa)"
-                    value={issuedToDate}
-                    min={issuedFromDate || undefined}
-                    onChange={(e) => {
-                      setIssuedToDate(e.target.value);
-                      setIssuedPage(1);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing) return;
-                      if (e.key === "Escape" && issuedToDate) {
-                        e.preventDefault();
-                        setIssuedToDate("");
-                        setIssuedPage(1);
-                      }
-                    }}
-                    className={`h-10 w-full rounded-md border border-slate-200 bg-white/90 px-2.5 text-[13px] tabular-nums transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:w-[146px] ${
-                      issuedToDate ? "font-medium text-slate-900" : "text-slate-400"
-                    }`}
-                  />
-                </div>
+                <AdminDateRangeInput
+                  fromDate={issuedFromDate}
+                  toDate={issuedToDate}
+                  fromLabel="Từ ngày cấp"
+                  toLabel="Đến ngày cấp"
+                  clearLabel="Xóa lọc khoảng ngày cấp"
+                  onChange={(nextFrom, nextTo) => {
+                    setIssuedFromDate(nextFrom);
+                    setIssuedToDate(nextTo);
+                    setIssuedPage(1);
+                  }}
+                />
 
                 {hasIssuedFilters && (
                   <AdminButton
@@ -1310,7 +1277,7 @@ export default function AdminCertificatesPage() {
                       status="Valid"
                       certificateTemplateUrl={cfgTemplateUrl}
                       certificateSignerName={cfgSigner.trim() || DEFAULT_SIGNER_NAME}
-                      platformName="SpeakFlow AI"
+                      platformName="English Lab AI"
                     />
                   </div>
                 </div>
