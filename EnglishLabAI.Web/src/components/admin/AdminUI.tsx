@@ -13,6 +13,7 @@ import {
   type ReactNode,
   type SelectHTMLAttributes,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   IconAlertTriangle,
   IconChevronLeft,
@@ -1036,21 +1037,24 @@ export function AdminRowActionMenu({
         <IconMoreVertical className="h-4 w-4" />
       </button>
 
-      {open && (
-        <div
-          ref={menuRef}
-          role="menu"
-          style={{
-            position: "fixed",
-            top: coords.top,
-            right: coords.right,
-            transform: coords.openUp ? "translateY(-100%)" : undefined,
-          }}
-          className={`liquid-glass-elevated z-50 overflow-hidden rounded-lg border border-slate-200/80 p-1.5 ${widthClass}`}
-        >
-          {children(() => setOpen(false))}
-        </div>
-      )}
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{
+              position: "fixed",
+              top: coords.top,
+              right: coords.right,
+              transform: coords.openUp ? "translateY(-100%)" : undefined,
+            }}
+            className={`liquid-glass-elevated z-[70] overflow-hidden rounded-lg border border-slate-200/90 p-1.5 ${widthClass}`}
+          >
+            {children(() => setOpen(false))}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

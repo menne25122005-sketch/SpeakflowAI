@@ -367,15 +367,12 @@ export default function AdminUsersPage() {
                             {getInitials(u.fullName)}
                           </span>
                           <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <Link
-                                href={`/admin/users/${u.userId}`}
-                                className="truncate text-sm font-semibold text-slate-900 transition hover:text-blue-700"
-                              >
-                                {u.fullName}
-                              </Link>
-                              <span className="font-mono text-[10px] text-slate-400">#{u.userId}</span>
-                            </div>
+                            <Link
+                              href={`/admin/users/${u.userId}`}
+                              className="block truncate text-sm font-semibold text-slate-900 transition hover:text-blue-700"
+                            >
+                              {u.fullName}
+                            </Link>
                             <p className="truncate text-xs text-slate-500">{u.email}</p>
                           </div>
                         </div>

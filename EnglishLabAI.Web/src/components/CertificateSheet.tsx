@@ -149,8 +149,12 @@ export function CertificateSheet({
                 >
                   ĐÃ THU HỒI HIỆU LỰC
                 </p>
-                {revokeReason && !compact && (
-                  <p className="mt-1 max-w-md text-xs font-medium text-red-700">
+                {revokeReason && (
+                  <p
+                    className={`mt-1 font-medium text-red-700 ${
+                      compact ? "max-w-[260px] text-[10px] leading-snug" : "max-w-md text-xs"
+                    }`}
+                  >
                     {revokeReason}
                   </p>
                 )}

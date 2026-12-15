@@ -23,6 +23,7 @@ import {
   AdminModal,
   AdminPageHeader,
   AdminPagination,
+  AdminRowActionMenu,
   AdminSearchInput,
   AdminSelect,
   useAdminToast,
@@ -644,11 +645,11 @@ export default function AdminCertificatesPage() {
                 <thead className="bg-slate-50/75 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-700">
                   <tr>
                     <th className="whitespace-nowrap px-5 py-3">Mã chứng chỉ</th>
-                    <th className="min-w-[180px] px-4 py-3">Học viên</th>
-                    <th className="min-w-[200px] px-4 py-3">Khóa học</th>
-                    <th className="whitespace-nowrap px-4 py-3">Ngày cấp</th>
-                    <th className="whitespace-nowrap px-4 py-3">Trạng thái</th>
-                    <th className="whitespace-nowrap px-5 py-3 text-right">Thao tác</th>
+                    <th className="min-w-[170px] px-4 py-3">Học viên</th>
+                    <th className="min-w-[210px] px-4 py-3">Khóa học</th>
+                    <th className="whitespace-nowrap px-4 py-3 text-center">Ngày cấp</th>
+                    <th className="min-w-[180px] whitespace-nowrap px-4 py-3 text-center">Trạng thái</th>
+                    <th className="w-[88px] whitespace-nowrap px-4 py-3 text-center">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/70 bg-white/35">
@@ -664,14 +665,14 @@ export default function AdminCertificatesPage() {
                         <td className="px-4 py-3.5">
                           <div className="h-4 w-44 rounded bg-slate-200/70" />
                         </td>
-                        <td className="px-4 py-3.5">
-                          <div className="h-4 w-24 rounded bg-slate-200/70" />
+                        <td className="px-4 py-3.5 text-center">
+                          <div className="mx-auto h-4 w-24 rounded bg-slate-200/70" />
                         </td>
-                        <td className="px-4 py-3.5">
-                          <div className="h-5 w-20 rounded bg-slate-200/70" />
+                        <td className="px-4 py-3.5 text-center">
+                          <div className="mx-auto h-5 w-20 rounded bg-slate-200/70" />
                         </td>
-                        <td className="px-5 py-3.5">
-                          <div className="ml-auto h-7 w-40 rounded bg-slate-200/70" />
+                        <td className="px-4 py-3.5 text-center">
+                          <div className="mx-auto h-8 w-8 rounded bg-slate-200/70" />
                         </td>
                       </tr>
                     ))
@@ -696,8 +697,15 @@ export default function AdminCertificatesPage() {
                           key={cert.certificateId}
                           className="transition-colors hover:bg-blue-50/40"
                         >
-                          <td className="whitespace-nowrap px-5 py-3.5 font-mono font-bold text-blue-700">
-                            {cert.certificateCode}
+                          <td className="whitespace-nowrap px-5 py-3.5">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewCert(cert)}
+                              className="rounded font-mono font-bold text-blue-700 transition-colors hover:text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1"
+                              title="Bấm để xem phôi PDF chứng chỉ"
+                            >
+                              {cert.certificateCode}
+                            </button>
                           </td>
                           <td className="px-4 py-3.5">
                             <p className="font-semibold text-slate-900">{cert.studentName}</p>
@@ -705,59 +713,81 @@ export default function AdminCertificatesPage() {
                               <p className="text-[11px] text-slate-500">{cert.studentEmail}</p>
                             )}
                           </td>
-                          <td className="px-4 py-3.5">
-                            <p className="font-medium text-slate-800">{cert.courseTitle}</p>
-                            <p className="text-[11px] text-slate-500">
+                          <td className="max-w-[300px] px-4 py-3.5">
+                            <p className="font-medium leading-snug text-slate-800">
+                              {cert.courseTitle}
+                            </p>
+                            <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
                               {cert.courseLevel}
                               {cert.certificateTitle && cert.certificateTitle !== cert.courseTitle
                                 ? ` · ${cert.certificateTitle}`
                                 : ""}
                             </p>
                           </td>
-                          <td className="whitespace-nowrap px-4 py-3.5 text-slate-600 tabular-nums">
+                          <td className="whitespace-nowrap px-4 py-3.5 text-center text-slate-600 tabular-nums">
                             {formatDateTime(cert.issuedAt)}
                           </td>
-                          <td className="px-4 py-3.5">
-                            <AdminBadge variant={isValid ? "emerald" : "rose"} dot>
-                              {isValid ? "Hợp lệ" : "Đã thu hồi"}
-                            </AdminBadge>
-                            {!isValid && cert.revokeReason && (
-                              <p
-                                className="mt-1 max-w-[220px] truncate text-[11px] text-red-600"
-                                title={cert.revokeReason}
-                              >
-                                Lý do: {cert.revokeReason}
-                              </p>
-                            )}
-                          </td>
-                          <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                            <div className="inline-flex flex-wrap justify-end gap-1.5">
-                              <AdminButton
-                                type="button"
-                                variant="secondary"
-                                size="xs"
-                                onClick={() => setPreviewCert(cert)}
-                              >
-                                Xem phôi PDF
-                              </AdminButton>
-                              <AdminButton
-                                type="button"
-                                variant="secondary"
-                                size="xs"
-                                onClick={() => void handleCopyVerifyLink(cert.certificateCode)}
-                              >
-                                Sao chép link
-                              </AdminButton>
-                              <AdminButton
-                                type="button"
-                                variant={isValid ? "dangerSoft" : "success"}
-                                size="xs"
-                                disabled={busyCertId === cert.certificateId}
-                                onClick={() => openStatusModal(cert)}
-                              >
-                                {isValid ? "Thu hồi" : "Khôi phục"}
-                              </AdminButton>
+                          <td className="px-4 py-3.5 text-center">
+                            <div className="flex flex-col items-center">
+                              <AdminBadge variant={isValid ? "emerald" : "rose"} dot>
+                                {isValid ? "Hợp lệ" : "Đã thu hồi"}
+                              </AdminBadge>
+                              {!isValid && cert.revokeReason && (
+                                <p className="mt-1 max-w-[230px] whitespace-normal text-center text-[11px] leading-snug text-red-600">
+                                  Lý do: {cert.revokeReason}
+                                </p>
+                              )}
                             </div>
+                          </td>
+                          <td className="w-[88px] whitespace-nowrap px-4 py-3.5 text-center">
+                            <AdminRowActionMenu
+                              ariaLabel={`Thao tác chứng chỉ ${cert.certificateCode}`}
+                              disabled={busyCertId === cert.certificateId}
+                              widthClass="w-52"
+                            >
+                              {(close) => (
+                                <div className="space-y-0.5 text-left text-xs">
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      close();
+                                      setPreviewCert(cert);
+                                    }}
+                                    className="flex w-full items-center rounded-md px-2.5 py-2 font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                                  >
+                                    Xem phôi PDF
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      close();
+                                      void handleCopyVerifyLink(cert.certificateCode);
+                                    }}
+                                    className="flex w-full items-center rounded-md px-2.5 py-2 font-medium text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                                  >
+                                    Sao chép link xác thực
+                                  </button>
+                                  <div className="my-1 border-t border-slate-200/80" />
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      close();
+                                      openStatusModal(cert);
+                                    }}
+                                    className={`flex w-full items-center rounded-md px-2.5 py-2 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                                      isValid
+                                        ? "text-red-600 hover:bg-red-50"
+                                        : "text-emerald-700 hover:bg-emerald-50"
+                                    }`}
+                                  >
+                                    {isValid ? "Thu hồi chứng chỉ" : "Khôi phục hiệu lực"}
+                                  </button>
+                                </div>
+                              )}
+                            </AdminRowActionMenu>
                           </td>
                         </tr>
                       );
@@ -1295,7 +1325,7 @@ export default function AdminCertificatesPage() {
         subtitle={
           previewCert ? `${previewCert.studentName} · ${previewCert.courseTitle}` : undefined
         }
-        maxWidthClass="max-w-5xl"
+        maxWidthClass="max-w-3xl"
         footer={
           previewCert ? (
             <>
@@ -1305,29 +1335,32 @@ export default function AdminCertificatesPage() {
               <Link
                 href={`/certificates/${encodeURIComponent(previewCert.certificateCode)}`}
                 target="_blank"
-                className="inline-flex h-10 items-center rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition hover:bg-blue-800"
+                className="inline-flex h-10 items-center rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1"
               >
-                Mở trang in PDF ↗
+                Mở trang in PDF
               </Link>
             </>
           ) : null
         }
       >
         {previewCert && (
-          <CertificateSheet
-            certificateCode={previewCert.certificateCode}
-            studentName={previewCert.studentName}
-            certificateTitle={previewCert.certificateTitle}
-            courseTitle={previewCert.courseTitle}
-            courseLevel={previewCert.courseLevel}
-            totalDurationSeconds={previewCert.totalDurationSeconds}
-            issuedAt={previewCert.issuedAt}
-            status={previewCert.status}
-            revokeReason={previewCert.revokeReason}
-            certificateTemplateUrl={previewCert.certificateTemplateUrl}
-            certificateSignerName={previewCert.certificateSignerName}
-            platformName={previewCert.platformName}
-          />
+          <div className="mx-auto w-full max-w-[min(100%,660px,calc((88dvh-180px)*1.414))]">
+            <CertificateSheet
+              compact
+              certificateCode={previewCert.certificateCode}
+              studentName={previewCert.studentName}
+              certificateTitle={previewCert.certificateTitle}
+              courseTitle={previewCert.courseTitle}
+              courseLevel={previewCert.courseLevel}
+              totalDurationSeconds={previewCert.totalDurationSeconds}
+              issuedAt={previewCert.issuedAt}
+              status={previewCert.status}
+              revokeReason={previewCert.revokeReason}
+              certificateTemplateUrl={previewCert.certificateTemplateUrl}
+              certificateSignerName={previewCert.certificateSignerName}
+              platformName={previewCert.platformName}
+            />
+          </div>
         )}
       </AdminModal>
 
