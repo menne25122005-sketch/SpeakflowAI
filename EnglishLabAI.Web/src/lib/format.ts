@@ -159,3 +159,20 @@ export function readVideoDurationSeconds(file: File): Promise<number | null> {
     video.src = objectUrl;
   });
 }
+
+/**
+ * Tạo URL xác thực chứng chỉ công khai (dùng cho mã QR và nút Sao chép link).
+ * Ưu tiên biến môi trường công khai `NEXT_PUBLIC_APP_URL` (khi deploy domain thật
+ * hoặc cấu hình IP LAN) rồi fallback về `window.location.origin`.
+ */
+export function getCertificateVerifyUrl(certificateCode: string): string {
+  const path = `/certificates/${encodeURIComponent(certificateCode || "PREVIEW")}`;
+  const configuredOrigin = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().replace(/\/+$/, "");
+  if (configuredOrigin) {
+    return `${configuredOrigin}${path}`;
+  }
+  if (typeof window !== "undefined" && window.location.origin) {
+    return `${window.location.origin}${path}`;
+  }
+  return path;
+}

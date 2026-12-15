@@ -2,6 +2,7 @@
 
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
+import { getCertificateVerifyUrl } from "@/lib/format";
 
 export interface CertificateSheetProps {
   certificateCode: string;
@@ -44,6 +45,7 @@ export function CertificateSheet({
   compact = false,
 }: CertificateSheetProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [verifyUrl, setVerifyUrl] = useState<string>("");
 
   const isRevoked = status === "Revoked";
   const displayTitle = certificateTitle?.trim() || courseTitle?.trim() || "Khóa học tiếng Anh";
@@ -52,29 +54,34 @@ export function CertificateSheet({
 
   useEffect(() => {
     let active = true;
-    const origin = typeof window !== "undefined" ? window.location.origin : "";
-    const verifyUrl = `${origin}/certificates/${encodeURIComponent(certificateCode || "PREVIEW")}`;
+    const nextVerifyUrl = getCertificateVerifyUrl(certificateCode || "PREVIEW");
 
-    QRCode.toDataURL(verifyUrl, {
+    QRCode.toDataURL(nextVerifyUrl, {
       errorCorrectionLevel: "M",
-      margin: 1,
-      width: compact ? 112 : 160,
+      margin: 2,
+      width: 256,
       color: {
         dark: "#0F172A",
         light: "#FFFFFF",
       },
     })
       .then((url) => {
-        if (active) setQrDataUrl(url);
+        if (active) {
+          setVerifyUrl(nextVerifyUrl);
+          setQrDataUrl(url);
+        }
       })
       .catch(() => {
-        if (active) setQrDataUrl(null);
+        if (active) {
+          setVerifyUrl(nextVerifyUrl);
+          setQrDataUrl(null);
+        }
       });
 
     return () => {
       active = false;
     };
-  }, [certificateCode, compact]);
+  }, [certificateCode]);
 
   return (
     <div
@@ -267,9 +274,14 @@ export function CertificateSheet({
 
             {/* Cột giữa: Mã QR xác thực */}
             <div className="flex flex-col items-center justify-end">
-              <div
-                className={`flex items-center justify-center rounded border border-slate-200 bg-white p-1 ${
-                  compact ? "h-12 w-12 sm:h-14 sm:w-14" : "h-16 w-16 sm:h-20 sm:w-20"
+              <a
+                href={verifyUrl || `/certificates/${encodeURIComponent(certificateCode || "PREVIEW")}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={verifyUrl ? `Mở liên kết xác thực: ${verifyUrl}` : "Mở liên kết xác thực chứng chỉ"}
+                aria-label={`Mở liên kết xác thực chứng chỉ ${certificateCode}`}
+                className={`flex items-center justify-center rounded border border-slate-200 bg-white p-1 transition-colors hover:border-blue-700/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                  compact ? "h-14 w-14 sm:h-16 sm:w-16" : "h-20 w-20 sm:h-24 sm:w-24"
                 }`}
               >
                 {qrDataUrl ? (
@@ -282,7 +294,7 @@ export function CertificateSheet({
                 ) : (
                   <span className="text-[9px] font-medium text-slate-400">QR</span>
                 )}
-              </div>
+              </a>
               <p
                 className={`mt-1 font-medium text-slate-600 ${
                   compact ? "text-[7px]" : "text-[10px]"

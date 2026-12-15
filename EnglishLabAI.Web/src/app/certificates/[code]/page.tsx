@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import { CertificateSheet } from "@/components/CertificateSheet";
-import { formatDateTime, parseApiError } from "@/lib/format";
+import { formatDateTime, getCertificateVerifyUrl, parseApiError } from "@/lib/format";
 import { certificateService } from "@/services";
 import type { CertificateItemResponse } from "@/types";
 
@@ -55,7 +55,7 @@ export default function CertificateDetailPage() {
     const text =
       mode === "code"
         ? certificate.certificateCode
-        : `${window.location.origin}/certificates/${encodeURIComponent(certificate.certificateCode)}`;
+        : getCertificateVerifyUrl(certificate.certificateCode);
 
     try {
       await navigator.clipboard.writeText(text);

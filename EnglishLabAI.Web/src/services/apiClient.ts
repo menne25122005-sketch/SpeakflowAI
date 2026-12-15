@@ -142,6 +142,18 @@ function resolveUrl(path: string): string {
     return path;
   }
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  // Nếu trang đang được mở từ thiết bị khác qua IP mạng LAN / domain công khai
+  // trong khi NEXT_PUBLIC_API_URL đang trỏ về localhost, chuyển sang relative path
+  // để đi qua Next.js rewrites proxy (/api/*) giúp điện thoại quét QR tải được dữ liệu.
+  if (
+    typeof window !== "undefined" &&
+    API_BASE_URL &&
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(API_BASE_URL) &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1"
+  ) {
+    return normalizedPath;
+  }
   return `${API_BASE_URL}${normalizedPath}`;
 }
 

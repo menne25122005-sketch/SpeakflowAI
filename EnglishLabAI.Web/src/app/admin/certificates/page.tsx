@@ -28,7 +28,7 @@ import {
   AdminSelect,
   useAdminToast,
 } from "@/components/admin";
-import { formatDateTime, parseApiError } from "@/lib/format";
+import { formatDateTime, getCertificateVerifyUrl, parseApiError } from "@/lib/format";
 import { certificateService, courseService } from "@/services";
 import type {
   AdminCertificateListResponse,
@@ -255,7 +255,7 @@ export default function AdminCertificatesPage() {
   }
 
   async function handleCopyVerifyLink(certCode: string) {
-    const url = `${window.location.origin}/certificates/${encodeURIComponent(certCode)}`;
+    const url = getCertificateVerifyUrl(certCode);
     try {
       await navigator.clipboard.writeText(url);
       toast.success(`Đã sao chép liên kết xác thực chứng chỉ ${certCode}.`);
