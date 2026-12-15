@@ -511,18 +511,16 @@ export default function AdminCertificatesPage() {
                   aria-selected={isSelected}
                   onClick={() => setActiveTab(tab.id)}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                  className={`inline-flex min-h-9 items-center gap-2 rounded px-3.5 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
-                    isSelected
-                      ? "bg-blue-700 text-white"
-                      : "text-slate-700 hover:bg-white/80 hover:text-slate-900"
-                  }`}
+                  className={`inline-flex min-h-9 items-center gap-2 rounded px-3.5 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${isSelected
+                    ? "bg-blue-700 text-white"
+                    : "text-slate-700 hover:bg-white/80 hover:text-slate-900"
+                    }`}
                 >
                   <span>{tab.label}</span>
                   {tab.id === "issued" && (
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                        isSelected ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700"
-                      }`}
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${isSelected ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700"
+                        }`}
                     >
                       {totalIssued}
                     </span>
@@ -925,9 +923,8 @@ export default function AdminCertificatesPage() {
                             </div>
                             <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/90">
                               <div
-                                className={`h-full rounded-full transition-all ${
-                                  metProgress ? "bg-emerald-500" : "bg-blue-700"
-                                }`}
+                                className={`h-full rounded-full transition-all ${metProgress ? "bg-emerald-500" : "bg-blue-700"
+                                  }`}
                                 style={{ width: `${Math.min(100, Math.max(0, st.completionPercent))}%` }}
                               />
                             </div>
@@ -1090,14 +1087,12 @@ export default function AdminCertificatesPage() {
                       role="switch"
                       aria-checked={cfgEnabled}
                       onClick={() => setCfgEnabled((prev) => !prev)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 ${
-                        cfgEnabled ? "bg-emerald-500" : "bg-slate-300"
-                      }`}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 ${cfgEnabled ? "bg-emerald-500" : "bg-slate-300"
+                        }`}
                     >
                       <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                          cfgEnabled ? "translate-x-6" : "translate-x-1"
-                        }`}
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${cfgEnabled ? "translate-x-6" : "translate-x-1"
+                          }`}
                       />
                     </button>
                   </div>
@@ -1157,14 +1152,12 @@ export default function AdminCertificatesPage() {
                       role="switch"
                       aria-checked={cfgRequireQuiz}
                       onClick={() => setCfgRequireQuiz((prev) => !prev)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 ${
-                        cfgRequireQuiz ? "bg-blue-700" : "bg-slate-300"
-                      }`}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 ${cfgRequireQuiz ? "bg-blue-700" : "bg-slate-300"
+                        }`}
                     >
                       <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                          cfgRequireQuiz ? "translate-x-6" : "translate-x-1"
-                        }`}
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${cfgRequireQuiz ? "translate-x-6" : "translate-x-1"
+                          }`}
                       />
                     </button>
                   </div>
