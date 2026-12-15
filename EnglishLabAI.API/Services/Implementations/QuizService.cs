@@ -87,6 +87,306 @@ public class QuizService : IQuizService
         return entities.Select(MapQuizListItem).ToList();
     }
 
+    public async Task<AdminQuizOverviewResponse> GetQuizOverviewForAdminAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var courses = await _dbContext.Courses
+            .AsNoTracking()
+            .Select(c => new
+            {
+                c.CourseId,
+                c.Title,
+                c.Level,
+                c.Status
+            })
+            .ToListAsync(cancellationToken);
+
+        var approvedQuestionCount = await _dbContext.Questions
+            .AsNoTracking()
+            .CountAsync(q => q.Status == "Active", cancellationToken);
+
+        var pendingDraftQuestionCount = await _dbContext.AIQuestionDrafts
+            .AsNoTracking()
+            .CountAsync(d => d.ReviewStatus == "Pending", cancellationToken);
+
+        // Danh sách bài học theo khóa học (sắp xếp theo Chương → Bài)
+        var allLessons = await _dbContext.Lessons
+            .AsNoTracking()
+            .Select(l => new
+            {
+                l.LessonId,
+                l.Title,
+                l.SortOrder,
+                SectionTitle = l.Section.Title,
+                SectionSortOrder = l.Section.SortOrder,
+                l.Section.CourseId
+            })
+            .ToListAsync(cancellationToken);
+
+        // Câu hỏi chính thức gắn theo bài học thuộc khóa học
+        var lessonQuestions = await _dbContext.Questions
+            .AsNoTracking()
+            .Where(q => q.Status == "Active" && q.SourceLessonId != null)
+            .Select(q => new
+            {
+                q.QuestionId,
+                LessonId = q.SourceLessonId!.Value,
+                CourseId = q.SourceLesson!.Section.CourseId
+            })
+            .ToListAsync(cancellationToken);
+
+        // Câu hỏi chính thức đã được gán trực tiếp vào bài kiểm tra của khóa học / bài học
+        var quizAssignedQuestions = await _dbContext.QuizQuestions
+            .AsNoTracking()
+            .Where(qq => qq.Question.Status == "Active")
+            .Select(qq => new
+            {
+                qq.QuestionId,
+                qq.Quiz.CourseId,
+                qq.Quiz.LessonId
+            })
+            .ToListAsync(cancellationToken);
+
+        var courseQuestionIds = new Dictionary<int, HashSet<int>>();
+        var lessonQuestionIds = new Dictionary<int, HashSet<int>>();
+        foreach (var item in lessonQuestions)
+        {
+            if (!courseQuestionIds.TryGetValue(item.CourseId, out var cSet))
+            {
+                cSet = new HashSet<int>();
+                courseQuestionIds[item.CourseId] = cSet;
+            }
+            cSet.Add(item.QuestionId);
+
+            if (!lessonQuestionIds.TryGetValue(item.LessonId, out var lSet))
+            {
+                lSet = new HashSet<int>();
+                lessonQuestionIds[item.LessonId] = lSet;
+            }
+            lSet.Add(item.QuestionId);
+        }
+        foreach (var item in quizAssignedQuestions)
+        {
+            if (!courseQuestionIds.TryGetValue(item.CourseId, out var cSet))
+            {
+                cSet = new HashSet<int>();
+                courseQuestionIds[item.CourseId] = cSet;
+            }
+            cSet.Add(item.QuestionId);
+
+            if (item.LessonId.HasValue)
+            {
+                if (!lessonQuestionIds.TryGetValue(item.LessonId.Value, out var lSet))
+                {
+                    lSet = new HashSet<int>();
+                    lessonQuestionIds[item.LessonId.Value] = lSet;
+                }
+                lSet.Add(item.QuestionId);
+            }
+        }
+
+        // Bản nháp AI chờ duyệt theo khóa học và theo bài học
+        var pendingDraftRows = await _dbContext.AIQuestionDrafts
+            .AsNoTracking()
+            .Where(d => d.ReviewStatus == "Pending" && d.SourceLessonId != null)
+            .Select(d => new
+            {
+                LessonId = d.SourceLessonId!.Value,
+                CourseId = d.SourceLesson!.Section.CourseId
+            })
+            .ToListAsync(cancellationToken);
+
+        var pendingDraftsByCourse = pendingDraftRows
+            .GroupBy(x => x.CourseId)
+            .ToDictionary(g => g.Key, g => g.Count());
+        var pendingDraftsByLesson = pendingDraftRows
+            .GroupBy(x => x.LessonId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        // Thống kê đề kiểm tra theo khóa học và theo bài học
+        var quizzes = await _dbContext.Quizzes
+            .AsNoTracking()
+            .Select(q => new { q.QuizId, q.CourseId, q.LessonId, q.Status })
+            .ToListAsync(cancellationToken);
+
+        var publishedQuizCount = quizzes.Count(q => q.Status == "Published");
+        var draftQuizCount = quizzes.Count(q => q.Status == "Draft");
+        var quizByCourse = quizzes
+            .GroupBy(q => q.CourseId)
+            .ToDictionary(
+                g => g.Key,
+                g => new
+                {
+                    Total = g.Count(),
+                    Published = g.Count(x => x.Status == "Published"),
+                    Draft = g.Count(x => x.Status == "Draft")
+                });
+        var quizByLesson = quizzes
+            .Where(q => q.LessonId.HasValue)
+            .GroupBy(q => q.LessonId!.Value)
+            .ToDictionary(
+                g => g.Key,
+                g => new
+                {
+                    Total = g.Count(),
+                    Published = g.Count(x => x.Status == "Published"),
+                    Draft = g.Count(x => x.Status == "Draft")
+                });
+
+        // Thống kê lượt làm bài theo khóa học, bài học và toàn hệ thống
+        var attemptStats = await _dbContext.QuizAttempts
+            .AsNoTracking()
+            .Select(a => new
+            {
+                a.Quiz.CourseId,
+                a.Quiz.LessonId,
+                a.Status,
+                a.ResultStatus,
+                a.ScorePercent
+            })
+            .ToListAsync(cancellationToken);
+
+        var submittedAttempts = attemptStats.Where(a => a.Status == "Submitted").ToList();
+        var inProgressCount = attemptStats.Count(a => a.Status == "InProgress");
+        var passedTotalCount = submittedAttempts.Count(a => a.ResultStatus == "Passed");
+        var avgScoreGlobal = submittedAttempts.Count > 0
+            ? Math.Round(submittedAttempts.Average(a => a.ScorePercent), 1)
+            : 0m;
+
+        var attemptsByCourse = submittedAttempts
+            .GroupBy(a => a.CourseId)
+            .ToDictionary(
+                g => g.Key,
+                g => new
+                {
+                    Submitted = g.Count(),
+                    Passed = g.Count(x => x.ResultStatus == "Passed"),
+                    AvgScore = Math.Round(g.Average(x => x.ScorePercent), 1)
+                });
+        var attemptsByLesson = submittedAttempts
+            .Where(a => a.LessonId.HasValue)
+            .GroupBy(a => a.LessonId!.Value)
+            .ToDictionary(
+                g => g.Key,
+                g => new
+                {
+                    Submitted = g.Count(),
+                    Passed = g.Count(x => x.ResultStatus == "Passed"),
+                    AvgScore = Math.Round(g.Average(x => x.ScorePercent), 1)
+                });
+
+        var lessonsByCourse = allLessons
+            .GroupBy(l => l.CourseId)
+            .ToDictionary(
+                g => g.Key,
+                g => g
+                    .OrderBy(x => x.SectionSortOrder)
+                    .ThenBy(x => x.SortOrder)
+                    .ThenBy(x => x.LessonId)
+                    .Select(l =>
+                    {
+                        var lqCount = lessonQuestionIds.TryGetValue(l.LessonId, out var lSet) ? lSet.Count : 0;
+                        var lPending = pendingDraftsByLesson.TryGetValue(l.LessonId, out var lp) ? lp : 0;
+                        quizByLesson.TryGetValue(l.LessonId, out var lqz);
+                        attemptsByLesson.TryGetValue(l.LessonId, out var latt);
+
+                        return new AdminQuizLessonSummaryItem
+                        {
+                            LessonId = l.LessonId,
+                            LessonTitle = l.Title,
+                            SectionTitle = l.SectionTitle,
+                            SectionSortOrder = l.SectionSortOrder,
+                            LessonSortOrder = l.SortOrder,
+                            ApprovedQuestionCount = lqCount,
+                            PendingDraftQuestionCount = lPending,
+                            PublishedQuizCount = lqz?.Published ?? 0,
+                            DraftQuizCount = lqz?.Draft ?? 0,
+                            TotalQuizCount = lqz?.Total ?? 0,
+                            SubmittedAttemptCount = latt?.Submitted ?? 0,
+                            PassedAttemptCount = latt?.Passed ?? 0,
+                            AverageScorePercent = latt is not null ? latt.AvgScore : null
+                        };
+                    })
+                    .ToList());
+
+        var courseSummaries = courses
+            .Select(c =>
+            {
+                var qCount = courseQuestionIds.TryGetValue(c.CourseId, out var qSet) ? qSet.Count : 0;
+                var pendingCount = pendingDraftsByCourse.TryGetValue(c.CourseId, out var p) ? p : 0;
+                quizByCourse.TryGetValue(c.CourseId, out var qz);
+                attemptsByCourse.TryGetValue(c.CourseId, out var att);
+                var cLessons = lessonsByCourse.TryGetValue(c.CourseId, out var ls) ? ls : new List<AdminQuizLessonSummaryItem>();
+
+                return new AdminQuizCourseSummaryItem
+                {
+                    CourseId = c.CourseId,
+                    CourseTitle = c.Title,
+                    CourseLevel = c.Level,
+                    CourseStatus = c.Status,
+                    LessonCount = cLessons.Count,
+                    ApprovedQuestionCount = qCount,
+                    PendingDraftQuestionCount = pendingCount,
+                    PublishedQuizCount = qz?.Published ?? 0,
+                    DraftQuizCount = qz?.Draft ?? 0,
+                    TotalQuizCount = qz?.Total ?? 0,
+                    SubmittedAttemptCount = att?.Submitted ?? 0,
+                    PassedAttemptCount = att?.Passed ?? 0,
+                    AverageScorePercent = att is not null ? att.AvgScore : null,
+                    Lessons = cLessons
+                };
+            })
+            .OrderByDescending(x => x.PendingDraftQuestionCount > 0 || x.DraftQuizCount > 0)
+            .ThenByDescending(x => x.PendingDraftQuestionCount + x.DraftQuizCount)
+            .ThenByDescending(x => x.SubmittedAttemptCount)
+            .ThenByDescending(x => x.PublishedQuizCount)
+            .ThenByDescending(x => x.ApprovedQuestionCount)
+            .ThenByDescending(x => x.CourseId)
+            .ToList();
+
+        // 50 lượt làm bài gần nhất
+        var recentSubmissions = await _dbContext.QuizAttempts
+            .AsNoTracking()
+            .OrderByDescending(a => a.SubmittedAt ?? a.StartedAt)
+            .ThenByDescending(a => a.AttemptId)
+            .Take(50)
+            .Select(a => new AdminRecentQuizAttemptItem
+            {
+                AttemptId = a.AttemptId,
+                QuizId = a.QuizId,
+                QuizTitle = !string.IsNullOrEmpty(a.QuizTitleSnapshot) ? a.QuizTitleSnapshot : a.Quiz.Title,
+                CourseId = a.Quiz.CourseId,
+                CourseTitle = a.Quiz.Course.Title,
+                UserId = a.UserId,
+                StudentName = a.User.FullName,
+                StudentEmail = a.User.Email,
+                Status = a.Status,
+                ResultStatus = a.ResultStatus,
+                TotalScore = a.TotalScore,
+                MaxScore = a.MaxScore,
+                ScorePercent = a.ScorePercent,
+                PassScore = a.PassScoreSnapshot,
+                StartedAt = a.StartedAt,
+                SubmittedAt = a.SubmittedAt
+            })
+            .ToListAsync(cancellationToken);
+
+        return new AdminQuizOverviewResponse
+        {
+            ApprovedQuestionCount = approvedQuestionCount,
+            PendingDraftQuestionCount = pendingDraftQuestionCount,
+            PublishedQuizCount = publishedQuizCount,
+            DraftQuizCount = draftQuizCount,
+            TotalQuizCount = quizzes.Count,
+            SubmittedAttemptCount = submittedAttempts.Count,
+            InProgressAttemptCount = inProgressCount,
+            PassedAttemptCount = passedTotalCount,
+            AverageScorePercent = avgScoreGlobal,
+            Courses = courseSummaries,
+            RecentSubmissions = recentSubmissions
+        };
+    }
+
     public async Task<AdminQuizDetailResponse?> GetQuizDetailForAdminAsync(
         int quizId,
         CancellationToken cancellationToken = default)

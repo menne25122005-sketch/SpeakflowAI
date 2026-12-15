@@ -18,6 +18,14 @@ public class AdminQuizzesController : ControllerBase
         _quizService = quizService;
     }
 
+    [HttpGet("overview")]
+    [ProducesResponseType(typeof(AdminQuizOverviewResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetOverview(CancellationToken cancellationToken)
+    {
+        var overview = await _quizService.GetQuizOverviewForAdminAsync(cancellationToken);
+        return Ok(overview);
+    }
+
     [HttpGet]
     [ProducesResponseType(typeof(List<AdminQuizListItemResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetQuizzes(

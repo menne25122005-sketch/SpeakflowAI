@@ -203,3 +203,77 @@ public class QuizAttemptDetailResponse
     public string? AINotice { get; set; }
     public List<AttemptAnswerDetailResponse> Answers { get; set; } = new();
 }
+
+// =========================================================================
+// ADMIN QUIZ OVERVIEW (Chiều sâu theo khóa học & Bài đã nộp gần nhất)
+// =========================================================================
+
+public class AdminQuizLessonSummaryItem
+{
+    public int LessonId { get; set; }
+    public string LessonTitle { get; set; } = string.Empty;
+    public string SectionTitle { get; set; } = string.Empty;
+    public int SectionSortOrder { get; set; }
+    public int LessonSortOrder { get; set; }
+    public int ApprovedQuestionCount { get; set; }
+    public int PendingDraftQuestionCount { get; set; }
+    public int PublishedQuizCount { get; set; }
+    public int DraftQuizCount { get; set; }
+    public int TotalQuizCount { get; set; }
+    public int SubmittedAttemptCount { get; set; }
+    public int PassedAttemptCount { get; set; }
+    public decimal? AverageScorePercent { get; set; }
+}
+
+public class AdminQuizCourseSummaryItem
+{
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public string CourseLevel { get; set; } = string.Empty;
+    public string CourseStatus { get; set; } = string.Empty;
+    public int LessonCount { get; set; }
+    public int ApprovedQuestionCount { get; set; }
+    public int PendingDraftQuestionCount { get; set; }
+    public int PublishedQuizCount { get; set; }
+    public int DraftQuizCount { get; set; }
+    public int TotalQuizCount { get; set; }
+    public int SubmittedAttemptCount { get; set; }
+    public int PassedAttemptCount { get; set; }
+    public decimal? AverageScorePercent { get; set; }
+    public List<AdminQuizLessonSummaryItem> Lessons { get; set; } = new();
+}
+
+public class AdminRecentQuizAttemptItem
+{
+    public int AttemptId { get; set; }
+    public int QuizId { get; set; }
+    public string QuizTitle { get; set; } = string.Empty;
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public int UserId { get; set; }
+    public string StudentName { get; set; } = string.Empty;
+    public string StudentEmail { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public string? ResultStatus { get; set; }
+    public decimal TotalScore { get; set; }
+    public decimal MaxScore { get; set; }
+    public decimal ScorePercent { get; set; }
+    public decimal PassScore { get; set; }
+    public DateTime StartedAt { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+}
+
+public class AdminQuizOverviewResponse
+{
+    public int ApprovedQuestionCount { get; set; }
+    public int PendingDraftQuestionCount { get; set; }
+    public int PublishedQuizCount { get; set; }
+    public int DraftQuizCount { get; set; }
+    public int TotalQuizCount { get; set; }
+    public int SubmittedAttemptCount { get; set; }
+    public int InProgressAttemptCount { get; set; }
+    public int PassedAttemptCount { get; set; }
+    public decimal AverageScorePercent { get; set; }
+    public List<AdminQuizCourseSummaryItem> Courses { get; set; } = new();
+    public List<AdminRecentQuizAttemptItem> RecentSubmissions { get; set; } = new();
+}

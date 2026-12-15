@@ -8,6 +8,7 @@ import type {
   AdminGeminiConnectionTestResponse,
   AdminQuizDetailResponse,
   AdminQuizListItemResponse,
+  AdminQuizOverviewResponse,
   AdminSyncQuizQuestionsRequest,
   AdminUpsertQuestionRequest,
   AdminUpsertQuizRequest,
@@ -115,6 +116,10 @@ export const quizService = {
   // =========================================================================
   // ADMIN - QUIZZES
   // =========================================================================
+
+  getAdminQuizOverview(): Promise<AdminQuizOverviewResponse> {
+    return apiClient.get<AdminQuizOverviewResponse>("/api/v1/admin/quizzes/overview");
+  },
 
   getAdminQuizzes(params?: AdminQuizzesFilterParams): Promise<AdminQuizListItemResponse[]> {
     const qs = buildQueryString(params ? { ...params } : undefined);

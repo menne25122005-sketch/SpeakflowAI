@@ -5,6 +5,9 @@ namespace EnglishLabAI.Services.Interfaces;
 public interface IQuizService
 {
     // Admin - Quiz Management
+    Task<AdminQuizOverviewResponse> GetQuizOverviewForAdminAsync(
+        CancellationToken cancellationToken = default);
+
     Task<List<AdminQuizListItemResponse>> GetQuizzesForAdminAsync(
         int? courseId,
         int? lessonId,

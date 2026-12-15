@@ -261,3 +261,69 @@ export interface QuizAttemptDetailResponse {
   aiNotice: string | null;
   answers: AttemptAnswerDetailResponse[];
 }
+
+export interface AdminQuizLessonSummaryItem {
+  lessonId: number;
+  lessonTitle: string;
+  sectionTitle: string;
+  sectionSortOrder: number;
+  lessonSortOrder: number;
+  approvedQuestionCount: number;
+  pendingDraftQuestionCount: number;
+  publishedQuizCount: number;
+  draftQuizCount: number;
+  totalQuizCount: number;
+  submittedAttemptCount: number;
+  passedAttemptCount: number;
+  averageScorePercent: number | null;
+}
+
+export interface AdminQuizCourseSummaryItem {
+  courseId: number;
+  courseTitle: string;
+  courseLevel: string;
+  courseStatus: string;
+  lessonCount: number;
+  approvedQuestionCount: number;
+  pendingDraftQuestionCount: number;
+  publishedQuizCount: number;
+  draftQuizCount: number;
+  totalQuizCount: number;
+  submittedAttemptCount: number;
+  passedAttemptCount: number;
+  averageScorePercent: number | null;
+  lessons: AdminQuizLessonSummaryItem[];
+}
+
+export interface AdminRecentQuizAttemptItem {
+  attemptId: number;
+  quizId: number;
+  quizTitle: string;
+  courseId: number;
+  courseTitle: string;
+  userId: number;
+  studentName: string;
+  studentEmail: string;
+  status: "Submitted" | "InProgress" | string;
+  resultStatus: "Passed" | "Failed" | string | null;
+  totalScore: number;
+  maxScore: number;
+  scorePercent: number;
+  passScore: number;
+  startedAt: string;
+  submittedAt: string | null;
+}
+
+export interface AdminQuizOverviewResponse {
+  approvedQuestionCount: number;
+  pendingDraftQuestionCount: number;
+  publishedQuizCount: number;
+  draftQuizCount: number;
+  totalQuizCount: number;
+  submittedAttemptCount: number;
+  inProgressAttemptCount: number;
+  passedAttemptCount: number;
+  averageScorePercent: number;
+  courses: AdminQuizCourseSummaryItem[];
+  recentSubmissions: AdminRecentQuizAttemptItem[];
+}

@@ -129,6 +129,41 @@ export default function AdminQuestionsPage() {
   const [bankPage, setBankPage] = useState<number>(1);
   const [draftPage, setDraftPage] = useState<number>(1);
 
+  // Đọc bộ lọc sâu từ URL query (?courseId=...&lessonId=...&tab=drafts) khi điều hướng từ trang Bài kiểm tra
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const qCourseId = params.get("courseId");
+    const qLessonId = params.get("lessonId");
+    const qTab = params.get("tab");
+    if (!qCourseId && !qLessonId && qTab !== "drafts") return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      if (qCourseId && /^\d+$/.test(qCourseId)) {
+        setCourseFilter(qCourseId);
+        try {
+          const content = await courseService.getCourseContent(Number(qCourseId));
+          if (!cancelled) {
+            setFilterLessons(content.sections.flatMap((s) => s.lessons));
+          }
+        } catch {
+          // Bỏ qua lỗi tải phụ
+        }
+      }
+      if (!cancelled && qLessonId && /^\d+$/.test(qLessonId)) {
+        setLessonFilter(qLessonId);
+      }
+      if (!cancelled && qTab === "drafts") {
+        setActiveTab("drafts");
+      }
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
   // Real API Lists & Global Stats
   const [allOfficialQuestions, setAllOfficialQuestions] = useState<QuestionItemResponse[]>([]);
   const [questions, setQuestions] = useState<QuestionItemResponse[]>([]);

@@ -230,6 +230,7 @@ export interface AdminMetricItem {
   value: string | number;
   subtext?: string;
   tone?: "blue" | "emerald" | "amber" | "red" | "slate";
+  onClick?: () => void;
 }
 
 export function AdminMetricStrip({
@@ -279,11 +280,8 @@ export function AdminMetricStrip({
           .filter(Boolean)
           .join(" ");
 
-        return (
-          <div
-            key={`${item.label}-${idx}`}
-            className={`px-4 py-4 sm:px-5 ${borderClasses} ${spanFullLastOddMobile}`}
-          >
+        const content = (
+          <>
             <div className="flex items-center gap-2">
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor[tone]}`} />
               <p className="truncate text-xs font-medium text-slate-700">{item.label}</p>
@@ -294,6 +292,28 @@ export function AdminMetricStrip({
             {item.subtext && (
               <p className="mt-1 truncate text-xs text-slate-700">{item.subtext}</p>
             )}
+          </>
+        );
+
+        if (item.onClick) {
+          return (
+            <button
+              key={`${item.label}-${idx}`}
+              type="button"
+              onClick={item.onClick}
+              className={`block w-full px-4 py-4 text-left transition-colors hover:bg-white/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700 sm:px-5 ${borderClasses} ${spanFullLastOddMobile}`}
+            >
+              {content}
+            </button>
+          );
+        }
+
+        return (
+          <div
+            key={`${item.label}-${idx}`}
+            className={`px-4 py-4 sm:px-5 ${borderClasses} ${spanFullLastOddMobile}`}
+          >
+            {content}
           </div>
         );
       })}

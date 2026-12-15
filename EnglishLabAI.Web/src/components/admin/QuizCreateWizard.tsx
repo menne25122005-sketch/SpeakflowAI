@@ -126,6 +126,30 @@ export function QuizCreateWizard() {
     [],
   );
 
+  // Tự điền sẵn Khóa học & Bài học khi bấm "+ Tạo đề cho bài này" từ màn Bài kiểm tra
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const qCourseId = params.get("courseId");
+    const qLessonId = params.get("lessonId");
+    if (!qCourseId || !/^\d+$/.test(qCourseId)) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setCourseId(qCourseId);
+      const loadedLessons = await loadLessonsForCourse(qCourseId);
+      if (cancelled) return;
+      setLessons(loadedLessons);
+      if (qLessonId && /^\d+$/.test(qLessonId)) {
+        setLessonId(qLessonId);
+      }
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [loadLessonsForCourse]);
+
   useEffect(() => {
     let mounted = true;
     courseService
