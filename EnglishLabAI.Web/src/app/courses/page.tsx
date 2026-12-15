@@ -221,19 +221,57 @@ export default function CoursesPage() {
             <label htmlFor="course-level" className="mb-1 block text-xs font-medium text-slate-900">
               Trình độ
             </label>
-            <select
-              id="course-level"
-              value={level}
-              onChange={(e) => setLevel(e.target.value)}
-              className="liquid-glass-input h-10 w-full rounded-md px-3 text-sm text-slate-900 transition-colors focus:outline-none"
-            >
-              <option value="">Tất cả trình độ</option>
-              {levelOptions.map((lv) => (
-                <option key={lv.value} value={lv.value}>
-                  {lv.label}
-                </option>
-              ))}
-            </select>
+            <div className="group relative">
+              <select
+                id="course-level"
+                value={level}
+                onChange={(e) => setLevel(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === "Escape" && level) {
+                    e.preventDefault();
+                    setLevel("");
+                  }
+                }}
+                className={`liquid-glass-input h-10 w-full appearance-none rounded-md pr-8 pl-3 text-sm transition-colors focus:outline-none [&>option]:font-normal [&>option]:text-slate-900 ${
+                  level ? "font-medium text-slate-900" : "text-slate-500"
+                }`}
+              >
+                <option value="">Tất cả trình độ</option>
+                {levelOptions.map((lv) => (
+                  <option key={lv.value} value={lv.value}>
+                    {lv.label}
+                  </option>
+                ))}
+              </select>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                className={`pointer-events-none absolute top-1/2 right-2.5 h-4 w-4 -translate-y-1/2 text-slate-600 transition-opacity duration-150 ${
+                  level
+                    ? "[@media(hover:none)]:opacity-0 group-hover:opacity-0 group-focus-within:opacity-0"
+                    : ""
+                }`}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="m6 8 4 4 4-4" />
+              </svg>
+              {level && (
+                <button
+                  type="button"
+                  onClick={() => setLevel("")}
+                  aria-label="Bỏ lọc trình độ"
+                  title="Bỏ lọc (Esc)"
+                  className="absolute top-1/2 right-2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-slate-400/80 transition-all duration-150 hover:bg-slate-200/75 hover:text-slate-600 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-3 w-3">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex items-end justify-end gap-2 md:col-span-3">

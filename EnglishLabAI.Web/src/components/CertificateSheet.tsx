@@ -29,23 +29,12 @@ function formatVietnameseDate(iso: string): string {
   }).format(d);
 }
 
-function formatDurationLabel(totalSeconds?: number): string | null {
-  if (!totalSeconds || totalSeconds <= 0) return null;
-  const totalMinutes = Math.max(1, Math.round(totalSeconds / 60));
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  if (hours > 0 && minutes > 0) return `${hours} giờ ${minutes} phút`;
-  if (hours > 0) return `${hours} giờ`;
-  return `${minutes} phút`;
-}
-
 export function CertificateSheet({
   certificateCode,
   studentName,
   certificateTitle,
   courseTitle,
   courseLevel,
-  totalDurationSeconds,
   issuedAt,
   status = "Valid",
   revokeReason,
@@ -59,7 +48,6 @@ export function CertificateSheet({
   const isRevoked = status === "Revoked";
   const displayTitle = certificateTitle?.trim() || courseTitle?.trim() || "Khóa học tiếng Anh";
   const signer = certificateSignerName?.trim() || "Giám đốc Đào tạo SpeakFlow AI";
-  const durationText = formatDurationLabel(totalDurationSeconds);
   const hasTemplate = Boolean(certificateTemplateUrl && certificateTemplateUrl.trim().length > 0);
 
   useEffect(() => {
@@ -239,11 +227,6 @@ export function CertificateSheet({
               <span className="rounded border border-blue-200 bg-blue-50 px-2.5 py-0.5 font-semibold text-blue-800">
                 Trình độ: {courseLevel}
               </span>
-              {durationText && (
-                <span className="rounded border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-800">
-                  Thời lượng: {durationText}
-                </span>
-              )}
             </div>
           </div>
 

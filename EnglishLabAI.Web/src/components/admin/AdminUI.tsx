@@ -1,7 +1,10 @@
 "use client";
 
 import {
+  Children,
+  isValidElement,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -455,18 +458,126 @@ export function AdminInput({
   );
 }
 
+function hasOptionWithValue(children: ReactNode, targetValue: string): boolean {
+  let found = false;
+  Children.forEach(children, (child) => {
+    if (found || !isValidElement(child)) return;
+    if (child.type === "option") {
+      const optProps = child.props as { value?: string | number };
+      if (String(optProps.value ?? "") === targetValue) {
+        found = true;
+      }
+      return;
+    }
+    const nested = child.props as { children?: ReactNode };
+    if (nested?.children && hasOptionWithValue(nested.children, targetValue)) {
+      found = true;
+    }
+  });
+  return found;
+}
+
+export interface AdminSelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
+  clearable?: boolean;
+  clearValue?: string;
+  onClear?: () => void;
+}
+
 export function AdminSelect({
   className = "",
   children,
+  clearable,
+  clearValue = "",
+  onClear,
+  value,
+  onChange,
+  onKeyDown,
+  disabled,
+  required,
   ...props
-}: SelectHTMLAttributes<HTMLSelectElement>) {
+}: AdminSelectProps) {
+  const selectRef = useRef<HTMLSelectElement>(null);
+
+  const canClear = useMemo(() => {
+    if (disabled || required) return false;
+    if (typeof clearable === "boolean") return clearable;
+    return hasOptionWithValue(children, clearValue);
+  }, [children, clearValue, clearable, disabled, required]);
+
+  const isFiltered = canClear && value !== undefined && String(value) !== clearValue;
+  const isPlaceholder = canClear && !isFiltered;
+
+  function triggerClear() {
+    if (onClear) {
+      onClear();
+    } else if (onChange) {
+      const synthetic = {
+        target: { value: clearValue },
+        currentTarget: { value: clearValue },
+      } as ChangeEvent<HTMLSelectElement>;
+      onChange(synthetic);
+    }
+    selectRef.current?.focus();
+  }
+
   return (
-    <select
-      className={`h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3 text-sm text-slate-900 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 disabled:bg-slate-100 disabled:text-slate-400 ${className}`}
-      {...props}
-    >
-      {children}
-    </select>
+    <div className={`group relative ${className}`}>
+      <select
+        ref={selectRef}
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
+        required={required}
+        onKeyDown={(e) => {
+          onKeyDown?.(e);
+          if (e.defaultPrevented || e.nativeEvent.isComposing) return;
+          if (e.key === "Escape" && isFiltered) {
+            e.preventDefault();
+            triggerClear();
+          }
+        }}
+        className={`h-10 w-full appearance-none rounded-md border border-slate-200 bg-white/90 pr-8 pl-3 text-sm transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 disabled:bg-slate-100 disabled:text-slate-400 [&>option]:font-normal [&>option]:text-slate-900 ${
+          isPlaceholder
+            ? "text-slate-400"
+            : isFiltered
+              ? "font-medium text-slate-900"
+              : "text-slate-900"
+        }`}
+        {...props}
+      >
+        {children}
+      </select>
+
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.8}
+        className={`pointer-events-none absolute top-1/2 right-2.5 h-4 w-4 -translate-y-1/2 text-slate-500 transition-opacity duration-150 ${
+          isFiltered
+            ? "[@media(hover:none)]:opacity-0 group-hover:opacity-0 group-focus-within:opacity-0"
+            : ""
+        }`}
+      >
+        <path strokeLinecap="round" strokeLinejoin="round" d="m6 8 4 4 4-4" />
+      </svg>
+
+      {isFiltered && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            triggerClear();
+          }}
+          aria-label="Bỏ lọc"
+          title="Bỏ lọc (Esc)"
+          className="absolute top-1/2 right-2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-slate-400/80 transition-all duration-150 hover:bg-slate-200/75 hover:text-slate-600 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+        >
+          <IconClose className="h-3 w-3" />
+        </button>
+      )}
+    </div>
   );
 }
 

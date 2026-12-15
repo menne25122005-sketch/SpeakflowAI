@@ -554,8 +554,8 @@ export default function AdminCertificatesPage() {
         {activeTab === "issued" && (
           <>
             <div className="border-b border-slate-200/75 bg-white/30 px-4 py-3 sm:px-5">
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
-                <div className="sm:col-span-2 lg:col-span-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                <div className="w-full sm:min-w-[185px] sm:flex-1 xl:max-w-[235px]">
                   <AdminSearchInput
                     value={issuedSearch}
                     onChange={(e) => {
@@ -566,12 +566,12 @@ export default function AdminCertificatesPage() {
                       setIssuedSearch("");
                       setIssuedPage(1);
                     }}
-                    placeholder="Tìm mã chứng chỉ, tên hoặc email học viên..."
+                    placeholder="Tìm mã, tên, email..."
                     aria-label="Tìm kiếm chứng chỉ"
                   />
                 </div>
 
-                <div className="lg:col-span-3">
+                <div className="w-full sm:min-w-[175px] sm:flex-1">
                   <AdminSelect
                     value={issuedCourseId}
                     onChange={(e) => {
@@ -589,7 +589,7 @@ export default function AdminCertificatesPage() {
                   </AdminSelect>
                 </div>
 
-                <div className="lg:col-span-2">
+                <div className="w-full sm:w-[180px] sm:shrink-0">
                   <AdminSelect
                     value={issuedStatus}
                     onChange={(e) => {
@@ -604,48 +604,71 @@ export default function AdminCertificatesPage() {
                   </AdminSelect>
                 </div>
 
-                <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-3">
-                  <AdminInput
+                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:shrink-0 sm:items-center">
+                  <input
                     type="date"
                     aria-label="Từ ngày cấp"
-                    title="Từ ngày cấp"
+                    title="Từ ngày cấp (Esc để xóa)"
                     value={issuedFromDate}
+                    max={issuedToDate || undefined}
                     onChange={(e) => {
                       setIssuedFromDate(e.target.value);
                       setIssuedPage(1);
                     }}
-                    className="min-w-0 flex-1 px-2.5 text-xs"
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing) return;
+                      if (e.key === "Escape" && issuedFromDate) {
+                        e.preventDefault();
+                        setIssuedFromDate("");
+                        setIssuedPage(1);
+                      }
+                    }}
+                    className={`h-10 w-full rounded-md border border-slate-200 bg-white/90 px-2.5 text-[13px] tabular-nums transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:w-[146px] ${
+                      issuedFromDate ? "font-medium text-slate-900" : "text-slate-400"
+                    }`}
                   />
-                  <AdminInput
+                  <input
                     type="date"
                     aria-label="Đến ngày cấp"
-                    title="Đến ngày cấp"
+                    title="Đến ngày cấp (Esc để xóa)"
                     value={issuedToDate}
+                    min={issuedFromDate || undefined}
                     onChange={(e) => {
                       setIssuedToDate(e.target.value);
                       setIssuedPage(1);
                     }}
-                    className="min-w-0 flex-1 px-2.5 text-xs"
-                  />
-                  {hasIssuedFilters && (
-                    <AdminButton
-                      type="button"
-                      variant="secondary"
-                      size="md"
-                      className="shrink-0"
-                      onClick={() => {
-                        setIssuedSearch("");
-                        setIssuedCourseId("");
-                        setIssuedStatus("");
-                        setIssuedFromDate("");
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing) return;
+                      if (e.key === "Escape" && issuedToDate) {
+                        e.preventDefault();
                         setIssuedToDate("");
                         setIssuedPage(1);
-                      }}
-                    >
-                      Đặt lại
-                    </AdminButton>
-                  )}
+                      }
+                    }}
+                    className={`h-10 w-full rounded-md border border-slate-200 bg-white/90 px-2.5 text-[13px] tabular-nums transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:w-[146px] ${
+                      issuedToDate ? "font-medium text-slate-900" : "text-slate-400"
+                    }`}
+                  />
                 </div>
+
+                {hasIssuedFilters && (
+                  <AdminButton
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    className="w-full shrink-0 sm:w-auto"
+                    onClick={() => {
+                      setIssuedSearch("");
+                      setIssuedCourseId("");
+                      setIssuedStatus("");
+                      setIssuedFromDate("");
+                      setIssuedToDate("");
+                      setIssuedPage(1);
+                    }}
+                  >
+                    Đặt lại
+                  </AdminButton>
+                )}
               </div>
             </div>
 
