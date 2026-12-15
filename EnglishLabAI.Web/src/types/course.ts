@@ -104,6 +104,7 @@ export interface AdminCourseListItemResponse {
   enrolledCount?: number;
   completedCount?: number;
   inProgressCount?: number;
+  certificateEnabled?: boolean;
   createdAt: string;
 }
 
@@ -122,11 +123,47 @@ export interface AdminCourseDetailResponse {
   previewVideoType: VideoSourceType | null;
   previewVideoUrl: string | null;
   status: CourseStatus;
+  certificateEnabled?: boolean;
+  minCompletionPercent?: number;
+  requireFinalQuizPass?: boolean;
+  certificateTitle?: string | null;
+  certificateTemplateUrl?: string | null;
+  certificateSignerName?: string | null;
+  totalDurationSeconds?: number;
   enrolledCount?: number;
   completedCount?: number;
   inProgressCount?: number;
   createdAt: string;
   updatedAt: string | null;
+}
+
+export interface AdminCourseCertificateConfigResponse {
+  courseId: number;
+  courseTitle: string;
+  courseLevel: string;
+  totalDurationSeconds: number;
+  hasActiveQuizzes: boolean;
+  certificateEnabled: boolean;
+  minCompletionPercent: number;
+  requireFinalQuizPass: boolean;
+  certificateTitle: string | null;
+  certificateTemplateUrl: string | null;
+  certificateSignerName: string | null;
+}
+
+export interface AdminUpdateCourseCertificateConfigRequest {
+  certificateEnabled: boolean;
+  minCompletionPercent: number;
+  requireFinalQuizPass: boolean;
+  certificateTitle: string | null;
+  certificateTemplateUrl: string | null;
+  certificateSignerName: string | null;
+}
+
+export interface AdminUploadCertificateTemplateResponse {
+  courseId: number;
+  certificateTemplateUrl: string;
+  fileSizeBytes: number;
 }
 
 export interface AdminCloneCourseResponse {

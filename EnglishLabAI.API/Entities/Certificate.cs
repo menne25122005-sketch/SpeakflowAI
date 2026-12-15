@@ -18,6 +18,9 @@ public class Certificate
     [MaxLength(20)]
     public string Status { get; set; } = "Valid";
 
+    [MaxLength(500)]
+    public string? RevokeReason { get; set; }
+
     // Navigation properties
     public User User { get; set; } = null!;
     public Course Course { get; set; } = null!;

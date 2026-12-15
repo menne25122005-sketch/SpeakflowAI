@@ -25,6 +25,19 @@ public interface ICourseService
     Task<ServiceResult> DeleteCourseAsync(int courseId, int adminId, CancellationToken cancellationToken = default);
     Task<QuizServiceResult<AdminCloneCourseResponse>> CloneCourseAsync(int courseId, int adminId, CancellationToken cancellationToken = default);
 
+    // Admin - Course Certificate Settings
+    Task<AdminCourseCertificateConfigResponse?> GetCourseCertificateConfigAsync(int courseId, CancellationToken cancellationToken = default);
+    Task<QuizServiceResult<AdminCourseCertificateConfigResponse>> UpdateCourseCertificateConfigAsync(
+        int courseId,
+        AdminUpdateCourseCertificateConfigRequest request,
+        int adminId,
+        CancellationToken cancellationToken = default);
+    Task<QuizServiceResult<AdminUploadCertificateTemplateResponse>> UploadCourseCertificateTemplateAsync(
+        int courseId,
+        IFormFile file,
+        int adminId,
+        CancellationToken cancellationToken = default);
+
     // Admin - Course Content (Sections, Lessons, Resources)
     Task<AdminCourseContentResponse?> GetCourseContentAsync(int courseId, CancellationToken cancellationToken = default);
 

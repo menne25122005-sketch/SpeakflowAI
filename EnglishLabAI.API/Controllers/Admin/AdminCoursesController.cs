@@ -140,6 +140,79 @@ public class AdminCoursesController : ControllerBase
     }
 
     // =========================================================================
+    // COURSE CERTIFICATE SETTINGS (MỨC 2)
+    // =========================================================================
+
+    [HttpGet("{courseId:int}/certificate-config")]
+    [ProducesResponseType(typeof(AdminCourseCertificateConfigResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetCertificateConfig(int courseId, CancellationToken cancellationToken)
+    {
+        var config = await _courseService.GetCourseCertificateConfigAsync(courseId, cancellationToken);
+        if (config is null)
+        {
+            return NotFoundProblem("Không tìm thấy khóa học.");
+        }
+
+        return Ok(config);
+    }
+
+    [HttpPut("{courseId:int}/certificate-config")]
+    [ProducesResponseType(typeof(AdminCourseCertificateConfigResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateCertificateConfig(
+        int courseId,
+        [FromBody] AdminUpdateCourseCertificateConfigRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _courseService.UpdateCourseCertificateConfigAsync(
+            courseId,
+            request,
+            User.GetRequiredUserId(),
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            return MapServiceFailure("Không thể cập nhật cấu hình chứng chỉ khóa học", result.ErrorMessage);
+        }
+
+        return Ok(result.Data);
+    }
+
+    [HttpPost("{courseId:int}/certificate-template")]
+    [RequestSizeLimit(10L * 1024 * 1024)]
+    [ProducesResponseType(typeof(AdminUploadCertificateTemplateResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UploadCertificateTemplate(
+        int courseId,
+        IFormFile? file,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return Problem(
+                title: "Thiếu tệp ảnh nền phôi chứng chỉ",
+                detail: "Vui lòng chọn tệp ảnh (.jpg, .jpeg, .png, .webp, tối đa 5MB).",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var result = await _courseService.UploadCourseCertificateTemplateAsync(
+            courseId,
+            file,
+            User.GetRequiredUserId(),
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            return MapServiceFailure("Không thể tải ảnh nền phôi chứng chỉ", result.ErrorMessage);
+        }
+
+        return Ok(result.Data);
+    }
+
+    // =========================================================================
     // COURSE CONTENT & SECTIONS
     // =========================================================================
 

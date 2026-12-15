@@ -368,6 +368,10 @@ namespace EnglishLabAI.Data.Migrations
                     b.Property<DateTime>("IssuedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("RevokeReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -400,6 +404,22 @@ namespace EnglishLabAI.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("CourseId"));
 
+                    b.Property<bool>("CertificateEnabled")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("CertificateSignerName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("CertificateTemplateUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("CertificateTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -410,6 +430,10 @@ namespace EnglishLabAI.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<int>("MinCompletionPercent")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(100);
 
                     b.Property<string>("Objectives")
                         .HasColumnType("text");
@@ -428,6 +452,10 @@ namespace EnglishLabAI.Data.Migrations
 
                     b.Property<int?>("ProgramDetailId")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("RequireFinalQuizPass")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
 
                     b.Property<string>("Slug")
                         .IsRequired()

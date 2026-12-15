@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using EnglishLabAI.Common;
 using EnglishLabAI.Data;
@@ -13,6 +15,8 @@ namespace EnglishLabAI.Services.Implementations;
 public class CertificateService : ICertificateService
 {
     private const string PlatformBrandName = "SpeakFlow AI";
+    private const string DefaultSignerName = "Giám đốc Đào tạo SpeakFlow AI";
+    private const string CodeRandomAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     private readonly ApplicationDbContext _dbContext;
     private readonly ITransactionExecutor _transactionExecutor;
@@ -44,7 +48,13 @@ public class CertificateService : ICertificateService
             .ThenByDescending(c => c.CertificateId)
             .ToListAsync(cancellationToken);
 
-        return items.Select(c => MapCertificate(c, includeEmail: true)).ToList();
+        var durationsByCourse = await GetTotalDurationByCourseIdsAsync(
+            items.Select(i => i.CourseId),
+            cancellationToken);
+
+        return items
+            .Select(c => MapCertificate(c, includeEmail: true, durationsByCourse.GetValueOrDefault(c.CourseId)))
+            .ToList();
     }
 
     public async Task<CertificateItemResponse?> GetCertificateByCodeAsync(
@@ -64,7 +74,13 @@ public class CertificateService : ICertificateService
             .Include(c => c.Course)
             .FirstOrDefaultAsync(c => c.CertificateCode == normalizedCode, cancellationToken);
 
-        return entity is null ? null : MapCertificate(entity, includeEmail);
+        if (entity is null)
+        {
+            return null;
+        }
+
+        var durations = await GetTotalDurationByCourseIdsAsync([entity.CourseId], cancellationToken);
+        return MapCertificate(entity, includeEmail, durations.GetValueOrDefault(entity.CourseId));
     }
 
     public async Task<QuizServiceResult<ClaimCertificateResponse>> EvaluateAndClaimCertificateAsync(
@@ -72,11 +88,11 @@ public class CertificateService : ICertificateService
         int courseId,
         CancellationToken cancellationToken = default)
     {
-        var courseExists = await _dbContext.Courses
+        var course = await _dbContext.Courses
             .AsNoTracking()
-            .AnyAsync(c => c.CourseId == courseId, cancellationToken);
+            .FirstOrDefaultAsync(c => c.CourseId == courseId, cancellationToken);
 
-        if (!courseExists)
+        if (course is null)
         {
             return QuizServiceResult<ClaimCertificateResponse>.NotFound("Không tìm thấy khóa học.");
         }
@@ -97,25 +113,27 @@ public class CertificateService : ICertificateService
                 "Bạn chưa đăng ký khóa học này nên chưa thể nhận chứng chỉ.");
         }
 
-        // Tính tiến độ bài học bắt buộc
+        var minPercent = Math.Clamp(course.MinCompletionPercent, 1, 100);
         var (completedLessons, totalLessons) = await ComputeLessonProgressAsync(userId, courseId, cancellationToken);
+        var completionPercent = ComputeCompletionPercent(completedLessons, totalLessons);
 
-        // Tính điều kiện bài kiểm tra bắt buộc
-        var (passedQuizzes, totalRequiredQuizzes) = await ComputeRequiredQuizProgressAsync(
+        var (passedQuizzes, totalRequiredQuizzes, quizPassed) = await ComputeQuizEligibilityAsync(
             userId,
             courseId,
+            course.RequireFinalQuizPass,
             enrollment.RequiredQuizIdsSnapshot,
             cancellationToken);
 
-        // Nếu đã có chứng chỉ -> trả về ngay (idempotent)
+        // Nếu đã có chứng chỉ đang hiệu lực -> trả về ngay (idempotent)
         var existingCert = await _dbContext.Certificates
             .AsNoTracking()
             .Include(c => c.User)
             .Include(c => c.Course)
             .FirstOrDefaultAsync(c => c.UserId == userId && c.CourseId == courseId, cancellationToken);
 
-        if (existingCert is not null)
+        if (existingCert is not null && existingCert.Status == "Valid")
         {
+            var durations = await GetTotalDurationByCourseIdsAsync([courseId], cancellationToken);
             return QuizServiceResult<ClaimCertificateResponse>.Ok(new ClaimCertificateResponse
             {
                 Issued = true,
@@ -123,16 +141,53 @@ public class CertificateService : ICertificateService
                 Message = "Chứng chỉ hoàn thành khóa học này đã được cấp trước đó.",
                 CompletedRequiredLessons = completedLessons,
                 TotalRequiredLessons = totalLessons,
+                CompletionPercent = completionPercent,
+                MinCompletionPercent = minPercent,
                 PassedRequiredQuizzes = passedQuizzes,
                 TotalRequiredQuizzes = totalRequiredQuizzes,
-                Certificate = MapCertificate(existingCert, includeEmail: true)
+                Certificate = MapCertificate(existingCert, includeEmail: true, durations.GetValueOrDefault(courseId))
             });
         }
 
-        var lessonsDone = totalLessons > 0 && completedLessons >= totalLessons;
-        var quizzesDone = passedQuizzes >= totalRequiredQuizzes;
+        if (existingCert is not null && existingCert.Status == "Revoked")
+        {
+            return QuizServiceResult<ClaimCertificateResponse>.Ok(new ClaimCertificateResponse
+            {
+                Issued = false,
+                AlreadyIssued = false,
+                Message = string.IsNullOrWhiteSpace(existingCert.RevokeReason)
+                    ? "Chứng chỉ của bạn cho khóa học này đã bị quản trị viên thu hồi hiệu lực."
+                    : $"Chứng chỉ của bạn cho khóa học này đã bị thu hồi hiệu lực ({existingCert.RevokeReason}).",
+                CompletedRequiredLessons = completedLessons,
+                TotalRequiredLessons = totalLessons,
+                CompletionPercent = completionPercent,
+                MinCompletionPercent = minPercent,
+                PassedRequiredQuizzes = passedQuizzes,
+                TotalRequiredQuizzes = totalRequiredQuizzes,
+                Certificate = null
+            });
+        }
 
-        if (!lessonsDone || !quizzesDone)
+        if (!course.CertificateEnabled)
+        {
+            return QuizServiceResult<ClaimCertificateResponse>.Ok(new ClaimCertificateResponse
+            {
+                Issued = false,
+                AlreadyIssued = false,
+                Message = "Khóa học này hiện chưa bật chế độ cấp chứng chỉ hoàn thành.",
+                CompletedRequiredLessons = completedLessons,
+                TotalRequiredLessons = totalLessons,
+                CompletionPercent = completionPercent,
+                MinCompletionPercent = minPercent,
+                PassedRequiredQuizzes = passedQuizzes,
+                TotalRequiredQuizzes = totalRequiredQuizzes,
+                Certificate = null
+            });
+        }
+
+        var lessonsDone = totalLessons > 0 && completedLessons * 100 >= totalLessons * minPercent;
+
+        if (!lessonsDone || !quizPassed)
         {
             var reasons = new List<string>();
             if (totalLessons == 0)
@@ -141,12 +196,12 @@ public class CertificateService : ICertificateService
             }
             else if (!lessonsDone)
             {
-                reasons.Add($"bạn mới hoàn thành {completedLessons}/{totalLessons} bài học bắt buộc");
+                reasons.Add($"bạn mới hoàn thành {completionPercent}% ({completedLessons}/{totalLessons} bài học, yêu cầu tối thiểu {minPercent}%)");
             }
 
-            if (!quizzesDone)
+            if (!quizPassed)
             {
-                reasons.Add($"bạn mới đạt {passedQuizzes}/{totalRequiredQuizzes} bài kiểm tra bắt buộc");
+                reasons.Add($"bạn chưa đạt bài kiểm tra yêu cầu ({passedQuizzes}/{totalRequiredQuizzes} bài đạt)");
             }
 
             return QuizServiceResult<ClaimCertificateResponse>.Ok(new ClaimCertificateResponse
@@ -156,6 +211,8 @@ public class CertificateService : ICertificateService
                 Message = $"Chưa đủ điều kiện cấp chứng chỉ vì {string.Join(" và ", reasons)}.",
                 CompletedRequiredLessons = completedLessons,
                 TotalRequiredLessons = totalLessons,
+                CompletionPercent = completionPercent,
+                MinCompletionPercent = minPercent,
                 PassedRequiredQuizzes = passedQuizzes,
                 TotalRequiredQuizzes = totalRequiredQuizzes,
                 Certificate = null
@@ -170,21 +227,23 @@ public class CertificateService : ICertificateService
             var existingInTx = await _dbContext.Certificates
                 .AsNoTracking()
                 .Where(c => c.UserId == userId && c.CourseId == courseId)
-                .Select(c => (int?)c.CertificateId)
+                .Select(c => new { c.CertificateId, c.Status })
                 .FirstOrDefaultAsync(ct);
 
-            if (existingInTx.HasValue)
+            if (existingInTx is not null)
             {
-                return (existingInTx.Value, true);
+                return (existingInTx.CertificateId, true);
             }
 
+            var code = await GenerateUniqueCertificateCodeAsync(course, ct);
             var certificate = new Certificate
             {
                 UserId = userId,
                 CourseId = courseId,
-                CertificateCode = GenerateCertificateCode(),
+                CertificateCode = code,
                 IssuedAt = DateTime.UtcNow,
-                Status = "Valid"
+                Status = "Valid",
+                RevokeReason = null
             };
 
             _dbContext.Certificates.Add(certificate);
@@ -199,18 +258,22 @@ public class CertificateService : ICertificateService
             .Include(c => c.Course)
             .FirstAsync(c => c.CertificateId == certId, cancellationToken);
 
+        var courseDurations = await GetTotalDurationByCourseIdsAsync([courseId], cancellationToken);
+
         return QuizServiceResult<ClaimCertificateResponse>.Ok(new ClaimCertificateResponse
         {
-            Issued = true,
+            Issued = loaded.Status == "Valid",
             AlreadyIssued = alreadyExisted,
             Message = alreadyExisted
                 ? "Chứng chỉ hoàn thành khóa học này đã được cấp trước đó."
                 : "Chúc mừng! Bạn đã hoàn thành khóa học và được cấp chứng chỉ SpeakFlow AI.",
             CompletedRequiredLessons = completedLessons,
             TotalRequiredLessons = totalLessons,
+            CompletionPercent = completionPercent,
+            MinCompletionPercent = minPercent,
             PassedRequiredQuizzes = passedQuizzes,
             TotalRequiredQuizzes = totalRequiredQuizzes,
-            Certificate = MapCertificate(loaded, includeEmail: true)
+            Certificate = MapCertificate(loaded, includeEmail: true, courseDurations.GetValueOrDefault(courseId))
         });
     }
 
@@ -236,25 +299,63 @@ public class CertificateService : ICertificateService
     }
 
     public async Task<AdminCertificateListResponse> GetCertificatesForAdminAsync(
-        string? search,
+        int? courseId,
         string? status,
+        DateTime? fromDate,
+        DateTime? toDate,
+        string? search,
+        int page = 1,
+        int pageSize = 10,
         CancellationToken cancellationToken = default)
     {
-        var allStatuses = await _dbContext.Certificates
+        var safePage = Math.Max(1, page);
+        var safePageSize = Math.Clamp(pageSize, 1, 100);
+
+        // Global KPIs
+        var allSummary = await _dbContext.Certificates
             .AsNoTracking()
-            .Select(c => c.Status)
+            .Select(c => new { c.Status, c.CourseId, CourseTitle = c.Course.Title })
             .ToListAsync(cancellationToken);
 
+        var totalIssued = allSummary.Count;
+        var validCount = allSummary.Count(x => x.Status == "Valid");
+        var revokedCount = allSummary.Count(x => x.Status == "Revoked");
+
+        var topCourseGroup = allSummary
+            .GroupBy(x => new { x.CourseId, x.CourseTitle })
+            .Select(g => new { g.Key.CourseTitle, Count = g.Count() })
+            .OrderByDescending(g => g.Count)
+            .ThenBy(g => g.CourseTitle)
+            .FirstOrDefault();
+
+        // Filtered query
         var query = _dbContext.Certificates
             .AsNoTracking()
             .Include(c => c.User)
             .Include(c => c.Course)
             .AsQueryable();
 
+        if (courseId.HasValue && courseId.Value > 0)
+        {
+            query = query.Where(c => c.CourseId == courseId.Value);
+        }
+
         if (!string.IsNullOrWhiteSpace(status))
         {
             var s = status.Trim();
             query = query.Where(c => c.Status == s);
+        }
+
+        if (fromDate.HasValue)
+        {
+            var fromUtc = DateTime.SpecifyKind(fromDate.Value.Date, DateTimeKind.Utc);
+            query = query.Where(c => c.IssuedAt >= fromUtc);
+        }
+
+        if (toDate.HasValue)
+        {
+            var toExclusiveUtc = DateTime.SpecifyKind(toDate.Value.Date.AddDays(1), DateTimeKind.Utc);
+            query = query.Where(c => c.IssuedAt < toExclusiveUtc);
         }
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -267,22 +368,387 @@ public class CertificateService : ICertificateService
                 EF.Functions.ILike(c.Course.Title, pattern, PostgreSqlSearchHelper.EscapeChar));
         }
 
+        var totalFiltered = await query.CountAsync(cancellationToken);
+        var totalPages = Math.Max(1, (int)Math.Ceiling(totalFiltered / (double)safePageSize));
+        if (safePage > totalPages)
+        {
+            safePage = totalPages;
+        }
+
         var rows = await query
             .OrderByDescending(c => c.IssuedAt)
             .ThenByDescending(c => c.CertificateId)
+            .Skip((safePage - 1) * safePageSize)
+            .Take(safePageSize)
             .ToListAsync(cancellationToken);
+
+        var durationsByCourse = await GetTotalDurationByCourseIdsAsync(
+            rows.Select(r => r.CourseId),
+            cancellationToken);
 
         return new AdminCertificateListResponse
         {
-            TotalCertificates = allStatuses.Count,
-            ValidCertificates = allStatuses.Count(s => s == "Valid"),
-            Certificates = rows.Select(c => MapCertificate(c, includeEmail: true)).ToList()
+            TotalCertificates = totalIssued,
+            ValidCertificates = validCount,
+            TotalIssued = totalIssued,
+            ValidCount = validCount,
+            RevokedCount = revokedCount,
+            TopCourseTitle = topCourseGroup?.CourseTitle,
+            TopCourseCount = topCourseGroup?.Count ?? 0,
+            Page = safePage,
+            PageSize = safePageSize,
+            TotalFilteredCount = totalFiltered,
+            TotalPages = totalPages,
+            Certificates = rows
+                .Select(c => MapCertificate(c, includeEmail: true, durationsByCourse.GetValueOrDefault(c.CourseId)))
+                .ToList()
         };
+    }
+
+    public async Task<QuizServiceResult<AdminCourseCertificateEligibilityResponse>> GetCourseEligibilityForAdminAsync(
+        int courseId,
+        string? search,
+        CancellationToken cancellationToken = default)
+    {
+        var course = await _dbContext.Courses
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.CourseId == courseId, cancellationToken);
+
+        if (course is null)
+        {
+            return QuizServiceResult<AdminCourseCertificateEligibilityResponse>.NotFound("Không tìm thấy khóa học.");
+        }
+
+        var minPercent = Math.Clamp(course.MinCompletionPercent, 1, 100);
+
+        var activeLessonIds = await _dbContext.Lessons
+            .AsNoTracking()
+            .Where(l => l.IsActive && l.IsCountedForProgress && l.Section.IsActive && l.Section.CourseId == courseId)
+            .Select(l => l.LessonId)
+            .ToListAsync(cancellationToken);
+
+        var publishedQuizzes = await _dbContext.Quizzes
+            .AsNoTracking()
+            .Where(q => q.CourseId == courseId && q.Status == "Published")
+            .Select(q => new { q.QuizId, q.IsRequiredForCertificate })
+            .ToListAsync(cancellationToken);
+
+        var requiredQuizIdsDefault = publishedQuizzes
+            .Where(q => q.IsRequiredForCertificate)
+            .Select(q => q.QuizId)
+            .ToList();
+        var allPublishedQuizIds = publishedQuizzes.Select(q => q.QuizId).ToList();
+        var hasActiveQuizzes = allPublishedQuizIds.Count > 0;
+
+        var enrollQuery = _dbContext.Enrollments
+            .AsNoTracking()
+            .Include(e => e.User)
+            .Where(e => e.CourseId == courseId && e.Status == "Active");
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = PostgreSqlSearchHelper.ToContainsPattern(search.Trim());
+            enrollQuery = enrollQuery.Where(e =>
+                EF.Functions.ILike(e.User.FullName, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                EF.Functions.ILike(e.User.Email, pattern, PostgreSqlSearchHelper.EscapeChar));
+        }
+
+        var enrollments = await enrollQuery
+            .OrderByDescending(e => e.ActivatedAt ?? e.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        var userIds = enrollments.Select(e => e.UserId).Distinct().ToList();
+
+        // Batch-load learning progress for these users in this course
+        var progresses = userIds.Count == 0
+            ? []
+            : await _dbContext.LearningProgresses
+                .AsNoTracking()
+                .Where(lp => userIds.Contains(lp.UserId) &&
+                             lp.Lesson.Section.CourseId == courseId &&
+                             lp.Lesson.IsCountedForProgress)
+                .Select(lp => new { lp.UserId, lp.LessonId, lp.Status })
+                .ToListAsync(cancellationToken);
+
+        var progressByUser = progresses
+            .GroupBy(p => p.UserId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        // Batch-load submitted quiz attempts for this course
+        var attempts = userIds.Count == 0 || allPublishedQuizIds.Count == 0
+            ? []
+            : await _dbContext.QuizAttempts
+                .AsNoTracking()
+                .Where(a => userIds.Contains(a.UserId) &&
+                            a.Quiz.CourseId == courseId &&
+                            a.Status == "Submitted")
+                .Select(a => new { a.UserId, a.QuizId, a.ResultStatus, a.ScorePercent })
+                .ToListAsync(cancellationToken);
+
+        var attemptsByUser = attempts
+            .GroupBy(a => a.UserId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        // Batch-load existing certificates for this course
+        var certificates = userIds.Count == 0
+            ? []
+            : await _dbContext.Certificates
+                .AsNoTracking()
+                .Where(c => c.CourseId == courseId && userIds.Contains(c.UserId))
+                .ToListAsync(cancellationToken);
+
+        var certByUser = certificates.ToDictionary(c => c.UserId);
+
+        var studentItems = new List<AdminCourseStudentEligibilityItem>(enrollments.Count);
+        foreach (var e in enrollments)
+        {
+            int completedLessons;
+            int totalLessons;
+            if (progressByUser.TryGetValue(e.UserId, out var userProgress) && userProgress.Count > 0)
+            {
+                totalLessons = userProgress.Count;
+                completedLessons = userProgress.Count(p => p.Status == "Completed");
+            }
+            else
+            {
+                totalLessons = activeLessonIds.Count;
+                completedLessons = 0;
+            }
+
+            var completionPercent = ComputeCompletionPercent(completedLessons, totalLessons);
+            var lessonsDone = totalLessons > 0 && completedLessons * 100 >= totalLessons * minPercent;
+
+            // Quiz evaluation
+            var userAttempts = attemptsByUser.TryGetValue(e.UserId, out var ua) ? ua : [];
+            decimal? bestQuizScore = userAttempts.Count > 0 ? userAttempts.Max(a => a.ScorePercent) : null;
+
+            bool quizRequired;
+            bool quizPassed;
+            int passedQuizzes;
+            int totalReqQuizzes;
+
+            if (!course.RequireFinalQuizPass || !hasActiveQuizzes)
+            {
+                quizRequired = false;
+                quizPassed = true;
+                passedQuizzes = 0;
+                totalReqQuizzes = 0;
+            }
+            else
+            {
+                quizRequired = true;
+                var snapshotIds = ParseQuizIdArray(e.RequiredQuizIdsSnapshot)
+                    .Where(id => allPublishedQuizIds.Contains(id))
+                    .Distinct()
+                    .ToList();
+
+                var targetQuizIds = snapshotIds.Count > 0
+                    ? snapshotIds
+                    : (requiredQuizIdsDefault.Count > 0 ? requiredQuizIdsDefault : allPublishedQuizIds);
+
+                var passedSet = userAttempts
+                    .Where(a => a.ResultStatus == "Passed" && targetQuizIds.Contains(a.QuizId))
+                    .Select(a => a.QuizId)
+                    .Distinct()
+                    .ToList();
+
+                if (snapshotIds.Count > 0 || requiredQuizIdsDefault.Count > 0)
+                {
+                    totalReqQuizzes = targetQuizIds.Count;
+                    passedQuizzes = passedSet.Count;
+                    quizPassed = passedQuizzes >= totalReqQuizzes;
+                }
+                else
+                {
+                    // Có quiz hoạt động nhưng không gắn cờ bắt buộc riêng -> yêu cầu ít nhất 1 lượt thi đạt
+                    totalReqQuizzes = 1;
+                    passedQuizzes = passedSet.Count > 0 ? 1 : 0;
+                    quizPassed = passedSet.Count > 0;
+                }
+            }
+
+            certByUser.TryGetValue(e.UserId, out var existingCert);
+
+            studentItems.Add(new AdminCourseStudentEligibilityItem
+            {
+                UserId = e.UserId,
+                StudentName = e.User.FullName,
+                StudentEmail = e.User.Email,
+                EnrolledAt = e.ActivatedAt ?? e.CreatedAt,
+                CompletedLessons = completedLessons,
+                TotalLessons = totalLessons,
+                CompletionPercent = completionPercent,
+                QuizRequired = quizRequired,
+                QuizPassed = quizPassed,
+                BestQuizScore = bestQuizScore,
+                PassedQuizzes = passedQuizzes,
+                TotalRequiredQuizzes = totalReqQuizzes,
+                IsEligible = course.CertificateEnabled && lessonsDone && quizPassed,
+                CertificateId = existingCert?.CertificateId,
+                CertificateCode = existingCert?.CertificateCode,
+                CertificateStatus = existingCert?.Status,
+                IssuedAt = existingCert?.IssuedAt
+            });
+        }
+
+        return QuizServiceResult<AdminCourseCertificateEligibilityResponse>.Ok(new AdminCourseCertificateEligibilityResponse
+        {
+            CourseId = course.CourseId,
+            CourseTitle = course.Title,
+            CourseLevel = course.Level,
+            CertificateEnabled = course.CertificateEnabled,
+            MinCompletionPercent = minPercent,
+            RequireFinalQuizPass = course.RequireFinalQuizPass,
+            HasActiveQuizzes = hasActiveQuizzes,
+            TotalCountedLessons = activeLessonIds.Count,
+            Students = studentItems
+        });
+    }
+
+    public async Task<QuizServiceResult<CertificateItemResponse>> IssueCertificateByAdminAsync(
+        AdminIssueCertificateRequest request,
+        int adminId,
+        CancellationToken cancellationToken = default)
+    {
+        var course = await _dbContext.Courses
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.CourseId == request.CourseId, cancellationToken);
+
+        if (course is null)
+        {
+            return QuizServiceResult<CertificateItemResponse>.NotFound("Không tìm thấy khóa học.");
+        }
+
+        var user = await _dbContext.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.UserId == request.UserId, cancellationToken);
+
+        if (user is null)
+        {
+            return QuizServiceResult<CertificateItemResponse>.NotFound("Không tìm thấy tài khoản học viên.");
+        }
+
+        if (!request.OverrideEligibility)
+        {
+            if (!course.CertificateEnabled)
+            {
+                return QuizServiceResult<CertificateItemResponse>.BadRequest(
+                    "Khóa học này đang tắt chế độ cấp chứng chỉ. Hãy bật chế độ cấp chứng chỉ hoặc chọn cấp ngoại lệ.");
+            }
+
+            var enrollment = await _dbContext.Enrollments
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    e => e.UserId == request.UserId && e.CourseId == request.CourseId && e.Status == "Active",
+                    cancellationToken);
+
+            if (enrollment is null)
+            {
+                return QuizServiceResult<CertificateItemResponse>.BadRequest(
+                    "Học viên chưa có quyền học (Enrollment) đang hiệu lực cho khóa học này.");
+            }
+
+            var minPercent = Math.Clamp(course.MinCompletionPercent, 1, 100);
+            var (completedLessons, totalLessons) = await ComputeLessonProgressAsync(request.UserId, request.CourseId, cancellationToken);
+            var completionPercent = ComputeCompletionPercent(completedLessons, totalLessons);
+            var lessonsDone = totalLessons > 0 && completedLessons * 100 >= totalLessons * minPercent;
+
+            var (_, _, quizPassed) = await ComputeQuizEligibilityAsync(
+                request.UserId,
+                request.CourseId,
+                course.RequireFinalQuizPass,
+                enrollment.RequiredQuizIdsSnapshot,
+                cancellationToken);
+
+            if (!lessonsDone || !quizPassed)
+            {
+                return QuizServiceResult<CertificateItemResponse>.BadRequest(
+                    $"Học viên chưa đủ điều kiện cấp chứng chỉ (tiến độ hiện tại: {completionPercent}% / yêu cầu {minPercent}%, bài kiểm tra: {(quizPassed ? "Đạt" : "Chưa đạt")}). Bạn có thể chọn tùy chọn cấp ngoại lệ nếu cần.");
+            }
+        }
+
+        var txResult = await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
+        {
+            await RowLockHelper.LockCourseAsync(_dbContext, request.CourseId, ct);
+
+            var existing = await _dbContext.Certificates
+                .FirstOrDefaultAsync(c => c.UserId == request.UserId && c.CourseId == request.CourseId, ct);
+
+            if (existing is not null && existing.Status == "Valid")
+            {
+                return QuizServiceResult<int>.Conflict(
+                    $"Học viên đã có chứng chỉ đang hiệu lực ({existing.CertificateCode}) cho khóa học này.");
+            }
+
+            Certificate targetCert;
+            bool reissuedFromRevoked = false;
+
+            if (existing is not null)
+            {
+                // Khóa học và học viên có unique index (UserId, CourseId) -> cấp lại trên bản ghi đã thu hồi
+                existing.CertificateCode = await GenerateUniqueCertificateCodeAsync(course, ct);
+                existing.IssuedAt = DateTime.UtcNow;
+                existing.Status = "Valid";
+                existing.RevokeReason = null;
+                targetCert = existing;
+                reissuedFromRevoked = true;
+            }
+            else
+            {
+                targetCert = new Certificate
+                {
+                    UserId = request.UserId,
+                    CourseId = request.CourseId,
+                    CertificateCode = await GenerateUniqueCertificateCodeAsync(course, ct),
+                    IssuedAt = DateTime.UtcNow,
+                    Status = "Valid",
+                    RevokeReason = null
+                };
+                _dbContext.Certificates.Add(targetCert);
+            }
+
+            await _dbContext.SaveChangesAsync(ct);
+
+            await _auditLogService.LogAsync(
+                adminId,
+                "IssueCertificate",
+                "Certificate",
+                targetCert.CertificateId,
+                new
+                {
+                    targetCert.CertificateCode,
+                    targetCert.UserId,
+                    targetCert.CourseId,
+                    request.OverrideEligibility,
+                    ReissuedFromRevoked = reissuedFromRevoked
+                },
+                ct);
+
+            return QuizServiceResult<int>.Ok(targetCert.CertificateId);
+        }, cancellationToken: cancellationToken);
+
+        if (!txResult.Succeeded)
+        {
+            return txResult.Status == QuizServiceStatus.Conflict
+                ? QuizServiceResult<CertificateItemResponse>.Conflict(txResult.ErrorMessage ?? "Học viên đã có chứng chỉ đang hiệu lực.")
+                : QuizServiceResult<CertificateItemResponse>.BadRequest(txResult.ErrorMessage ?? "Không thể cấp chứng chỉ.");
+        }
+
+        var loaded = await _dbContext.Certificates
+            .AsNoTracking()
+            .Include(c => c.User)
+            .Include(c => c.Course)
+            .FirstAsync(c => c.CertificateId == txResult.Data, cancellationToken);
+
+        var durations = await GetTotalDurationByCourseIdsAsync([loaded.CourseId], cancellationToken);
+        return QuizServiceResult<CertificateItemResponse>.Ok(
+            MapCertificate(loaded, includeEmail: true, durations.GetValueOrDefault(loaded.CourseId)));
     }
 
     public async Task<QuizServiceResult<CertificateItemResponse>> ChangeCertificateStatusAsync(
         int certificateId,
         string newStatus,
+        string? revokeReason,
         int adminId,
         CancellationToken cancellationToken = default)
     {
@@ -310,11 +776,16 @@ public class CertificateService : ICertificateService
 
         var oldStatus = cert.Status;
         cert.Status = canonicalStatus;
+        cert.RevokeReason = canonicalStatus == "Revoked"
+            ? (string.IsNullOrWhiteSpace(revokeReason) ? null : revokeReason.Trim())
+            : null;
+
         await _dbContext.SaveChangesAsync(cancellationToken);
 
+        var auditAction = canonicalStatus == "Revoked" ? "RevokeCertificate" : "RestoreCertificate";
         await _auditLogService.LogAsync(
             adminId,
-            "ChangeCertificateStatus",
+            auditAction,
             "Certificate",
             cert.CertificateId,
             new
@@ -323,16 +794,34 @@ public class CertificateService : ICertificateService
                 cert.CourseId,
                 cert.UserId,
                 OldStatus = oldStatus,
-                NewStatus = canonicalStatus
+                NewStatus = canonicalStatus,
+                cert.RevokeReason
             },
             cancellationToken);
 
-        return QuizServiceResult<CertificateItemResponse>.Ok(MapCertificate(cert, includeEmail: true));
+        var durations = await GetTotalDurationByCourseIdsAsync([cert.CourseId], cancellationToken);
+        return QuizServiceResult<CertificateItemResponse>.Ok(
+            MapCertificate(cert, includeEmail: true, durations.GetValueOrDefault(cert.CourseId)));
     }
 
     // =========================================================================
     // HELPERS
     // =========================================================================
+
+    private static int ComputeCompletionPercent(int completedLessons, int totalLessons)
+    {
+        if (totalLessons <= 0 || completedLessons <= 0)
+        {
+            return 0;
+        }
+
+        if (completedLessons >= totalLessons)
+        {
+            return 100;
+        }
+
+        return (int)Math.Floor((double)completedLessons * 100d / totalLessons);
+    }
 
     private async Task<(int Completed, int Total)> ComputeLessonProgressAsync(
         int userId,
@@ -352,7 +841,6 @@ public class CertificateService : ICertificateService
             return (snapshotStatuses.Count(s => s == "Completed"), snapshotStatuses.Count);
         }
 
-        // Fallback nếu enrollment cũ chưa có snapshot LearningProgresses
         var activeLessonIds = await _dbContext.Lessons
             .AsNoTracking()
             .Where(l => l.IsActive && l.IsCountedForProgress && l.Section.IsActive && l.Section.CourseId == courseId)
@@ -375,50 +863,80 @@ public class CertificateService : ICertificateService
         return (completedCount, activeLessonIds.Count);
     }
 
-    private async Task<(int Passed, int TotalRequired)> ComputeRequiredQuizProgressAsync(
+    private async Task<(int Passed, int TotalRequired, bool QuizPassed)> ComputeQuizEligibilityAsync(
         int userId,
         int courseId,
+        bool requireFinalQuizPass,
         string? requiredQuizIdsSnapshotJson,
         CancellationToken cancellationToken)
     {
-        var snapshotIds = ParseQuizIdArray(requiredQuizIdsSnapshotJson);
-
-        List<int> effectiveRequiredQuizIds;
-        if (snapshotIds.Count > 0)
+        if (!requireFinalQuizPass)
         {
-            // Bỏ qua các quiz đã Archived nếu có
-            effectiveRequiredQuizIds = await _dbContext.Quizzes
-                .AsNoTracking()
-                .Where(q => snapshotIds.Contains(q.QuizId) && q.Status != "Archived")
-                .Select(q => q.QuizId)
-                .ToListAsync(cancellationToken);
-        }
-        else
-        {
-            // Kiểm tra bài kiểm tra bắt buộc đang Published của khóa học
-            effectiveRequiredQuizIds = await _dbContext.Quizzes
-                .AsNoTracking()
-                .Where(q => q.CourseId == courseId && q.Status == "Published" && q.IsRequiredForCertificate)
-                .Select(q => q.QuizId)
-                .ToListAsync(cancellationToken);
+            return (0, 0, true);
         }
 
-        if (effectiveRequiredQuizIds.Count == 0)
+        var publishedQuizzes = await _dbContext.Quizzes
+            .AsNoTracking()
+            .Where(q => q.CourseId == courseId && q.Status == "Published")
+            .Select(q => new { q.QuizId, q.IsRequiredForCertificate })
+            .ToListAsync(cancellationToken);
+
+        if (publishedQuizzes.Count == 0)
         {
-            return (0, 0);
+            return (0, 0, true);
         }
+
+        var publishedIds = publishedQuizzes.Select(q => q.QuizId).ToHashSet();
+        var snapshotIds = ParseQuizIdArray(requiredQuizIdsSnapshotJson)
+            .Where(id => publishedIds.Contains(id))
+            .Distinct()
+            .ToList();
+
+        var requiredFlaggedIds = publishedQuizzes
+            .Where(q => q.IsRequiredForCertificate)
+            .Select(q => q.QuizId)
+            .ToList();
+
+        var targetQuizIds = snapshotIds.Count > 0
+            ? snapshotIds
+            : (requiredFlaggedIds.Count > 0 ? requiredFlaggedIds : publishedIds.ToList());
 
         var passedQuizIds = await _dbContext.QuizAttempts
             .AsNoTracking()
             .Where(a => a.UserId == userId &&
-                        effectiveRequiredQuizIds.Contains(a.QuizId) &&
+                        targetQuizIds.Contains(a.QuizId) &&
                         a.Status == "Submitted" &&
                         a.ResultStatus == "Passed")
             .Select(a => a.QuizId)
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        return (passedQuizIds.Count, effectiveRequiredQuizIds.Count);
+        if (snapshotIds.Count > 0 || requiredFlaggedIds.Count > 0)
+        {
+            return (passedQuizIds.Count, targetQuizIds.Count, passedQuizIds.Count >= targetQuizIds.Count);
+        }
+
+        // Khóa có quiz đang hoạt động nhưng không gắn cờ bắt buộc riêng -> yêu cầu ít nhất 1 lượt thi đạt
+        var passedAny = passedQuizIds.Count > 0;
+        return (passedAny ? 1 : 0, 1, passedAny);
+    }
+
+    private async Task<Dictionary<int, int>> GetTotalDurationByCourseIdsAsync(
+        IEnumerable<int> courseIds,
+        CancellationToken cancellationToken)
+    {
+        var ids = courseIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<int, int>();
+        }
+
+        return await _dbContext.Lessons
+            .AsNoTracking()
+            .Where(l => l.IsActive && l.Section.IsActive && ids.Contains(l.Section.CourseId))
+            .GroupBy(l => l.Section.CourseId)
+            .Select(g => new { CourseId = g.Key, TotalSeconds = g.Sum(l => l.DurationSeconds) })
+            .ToDictionaryAsync(x => x.CourseId, x => x.TotalSeconds, cancellationToken);
     }
 
     private static List<int> ParseQuizIdArray(string? json)
@@ -438,15 +956,106 @@ public class CertificateService : ICertificateService
         }
     }
 
-    private static string GenerateCertificateCode()
+    private async Task<string> GenerateUniqueCertificateCodeAsync(Course course, CancellationToken ct)
     {
-        var datePart = DateTime.UtcNow.ToString("yyyyMMdd");
-        var randomHex = Convert.ToHexString(RandomNumberGenerator.GetBytes(4));
-        return $"SF-CERT-{datePart}-{randomHex}";
+        var courseAbbrev = BuildCourseCodePrefix(course);
+        var yearMonth = DateTime.UtcNow.ToString("yyyyMM", CultureInfo.InvariantCulture);
+
+        for (var attempt = 0; attempt < 15; attempt++)
+        {
+            var suffix = GenerateRandomCodeSuffix(4);
+            var candidate = $"SF-{courseAbbrev}-{yearMonth}-{suffix}";
+
+            var exists = await _dbContext.Certificates
+                .AsNoTracking()
+                .AnyAsync(c => c.CertificateCode == candidate, ct);
+
+            if (!exists)
+            {
+                return candidate;
+            }
+        }
+
+        return $"SF-{courseAbbrev}-{yearMonth}-{GenerateRandomCodeSuffix(6)}";
     }
 
-    private static CertificateItemResponse MapCertificate(Certificate c, bool includeEmail)
+    private static string BuildCourseCodePrefix(Course course)
     {
+        // Ưu tiên lấy mã dễ nhận diện từ Level (IELTS, TOEIC...) hoặc từ đầu tiên của Slug/Title
+        var candidates = new[] { course.Level, course.Slug, course.Title };
+        foreach (var raw in candidates)
+        {
+            var cleaned = ExtractAsciiAlphanumericUpper(raw);
+            if (cleaned.Length >= 3)
+            {
+                return cleaned.Length <= 6 ? cleaned : cleaned[..6];
+            }
+        }
+
+        return $"C{course.CourseId}";
+    }
+
+    private static string ExtractAsciiAlphanumericUpper(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        var normalized = text.Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder();
+        foreach (var ch in normalized)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark)
+            {
+                continue;
+            }
+
+            var mapped = ch switch
+            {
+                'đ' or 'Đ' => 'D',
+                _ => char.ToUpperInvariant(ch)
+            };
+
+            if ((mapped >= 'A' && mapped <= 'Z') || (mapped >= '0' && mapped <= '9'))
+            {
+                sb.Append(mapped);
+            }
+            else if (sb.Length >= 3)
+            {
+                // Dừng ở từ đầu tiên nếu đã đủ ngắn gọn (VD: "IELTS 6.5" -> "IELTS", "TOEIC 650+" -> "TOEIC")
+                break;
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static string GenerateRandomCodeSuffix(int length)
+    {
+        var chars = new char[length];
+        var bytes = RandomNumberGenerator.GetBytes(length);
+        for (var i = 0; i < length; i++)
+        {
+            chars[i] = CodeRandomAlphabet[bytes[i] % CodeRandomAlphabet.Length];
+        }
+
+        return new string(chars);
+    }
+
+    private static CertificateItemResponse MapCertificate(
+        Certificate c,
+        bool includeEmail,
+        int totalDurationSeconds)
+    {
+        var resolvedTitle = string.IsNullOrWhiteSpace(c.Course.CertificateTitle)
+            ? c.Course.Title
+            : c.Course.CertificateTitle.Trim();
+
+        var resolvedSigner = string.IsNullOrWhiteSpace(c.Course.CertificateSignerName)
+            ? DefaultSignerName
+            : c.Course.CertificateSignerName.Trim();
+
         return new CertificateItemResponse
         {
             CertificateId = c.CertificateId,
@@ -456,10 +1065,15 @@ public class CertificateService : ICertificateService
             StudentEmail = includeEmail ? c.User.Email : null,
             CourseId = c.CourseId,
             CourseTitle = c.Course.Title,
+            CertificateTitle = resolvedTitle,
             CourseSlug = c.Course.Slug,
             CourseLevel = c.Course.Level,
+            TotalDurationSeconds = totalDurationSeconds,
             IssuedAt = c.IssuedAt,
             Status = c.Status,
+            RevokeReason = c.RevokeReason,
+            CertificateTemplateUrl = c.Course.CertificateTemplateUrl,
+            CertificateSignerName = resolvedSigner,
             PlatformName = PlatformBrandName
         };
     }

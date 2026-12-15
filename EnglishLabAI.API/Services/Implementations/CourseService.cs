@@ -103,6 +103,7 @@ public class CourseService : ICourseService
                 EnrolledCount = 0,
                 CompletedCount = 0,
                 InProgressCount = 0,
+                CertificateEnabled = c.CertificateEnabled,
                 CreatedAt = c.CreatedAt
             })
             .ToListAsync(cancellationToken);
@@ -140,6 +141,11 @@ public class CourseService : ICourseService
         var stats = await GetCourseEnrollmentProgressStatsAsync([courseId], cancellationToken);
         stats.TryGetValue(courseId, out var stat);
 
+        var totalDurationSeconds = await _dbContext.Lessons
+            .AsNoTracking()
+            .Where(l => l.IsActive && l.Section.IsActive && l.Section.CourseId == courseId)
+            .SumAsync(l => (int?)l.DurationSeconds, cancellationToken) ?? 0;
+
         return new AdminCourseDetailResponse
         {
             CourseId = course.CourseId,
@@ -156,6 +162,13 @@ public class CourseService : ICourseService
             PreviewVideoType = course.PreviewVideoType,
             PreviewVideoUrl = course.PreviewVideoUrl,
             Status = course.Status,
+            CertificateEnabled = course.CertificateEnabled,
+            MinCompletionPercent = course.MinCompletionPercent,
+            RequireFinalQuizPass = course.RequireFinalQuizPass,
+            CertificateTitle = course.CertificateTitle,
+            CertificateTemplateUrl = course.CertificateTemplateUrl,
+            CertificateSignerName = course.CertificateSignerName,
+            TotalDurationSeconds = totalDurationSeconds,
             EnrolledCount = stat.Enrolled,
             CompletedCount = stat.Completed,
             InProgressCount = stat.InProgress,
@@ -256,6 +269,12 @@ public class CourseService : ICourseService
                     PreviewVideoType = previewValidation.FinalType,
                     PreviewVideoUrl = previewValidation.FinalUrl,
                     Status = request.Status,
+                    CertificateEnabled = request.CertificateEnabled ?? true,
+                    MinCompletionPercent = Math.Clamp(request.MinCompletionPercent ?? 100, 1, 100),
+                    RequireFinalQuizPass = request.RequireFinalQuizPass ?? true,
+                    CertificateTitle = NormalizeOptional(request.CertificateTitle),
+                    CertificateTemplateUrl = NormalizeOptional(request.CertificateTemplateUrl),
+                    CertificateSignerName = NormalizeOptional(request.CertificateSignerName),
                     CreatedAt = now,
                     UpdatedAt = now
                 };
@@ -419,6 +438,30 @@ public class CourseService : ICourseService
                 course.PreviewVideoType = previewValidation.FinalType;
                 course.PreviewVideoUrl = previewValidation.FinalUrl;
                 course.Status = request.Status;
+                if (request.CertificateEnabled.HasValue)
+                {
+                    course.CertificateEnabled = request.CertificateEnabled.Value;
+                }
+                if (request.MinCompletionPercent.HasValue)
+                {
+                    course.MinCompletionPercent = Math.Clamp(request.MinCompletionPercent.Value, 1, 100);
+                }
+                if (request.RequireFinalQuizPass.HasValue)
+                {
+                    course.RequireFinalQuizPass = request.RequireFinalQuizPass.Value;
+                }
+                if (request.CertificateTitle is not null)
+                {
+                    course.CertificateTitle = NormalizeOptional(request.CertificateTitle);
+                }
+                if (request.CertificateTemplateUrl is not null)
+                {
+                    course.CertificateTemplateUrl = NormalizeOptional(request.CertificateTemplateUrl);
+                }
+                if (request.CertificateSignerName is not null)
+                {
+                    course.CertificateSignerName = NormalizeOptional(request.CertificateSignerName);
+                }
                 course.UpdatedAt = DateTime.UtcNow;
 
                 await _dbContext.SaveChangesAsync(ct);
@@ -561,6 +604,7 @@ public class CourseService : ICourseService
 
             filesToDelete.Add(course.ThumbnailUrl);
             filesToDelete.Add(course.PreviewVideoUrl);
+            filesToDelete.Add(course.CertificateTemplateUrl);
             foreach (var lesson in course.Sections.SelectMany(s => s.Lessons))
             {
                 filesToDelete.Add(lesson.VideoUrl);
@@ -639,6 +683,12 @@ public class CourseService : ICourseService
                 PreviewVideoType = source.PreviewVideoType,
                 PreviewVideoUrl = source.PreviewVideoUrl,
                 Status = "Draft",
+                CertificateEnabled = source.CertificateEnabled,
+                MinCompletionPercent = source.MinCompletionPercent,
+                RequireFinalQuizPass = source.RequireFinalQuizPass,
+                CertificateTitle = source.CertificateTitle,
+                CertificateTemplateUrl = source.CertificateTemplateUrl,
+                CertificateSignerName = source.CertificateSignerName,
                 CreatedAt = now,
                 UpdatedAt = now
             };
@@ -2035,6 +2085,208 @@ public class CourseService : ICourseService
         return safeBase + tsSuffix;
     }
 
+    public async Task<AdminCourseCertificateConfigResponse?> GetCourseCertificateConfigAsync(
+        int courseId,
+        CancellationToken cancellationToken = default)
+    {
+        var course = await _dbContext.Courses
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.CourseId == courseId, cancellationToken);
+
+        if (course is null)
+        {
+            return null;
+        }
+
+        var totalDurationSeconds = await _dbContext.Lessons
+            .AsNoTracking()
+            .Where(l => l.IsActive && l.Section.IsActive && l.Section.CourseId == courseId)
+            .SumAsync(l => (int?)l.DurationSeconds, cancellationToken) ?? 0;
+
+        var hasActiveQuizzes = await _dbContext.Quizzes
+            .AsNoTracking()
+            .AnyAsync(q => q.CourseId == courseId && q.Status == "Published", cancellationToken);
+
+        return new AdminCourseCertificateConfigResponse
+        {
+            CourseId = course.CourseId,
+            CourseTitle = course.Title,
+            CourseLevel = course.Level,
+            TotalDurationSeconds = totalDurationSeconds,
+            HasActiveQuizzes = hasActiveQuizzes,
+            CertificateEnabled = course.CertificateEnabled,
+            MinCompletionPercent = course.MinCompletionPercent,
+            RequireFinalQuizPass = course.RequireFinalQuizPass,
+            CertificateTitle = course.CertificateTitle,
+            CertificateTemplateUrl = course.CertificateTemplateUrl,
+            CertificateSignerName = course.CertificateSignerName
+        };
+    }
+
+    public async Task<QuizServiceResult<AdminCourseCertificateConfigResponse>> UpdateCourseCertificateConfigAsync(
+        int courseId,
+        AdminUpdateCourseCertificateConfigRequest request,
+        int adminId,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.MinCompletionPercent is < 1 or > 100)
+        {
+            return QuizServiceResult<AdminCourseCertificateConfigResponse>.BadRequest(
+                "Tỷ lệ phần trăm bài học tối thiểu cần hoàn thành phải nằm trong khoảng 1 đến 100.");
+        }
+
+        string? oldTemplateToDelete = null;
+
+        var txResult = await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
+        {
+            await RowLockHelper.LockCourseAsync(_dbContext, courseId, ct);
+
+            var course = await _dbContext.Courses
+                .FirstOrDefaultAsync(c => c.CourseId == courseId, ct);
+
+            if (course is null)
+            {
+                return QuizServiceResult<bool>.NotFound("Không tìm thấy khóa học.");
+            }
+
+            var nextTemplateUrl = NormalizeOptional(request.CertificateTemplateUrl);
+            if (!string.Equals(course.CertificateTemplateUrl, nextTemplateUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                oldTemplateToDelete = course.CertificateTemplateUrl;
+            }
+
+            course.CertificateEnabled = request.CertificateEnabled;
+            course.MinCompletionPercent = request.MinCompletionPercent;
+            course.RequireFinalQuizPass = request.RequireFinalQuizPass;
+            course.CertificateTitle = NormalizeOptional(request.CertificateTitle);
+            course.CertificateTemplateUrl = nextTemplateUrl;
+            course.CertificateSignerName = NormalizeOptional(request.CertificateSignerName);
+            course.UpdatedAt = DateTime.UtcNow;
+
+            await _dbContext.SaveChangesAsync(ct);
+
+            await _auditLog.LogAsync(
+                adminId,
+                "UpdateCertificateConfig",
+                "Course",
+                course.CourseId,
+                new
+                {
+                    course.CertificateEnabled,
+                    course.MinCompletionPercent,
+                    course.RequireFinalQuizPass,
+                    course.CertificateTitle,
+                    course.CertificateTemplateUrl,
+                    course.CertificateSignerName
+                },
+                ct);
+
+            return QuizServiceResult<bool>.Ok(true);
+        }, cancellationToken: cancellationToken);
+
+        if (!txResult.Succeeded)
+        {
+            return txResult.Status == QuizServiceStatus.NotFound
+                ? QuizServiceResult<AdminCourseCertificateConfigResponse>.NotFound(txResult.ErrorMessage ?? "Không tìm thấy khóa học.")
+                : QuizServiceResult<AdminCourseCertificateConfigResponse>.BadRequest(txResult.ErrorMessage ?? "Không thể cập nhật cấu hình chứng chỉ.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(oldTemplateToDelete))
+        {
+            await DeleteLocalFilesIfUnreferencedAsync([oldTemplateToDelete], cancellationToken);
+        }
+
+        var updated = await GetCourseCertificateConfigAsync(courseId, cancellationToken);
+        return updated is null
+            ? QuizServiceResult<AdminCourseCertificateConfigResponse>.NotFound("Không tìm thấy khóa học.")
+            : QuizServiceResult<AdminCourseCertificateConfigResponse>.Ok(updated);
+    }
+
+    public async Task<QuizServiceResult<AdminUploadCertificateTemplateResponse>> UploadCourseCertificateTemplateAsync(
+        int courseId,
+        IFormFile file,
+        int adminId,
+        CancellationToken cancellationToken = default)
+    {
+        var courseExists = await _dbContext.Courses
+            .AsNoTracking()
+            .AnyAsync(c => c.CourseId == courseId, cancellationToken);
+
+        if (!courseExists)
+        {
+            return QuizServiceResult<AdminUploadCertificateTemplateResponse>.NotFound("Không tìm thấy khóa học.");
+        }
+
+        var uploadResult = await _fileStorage.SaveCertificateTemplateAsync(file, cancellationToken);
+        if (!uploadResult.Succeeded || string.IsNullOrWhiteSpace(uploadResult.RelativeUrl))
+        {
+            return QuizServiceResult<AdminUploadCertificateTemplateResponse>.BadRequest(
+                uploadResult.ErrorMessage ?? "Tải ảnh nền phôi chứng chỉ thất bại.");
+        }
+
+        string? oldTemplateToDelete = null;
+
+        try
+        {
+            var txResult = await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
+            {
+                await RowLockHelper.LockCourseAsync(_dbContext, courseId, ct);
+
+                var course = await _dbContext.Courses
+                    .FirstOrDefaultAsync(c => c.CourseId == courseId, ct);
+
+                if (course is null)
+                {
+                    return QuizServiceResult<bool>.NotFound("Không tìm thấy khóa học.");
+                }
+
+                if (!string.Equals(course.CertificateTemplateUrl, uploadResult.RelativeUrl, StringComparison.OrdinalIgnoreCase))
+                {
+                    oldTemplateToDelete = course.CertificateTemplateUrl;
+                }
+
+                course.CertificateTemplateUrl = uploadResult.RelativeUrl;
+                course.UpdatedAt = DateTime.UtcNow;
+
+                await _dbContext.SaveChangesAsync(ct);
+
+                await _auditLog.LogAsync(
+                    adminId,
+                    "UpdateCertificateConfig",
+                    "Course",
+                    course.CourseId,
+                    new { CertificateTemplateUrl = uploadResult.RelativeUrl, uploadResult.FileSizeBytes },
+                    ct);
+
+                return QuizServiceResult<bool>.Ok(true);
+            }, cancellationToken: cancellationToken);
+
+            if (!txResult.Succeeded)
+            {
+                _fileStorage.DeleteLocalFileIfExists(uploadResult.RelativeUrl);
+                return QuizServiceResult<AdminUploadCertificateTemplateResponse>.NotFound(
+                    txResult.ErrorMessage ?? "Không tìm thấy khóa học.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(oldTemplateToDelete))
+            {
+                await DeleteLocalFilesIfUnreferencedAsync([oldTemplateToDelete], cancellationToken);
+            }
+
+            return QuizServiceResult<AdminUploadCertificateTemplateResponse>.Ok(new AdminUploadCertificateTemplateResponse
+            {
+                CourseId = courseId,
+                CertificateTemplateUrl = uploadResult.RelativeUrl,
+                FileSizeBytes = uploadResult.FileSizeBytes
+            });
+        }
+        catch
+        {
+            _fileStorage.DeleteLocalFileIfExists(uploadResult.RelativeUrl);
+            throw;
+        }
+    }
+
     private async Task DeleteLocalFilesIfUnreferencedAsync(IEnumerable<string?> urls, CancellationToken ct)
     {
         var distinctLocalUrls = urls
@@ -2047,7 +2299,7 @@ public class CourseService : ICourseService
         {
             var referencedInCourses = await _dbContext.Courses
                 .AsNoTracking()
-                .AnyAsync(c => c.ThumbnailUrl == url || c.PreviewVideoUrl == url, ct);
+                .AnyAsync(c => c.ThumbnailUrl == url || c.PreviewVideoUrl == url || c.CertificateTemplateUrl == url, ct);
             if (referencedInCourses) continue;
 
             var referencedInLessons = await _dbContext.Lessons

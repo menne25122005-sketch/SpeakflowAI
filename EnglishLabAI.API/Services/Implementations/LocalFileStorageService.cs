@@ -23,6 +23,9 @@ public class LocalFileStorageService : IFileStorageService
     public Task<FileUploadResult> SaveThumbnailAsync(IFormFile file, CancellationToken cancellationToken = default)
         => SaveFileInternalAsync(file, "thumbnails", AllowedImageExts, MaxImageBytes, "ảnh đại diện", cancellationToken);
 
+    public Task<FileUploadResult> SaveCertificateTemplateAsync(IFormFile file, CancellationToken cancellationToken = default)
+        => SaveFileInternalAsync(file, "certificate-templates", AllowedImageExts, MaxImageBytes, "ảnh nền phôi chứng chỉ", cancellationToken);
+
     public Task<FileUploadResult> SaveVideoMp4Async(IFormFile file, CancellationToken cancellationToken = default)
         => SaveFileInternalAsync(file, "videos", AllowedVideoExts, MaxVideoBytes, "video MP4", cancellationToken);
 

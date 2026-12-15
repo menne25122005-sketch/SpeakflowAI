@@ -22,6 +22,7 @@ public class AdminCourseListItemResponse
     public int EnrolledCount { get; set; }
     public int CompletedCount { get; set; }
     public int InProgressCount { get; set; }
+    public bool CertificateEnabled { get; set; } = true;
     public DateTime CreatedAt { get; set; }
 }
 
@@ -41,11 +42,59 @@ public class AdminCourseDetailResponse
     public string? PreviewVideoType { get; set; }
     public string? PreviewVideoUrl { get; set; }
     public string Status { get; set; } = string.Empty;
+    public bool CertificateEnabled { get; set; } = true;
+    public int MinCompletionPercent { get; set; } = 100;
+    public bool RequireFinalQuizPass { get; set; } = true;
+    public string? CertificateTitle { get; set; }
+    public string? CertificateTemplateUrl { get; set; }
+    public string? CertificateSignerName { get; set; }
+    public int TotalDurationSeconds { get; set; }
     public int EnrolledCount { get; set; }
     public int CompletedCount { get; set; }
     public int InProgressCount { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+}
+
+public class AdminCourseCertificateConfigResponse
+{
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public string CourseLevel { get; set; } = string.Empty;
+    public int TotalDurationSeconds { get; set; }
+    public bool HasActiveQuizzes { get; set; }
+    public bool CertificateEnabled { get; set; } = true;
+    public int MinCompletionPercent { get; set; } = 100;
+    public bool RequireFinalQuizPass { get; set; } = true;
+    public string? CertificateTitle { get; set; }
+    public string? CertificateTemplateUrl { get; set; }
+    public string? CertificateSignerName { get; set; }
+}
+
+public class AdminUpdateCourseCertificateConfigRequest
+{
+    public bool CertificateEnabled { get; set; } = true;
+
+    [Range(1, 100, ErrorMessage = "Tỷ lệ hoàn thành bài học tối thiểu phải từ 1% đến 100%.")]
+    public int MinCompletionPercent { get; set; } = 100;
+
+    public bool RequireFinalQuizPass { get; set; } = true;
+
+    [StringLength(200, ErrorMessage = "Tiêu đề chứng chỉ không được vượt quá 200 ký tự.")]
+    public string? CertificateTitle { get; set; }
+
+    [StringLength(500, ErrorMessage = "Đường dẫn phôi nền chứng chỉ không được vượt quá 500 ký tự.")]
+    public string? CertificateTemplateUrl { get; set; }
+
+    [StringLength(120, ErrorMessage = "Tên người ký xác nhận không được vượt quá 120 ký tự.")]
+    public string? CertificateSignerName { get; set; }
+}
+
+public class AdminUploadCertificateTemplateResponse
+{
+    public int CourseId { get; set; }
+    public string CertificateTemplateUrl { get; set; } = string.Empty;
+    public long FileSizeBytes { get; set; }
 }
 
 public class AdminCloneCourseResponse
@@ -96,6 +145,22 @@ public class AdminUpsertCourseRequest
     [Required(ErrorMessage = "Vui lòng chọn trạng thái.")]
     [RegularExpression("^(Draft|Published|Hidden)$", ErrorMessage = "Trạng thái khóa học không hợp lệ.")]
     public string Status { get; set; } = "Draft";
+
+    public bool? CertificateEnabled { get; set; }
+
+    [Range(1, 100, ErrorMessage = "Tỷ lệ hoàn thành bài học tối thiểu phải từ 1% đến 100%.")]
+    public int? MinCompletionPercent { get; set; }
+
+    public bool? RequireFinalQuizPass { get; set; }
+
+    [StringLength(200, ErrorMessage = "Tiêu đề chứng chỉ không được vượt quá 200 ký tự.")]
+    public string? CertificateTitle { get; set; }
+
+    [StringLength(500, ErrorMessage = "Đường dẫn ảnh nền phôi chứng chỉ không được vượt quá 500 ký tự.")]
+    public string? CertificateTemplateUrl { get; set; }
+
+    [StringLength(120, ErrorMessage = "Tên người ký không được vượt quá 120 ký tự.")]
+    public string? CertificateSignerName { get; set; }
 }
 
 public class AdminChangeCourseStatusRequest

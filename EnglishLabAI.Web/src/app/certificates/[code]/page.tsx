@@ -4,19 +4,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
-import { parseApiError } from "@/lib/format";
+import { CertificateSheet } from "@/components/CertificateSheet";
+import { formatDateTime, parseApiError } from "@/lib/format";
 import { certificateService } from "@/services";
 import type { CertificateItemResponse } from "@/types";
-
-function formatVietnameseDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat("vi-VN", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  }).format(d);
-}
 
 export default function CertificateDetailPage() {
   const params = useParams<{ code: string }>();
@@ -25,43 +16,51 @@ export default function CertificateDetailPage() {
   const [certificate, setCertificate] = useState<CertificateItemResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copiedMode, setCopiedMode] = useState<"code" | "link" | null>(null);
 
   useEffect(() => {
-    if (!code) {
-      setError("Mã chứng chỉ không hợp lệ.");
-      setLoading(false);
-      return;
-    }
-
     let mounted = true;
-    setLoading(true);
-    setError(null);
-    certificateService
-      .getCertificateByCode(code)
-      .then((data) => {
+
+    async function load() {
+      if (!code) {
+        if (mounted) {
+          setError("Mã chứng chỉ không hợp lệ.");
+          setLoading(false);
+        }
+        return;
+      }
+
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await certificateService.getCertificateByCode(code);
         if (mounted) setCertificate(data);
-      })
-      .catch((err) => {
+      } catch (err) {
         if (mounted) {
           setError(parseApiError(err, "Không tìm thấy chứng chỉ với mã xác thực này.").message);
         }
-      })
-      .finally(() => {
+      } finally {
         if (mounted) setLoading(false);
-      });
+      }
+    }
 
+    void load();
     return () => {
       mounted = false;
     };
   }, [code]);
 
-  async function handleCopyCode() {
+  async function handleCopy(mode: "code" | "link") {
     if (!certificate) return;
+    const text =
+      mode === "code"
+        ? certificate.certificateCode
+        : `${window.location.origin}/certificates/${encodeURIComponent(certificate.certificateCode)}`;
+
     try {
-      await navigator.clipboard.writeText(certificate.certificateCode);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(text);
+      setCopiedMode(mode);
+      window.setTimeout(() => setCopiedMode(null), 2200);
     } catch {
       // Bỏ qua nếu trình duyệt chặn clipboard
     }
@@ -73,19 +72,20 @@ export default function CertificateDetailPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-4xl py-8">
-        <div className="h-[520px] animate-pulse rounded-2xl bg-white" />
+      <div className="mx-auto max-w-5xl space-y-4 px-4 py-6 sm:px-6">
+        <div className="liquid-glass h-16 animate-pulse rounded-lg" />
+        <div className="liquid-glass aspect-[297/210] w-full animate-pulse rounded-lg" />
       </div>
     );
   }
 
   if (error || !certificate) {
     return (
-      <div className="mx-auto max-w-2xl space-y-4 py-8">
+      <div className="mx-auto max-w-2xl space-y-4 px-4 py-8 sm:px-6">
         <AlertMessage variant="error" message={error || "Không tìm thấy chứng chỉ."} />
         <Link
           href="/my-certificates"
-          className="inline-block rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white"
+          className="inline-flex h-10 items-center rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1"
         >
           ← Quay lại danh sách chứng chỉ
         </Link>
@@ -93,126 +93,138 @@ export default function CertificateDetailPage() {
     );
   }
 
+  const isValid = certificate.status === "Valid";
+
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      {/* Action Toolbar (Hidden when printing to PDF) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-2xs print:hidden">
-        <div className="flex items-center gap-3">
+    <div className="mx-auto max-w-5xl space-y-4 px-4 py-6 sm:px-6 print:max-w-none print:space-y-0 print:p-0">
+      {/* Thanh trạng thái xác thực nổi bật (Valid / Revoked) — Ẩn khi in PDF */}
+      <div
+        role="status"
+        className={`rounded-lg border px-4 py-3.5 sm:px-5 print:hidden ${
+          isValid
+            ? "border-emerald-200 bg-emerald-50/95 text-emerald-900"
+            : "border-red-200 bg-red-50/95 text-red-900"
+        }`}
+      >
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+                isValid ? "bg-emerald-500 text-white" : "bg-red-600 text-white"
+              }`}
+            >
+              {isValid ? (
+                <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
+                  <path
+                    fillRule="evenodd"
+                    d="M16.704 5.29a1 1 0 0 1 .006 1.414l-7.25 7.3a1 1 0 0 1-1.42 0l-3.75-3.78a1 1 0 1 1 1.42-1.408l3.04 3.065 6.54-6.585a1 1 0 0 1 1.414-.006Z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
+                  <path
+                    fillRule="evenodd"
+                    d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM8.28 7.22a.75.75 0 0 0-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 1 0 1.06 1.06L10 11.06l1.72 1.72a.75.75 0 1 0 1.06-1.06L11.06 10l1.72-1.72a.75.75 0 0 0-1.06-1.06L10 8.94 8.28 7.22Z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+              )}
+            </span>
+            <div>
+              <p className="font-heading text-sm font-semibold">
+                {isValid
+                  ? `Chứng chỉ hợp lệ do ${certificate.platformName} xác nhận`
+                  : "Chứng chỉ này đã bị thu hồi hiệu lực"}
+              </p>
+              <p className="mt-0.5 text-xs opacity-90">
+                {isValid
+                  ? `Mã xác thực ${certificate.certificateCode} · Cấp ngày ${formatDateTime(certificate.issuedAt)}.`
+                  : certificate.revokeReason
+                    ? `Lý do thu hồi: ${certificate.revokeReason}`
+                    : "Chứng chỉ không còn giá trị sử dụng trên hệ thống."}
+              </p>
+            </div>
+          </div>
+          <span
+            className={`inline-flex shrink-0 items-center self-start rounded px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] sm:self-center ${
+              isValid ? "bg-emerald-600 text-white" : "bg-red-600 text-white"
+            }`}
+          >
+            {isValid ? "VALID" : "REVOKED"}
+          </span>
+        </div>
+      </div>
+
+      {/* Thanh công cụ thao tác — Ẩn khi in PDF */}
+      <div className="liquid-glass flex flex-col gap-3 rounded-lg px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 print:hidden">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href="/my-certificates"
-            className="text-xs font-semibold text-indigo-700 hover:underline"
+            className="text-xs font-semibold text-blue-700 transition hover:text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
           >
             ← Chứng chỉ của tôi
           </Link>
           <span className="text-slate-300">|</span>
-          <span className="font-mono text-xs font-semibold text-slate-600">
+          <span className="font-mono text-xs font-semibold text-slate-700">
             {certificate.certificateCode}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <button
             type="button"
-            onClick={() => void handleCopyCode()}
-            className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            onClick={() => void handleCopy("link")}
+            className="inline-flex h-10 items-center justify-center rounded-md border border-slate-200 bg-white/85 px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
           >
-            {copied ? "✓ Đã sao chép mã" : "Sao chép mã xác thực"}
+            {copiedMode === "link" ? "Đã sao chép liên kết" : "Sao chép link xác thực"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleCopy("code")}
+            className="inline-flex h-10 items-center justify-center rounded-md border border-slate-200 bg-white/85 px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+          >
+            {copiedMode === "code" ? "Đã sao chép mã" : "Sao chép mã"}
           </button>
           <button
             type="button"
             onClick={handlePrintPdf}
-            className="rounded-xl bg-indigo-700 px-5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-800"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-blue-700 px-4 text-xs font-semibold text-white transition hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1"
           >
-            🖨 In / Lưu chứng chỉ PDF
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              className="h-4 w-4"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Z"
+              />
+            </svg>
+            <span>In / Lưu chứng chỉ PDF</span>
           </button>
         </div>
       </div>
 
-      {/* Printable English Lab AI Certificate Frame */}
-      <div className="rounded-3xl bg-gradient-to-br from-indigo-950 via-indigo-900 to-slate-900 p-3 shadow-xl print:rounded-none print:shadow-none">
-        <div className="rounded-2xl border-4 border-amber-400/90 bg-white p-2">
-          <div className="relative overflow-hidden rounded-xl border-2 border-indigo-900/20 bg-gradient-to-b from-amber-50/40 via-white to-indigo-50/40 px-8 py-12 text-center sm:px-14 sm:py-16">
-            {/* Corner ornaments */}
-            <div className="pointer-events-none absolute top-4 left-4 h-10 w-10 border-t-2 border-l-2 border-amber-500" />
-            <div className="pointer-events-none absolute top-4 right-4 h-10 w-10 border-t-2 border-r-2 border-amber-500" />
-            <div className="pointer-events-none absolute bottom-4 left-4 h-10 w-10 border-b-2 border-l-2 border-amber-500" />
-            <div className="pointer-events-none absolute right-4 bottom-4 h-10 w-10 border-r-2 border-b-2 border-amber-500" />
-
-            {/* Brand Emblem */}
-            <div className="flex flex-col items-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-950 to-indigo-600 text-lg font-extrabold tracking-wider text-amber-300 shadow-md">
-                SF
-              </div>
-              <p className="mt-3 text-sm font-extrabold uppercase tracking-[0.28em] text-indigo-900">
-                {certificate.platformName}
-              </p>
-              <p className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-500">
-                Online English Video Learning &amp; AI Assessment Platform
-              </p>
-            </div>
-
-            {/* Title */}
-            <div className="mt-8">
-              <h1 className="font-serif text-3xl font-bold tracking-wide text-indigo-950 sm:text-4xl">
-                CHỨNG NHẬN HOÀN THÀNH KHÓA HỌC
-              </h1>
-              <p className="mt-1 text-xs font-semibold uppercase tracking-[0.25em] text-amber-700">
-                Certificate of Completion
-              </p>
-            </div>
-
-            <div className="mx-auto my-6 h-0.5 w-32 bg-gradient-to-r from-transparent via-amber-500 to-transparent" />
-
-            {/* Recipient */}
-            <p className="text-sm text-slate-600">Trân trọng chứng nhận học viên</p>
-            <p className="mt-2 font-serif text-3xl font-bold text-slate-900 sm:text-4xl">
-              {certificate.studentName}
-            </p>
-
-            {/* Course */}
-            <p className="mt-6 text-sm text-slate-600">
-              Đã hoàn thành xuất sắc chương trình đào tạo và vượt qua bài kiểm tra đánh giá của khóa học
-            </p>
-            <h2 className="mx-auto mt-3 max-w-2xl text-xl font-extrabold text-indigo-900 sm:text-2xl">
-              {certificate.courseTitle}
-            </h2>
-            <p className="mt-2 inline-block rounded-full border border-indigo-200 bg-indigo-50 px-4 py-1 text-xs font-semibold text-indigo-800">
-              Trình độ: {certificate.courseLevel}
-            </p>
-
-            {/* Footer Metadata & Signature */}
-            <div className="mt-12 grid items-end gap-8 border-t border-slate-200 pt-8 sm:grid-cols-3">
-              <div className="text-center sm:text-left">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Ngày cấp chứng chỉ
-                </p>
-                <p className="mt-1 text-sm font-bold text-slate-900">
-                  {formatVietnameseDate(certificate.issuedAt)}
-                </p>
-              </div>
-
-              <div className="flex flex-col items-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-amber-500 bg-amber-50 text-[10px] font-extrabold uppercase tracking-wider text-amber-800 shadow-2xs">
-                  VERIFIED
-                </div>
-                <p className="mt-2 font-mono text-xs font-bold text-indigo-900">
-                  {certificate.certificateCode}
-                </p>
-              </div>
-
-              <div className="text-center sm:text-right">
-                <p className="font-serif text-lg font-bold italic text-indigo-950">
-                  English Lab AI Academic Board
-                </p>
-                <div className="mx-auto mt-1 h-px w-40 bg-slate-300 sm:mr-0 sm:ml-auto" />
-                <p className="mt-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Hội đồng đào tạo {certificate.platformName}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      {/* Phôi chứng chỉ A4 ngang + QR xác thực */}
+      <CertificateSheet
+        certificateCode={certificate.certificateCode}
+        studentName={certificate.studentName}
+        certificateTitle={certificate.certificateTitle}
+        courseTitle={certificate.courseTitle}
+        courseLevel={certificate.courseLevel}
+        totalDurationSeconds={certificate.totalDurationSeconds}
+        issuedAt={certificate.issuedAt}
+        status={certificate.status}
+        revokeReason={certificate.revokeReason}
+        certificateTemplateUrl={certificate.certificateTemplateUrl}
+        certificateSignerName={certificate.certificateSignerName}
+        platformName={certificate.platformName}
+      />
     </div>
   );
 }

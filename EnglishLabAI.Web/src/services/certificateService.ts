@@ -1,13 +1,20 @@
 import type {
   AdminCertificateListResponse,
+  AdminCourseCertificateEligibilityResponse,
+  AdminIssueCertificateRequest,
   CertificateItemResponse,
   ClaimCertificateResponse,
 } from "@/types";
 import { apiClient, buildQueryString } from "./apiClient";
 
 export interface AdminCertificatesFilterParams {
-  search?: string;
+  courseId?: number;
   status?: string;
+  fromDate?: string;
+  toDate?: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
 }
 
 export const certificateService = {
@@ -33,13 +40,36 @@ export const certificateService = {
     return apiClient.get<AdminCertificateListResponse>(`/api/v1/admin/certificates${qs}`);
   },
 
+  getCourseEligibility(
+    courseId: number,
+    search?: string,
+  ): Promise<AdminCourseCertificateEligibilityResponse> {
+    const qs = buildQueryString({
+      courseId,
+      search: search?.trim() || undefined,
+    });
+    return apiClient.get<AdminCourseCertificateEligibilityResponse>(
+      `/api/v1/admin/certificates/course-eligibility${qs}`,
+    );
+  },
+
+  issueCertificateByAdmin(
+    request: AdminIssueCertificateRequest,
+  ): Promise<CertificateItemResponse> {
+    return apiClient.post<CertificateItemResponse>("/api/v1/admin/certificates/issue", request);
+  },
+
   changeCertificateStatus(
     certificateId: number,
     status: "Valid" | "Revoked",
+    revokeReason?: string | null,
   ): Promise<CertificateItemResponse> {
     return apiClient.patch<CertificateItemResponse>(
       `/api/v1/admin/certificates/${certificateId}/status`,
-      { status },
+      {
+        status,
+        revokeReason: status === "Revoked" ? (revokeReason?.trim() || null) : null,
+      },
     );
   },
 };

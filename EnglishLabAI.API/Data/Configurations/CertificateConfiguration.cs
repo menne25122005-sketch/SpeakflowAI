@@ -33,6 +33,10 @@ public class CertificateConfiguration : IEntityTypeConfiguration<Certificate>
             .HasDefaultValue("Valid")
             .ValueGeneratedNever();
 
+        builder.Property(c => c.RevokeReason)
+            .HasMaxLength(500)
+            .IsRequired(false);
+
         // Unique Index #11
         builder.HasIndex(c => c.CertificateCode)
             .IsUnique()

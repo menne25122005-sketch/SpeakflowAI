@@ -24,13 +24,29 @@ public interface ICertificateService
         CancellationToken cancellationToken = default);
 
     Task<AdminCertificateListResponse> GetCertificatesForAdminAsync(
-        string? search,
+        int? courseId,
         string? status,
+        DateTime? fromDate,
+        DateTime? toDate,
+        string? search,
+        int page = 1,
+        int pageSize = 10,
+        CancellationToken cancellationToken = default);
+
+    Task<QuizServiceResult<AdminCourseCertificateEligibilityResponse>> GetCourseEligibilityForAdminAsync(
+        int courseId,
+        string? search,
+        CancellationToken cancellationToken = default);
+
+    Task<QuizServiceResult<CertificateItemResponse>> IssueCertificateByAdminAsync(
+        AdminIssueCertificateRequest request,
+        int adminId,
         CancellationToken cancellationToken = default);
 
     Task<QuizServiceResult<CertificateItemResponse>> ChangeCertificateStatusAsync(
         int certificateId,
         string newStatus,
+        string? revokeReason,
         int adminId,
         CancellationToken cancellationToken = default);
 }

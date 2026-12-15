@@ -57,6 +57,33 @@ public class CourseConfiguration : IEntityTypeConfiguration<Course>
             .HasDefaultValue("Draft")
             .ValueGeneratedNever();
 
+        builder.Property(c => c.CertificateEnabled)
+            .IsRequired()
+            .HasDefaultValue(true)
+            .ValueGeneratedNever();
+
+        builder.Property(c => c.MinCompletionPercent)
+            .IsRequired()
+            .HasDefaultValue(100)
+            .ValueGeneratedNever();
+
+        builder.Property(c => c.RequireFinalQuizPass)
+            .IsRequired()
+            .HasDefaultValue(true)
+            .ValueGeneratedNever();
+
+        builder.Property(c => c.CertificateTitle)
+            .HasMaxLength(200)
+            .IsRequired(false);
+
+        builder.Property(c => c.CertificateTemplateUrl)
+            .HasMaxLength(500)
+            .IsRequired(false);
+
+        builder.Property(c => c.CertificateSignerName)
+            .HasMaxLength(120)
+            .IsRequired(false);
+
         builder.Property(c => c.CreatedAt)
             .HasColumnType("timestamp with time zone")
             .IsRequired();

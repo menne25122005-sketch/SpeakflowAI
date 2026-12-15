@@ -1,6 +1,7 @@
 import type {
   AdminChangeCourseStatusRequest,
   AdminCloneCourseResponse,
+  AdminCourseCertificateConfigResponse,
   AdminCourseContentResponse,
   AdminCourseDetailResponse,
   AdminCourseListItemResponse,
@@ -9,6 +10,8 @@ import type {
   AdminCreateResourceResponse,
   AdminLessonDetailResponse,
   AdminSectionDetailResponse,
+  AdminUpdateCourseCertificateConfigRequest,
+  AdminUploadCertificateTemplateResponse,
   AdminUpsertCourseRequest,
   AdminUpsertLessonRequest,
   AdminUpsertSectionRequest,
@@ -116,6 +119,34 @@ export const courseService = {
 
   getAdminCourseDetail(courseId: number): Promise<AdminCourseDetailResponse> {
     return apiClient.get<AdminCourseDetailResponse>(`${ADMIN_COURSES_BASE}/${courseId}`);
+  },
+
+  getCourseCertificateConfig(courseId: number): Promise<AdminCourseCertificateConfigResponse> {
+    return apiClient.get<AdminCourseCertificateConfigResponse>(
+      `${ADMIN_COURSES_BASE}/${courseId}/certificate-config`,
+    );
+  },
+
+  updateCourseCertificateConfig(
+    courseId: number,
+    payload: AdminUpdateCourseCertificateConfigRequest,
+  ): Promise<AdminCourseCertificateConfigResponse> {
+    return apiClient.put<AdminCourseCertificateConfigResponse>(
+      `${ADMIN_COURSES_BASE}/${courseId}/certificate-config`,
+      payload,
+    );
+  },
+
+  uploadCourseCertificateTemplate(
+    courseId: number,
+    file: File,
+  ): Promise<AdminUploadCertificateTemplateResponse> {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiClient.post<AdminUploadCertificateTemplateResponse>(
+      `${ADMIN_COURSES_BASE}/${courseId}/certificate-template`,
+      formData,
+    );
   },
 
   createCourse(payload: AdminUpsertCourseRequest): Promise<AdminCourseDetailResponse> {

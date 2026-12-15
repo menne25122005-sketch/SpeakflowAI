@@ -9,6 +9,7 @@ public record FileUploadResult(bool Succeeded, string? RelativeUrl = null, long 
 public interface IFileStorageService
 {
     Task<FileUploadResult> SaveThumbnailAsync(IFormFile file, CancellationToken cancellationToken = default);
+    Task<FileUploadResult> SaveCertificateTemplateAsync(IFormFile file, CancellationToken cancellationToken = default);
     Task<FileUploadResult> SaveVideoMp4Async(IFormFile file, CancellationToken cancellationToken = default);
     Task<FileUploadResult> SaveResourceAsync(IFormFile file, CancellationToken cancellationToken = default);
     void DeleteLocalFileIfExists(string? relativeUrl);
