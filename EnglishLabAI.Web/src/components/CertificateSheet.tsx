@@ -56,7 +56,8 @@ export function CertificateSheet({
     let active = true;
     const nextVerifyUrl = getCertificateVerifyUrl(certificateCode || "PREVIEW");
 
-    QRCode.toDataURL(nextVerifyUrl, {
+    QRCode.toString(nextVerifyUrl, {
+      type: "svg",
       errorCorrectionLevel: "M",
       margin: 2,
       width: 256,
@@ -65,10 +66,10 @@ export function CertificateSheet({
         light: "#FFFFFF",
       },
     })
-      .then((url) => {
+      .then((svgMarkup) => {
         if (active) {
           setVerifyUrl(nextVerifyUrl);
-          setQrDataUrl(url);
+          setQrDataUrl(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`);
         }
       })
       .catch(() => {
@@ -86,7 +87,9 @@ export function CertificateSheet({
   return (
     <div
       className={`relative mx-auto w-full overflow-hidden rounded-lg border-2 border-blue-800 bg-white text-slate-900 shadow-sm print:aspect-auto print:h-[188mm] print:w-full print:rounded-none print:border-blue-800 print:shadow-none ${
-        compact ? "aspect-[297/210]" : "aspect-[297/210] max-w-[1040px]"
+        compact
+          ? "sm:aspect-[297/210]"
+          : "sm:aspect-[297/210] max-w-[1040px]"
       }`}
     >
       {/* Ảnh nền phôi chứng chỉ tùy chỉnh của khóa học (nếu Admin tải lên) */}
@@ -241,31 +244,31 @@ export function CertificateSheet({
             </div>
           </div>
 
-          {/* Chân chứng chỉ: Ngày cấp · Mã QR xác thực · Người ký */}
+          {/* Chân chứng chỉ: Mobile-First (QR nổi ở giữa, Ngày cấp & Người ký 2 cột) -> sm:/print: 3 cột A4 ngang */}
           <div
-            className={`grid grid-cols-3 items-end gap-3 border-t border-slate-200/90 ${
-              compact ? "pt-2.5" : "pt-4 sm:pt-5"
+            className={`mt-4 grid grid-cols-2 items-end gap-3 border-t border-slate-200/90 sm:mt-0 sm:grid-cols-3 print:mt-0 print:grid-cols-3 ${
+              compact ? "pt-3 sm:pt-2.5" : "pt-4 sm:pt-5"
             }`}
           >
             {/* Cột trái: Ngày cấp & Mã chứng chỉ */}
-            <div className="text-left">
+            <div className="order-2 text-left sm:order-1 print:order-1">
               <p
                 className={`font-semibold uppercase tracking-[0.06em] text-slate-500 ${
-                  compact ? "text-[8px]" : "text-[10px]"
+                  compact ? "text-[9px] sm:text-[8px]" : "text-[10px]"
                 }`}
               >
                 Ngày cấp
               </p>
               <p
                 className={`mt-0.5 font-semibold text-slate-900 ${
-                  compact ? "text-[10px]" : "text-xs sm:text-sm"
+                  compact ? "text-xs sm:text-[10px]" : "text-xs sm:text-sm"
                 }`}
               >
                 {formatVietnameseDate(issuedAt)}
               </p>
               <p
-                className={`mt-1 font-mono font-bold text-blue-800 ${
-                  compact ? "text-[8px] break-all" : "text-[11px] sm:text-xs"
+                className={`mt-1 font-mono font-bold break-all text-blue-800 ${
+                  compact ? "text-[10px] sm:text-[8px]" : "text-[11px] sm:text-xs"
                 }`}
               >
                 {certificateCode}
@@ -273,7 +276,7 @@ export function CertificateSheet({
             </div>
 
             {/* Cột giữa: Mã QR xác thực */}
-            <div className="flex flex-col items-center justify-end">
+            <div className="order-1 col-span-2 flex flex-col items-center justify-end pb-1 sm:order-2 sm:col-span-1 sm:pb-0 print:order-2 print:col-span-1 print:pb-0">
               <a
                 href={verifyUrl || `/certificates/${encodeURIComponent(certificateCode || "PREVIEW")}`}
                 target="_blank"
@@ -281,7 +284,7 @@ export function CertificateSheet({
                 title={verifyUrl ? `Mở liên kết xác thực: ${verifyUrl}` : "Mở liên kết xác thực chứng chỉ"}
                 aria-label={`Mở liên kết xác thực chứng chỉ ${certificateCode}`}
                 className={`flex items-center justify-center rounded border border-slate-200 bg-white p-1 transition-colors hover:border-blue-700/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
-                  compact ? "h-14 w-14 sm:h-16 sm:w-16" : "h-20 w-20 sm:h-24 sm:w-24"
+                  compact ? "h-24 w-24 sm:h-16 sm:w-16" : "h-28 w-28 sm:h-24 sm:w-24"
                 }`}
               >
                 {qrDataUrl ? (
@@ -292,12 +295,12 @@ export function CertificateSheet({
                     className="h-full w-full object-contain"
                   />
                 ) : (
-                  <span className="text-[9px] font-medium text-slate-400">QR</span>
+                  <span className="text-[10px] font-medium text-slate-400">QR</span>
                 )}
               </a>
               <p
                 className={`mt-1 font-medium text-slate-600 ${
-                  compact ? "text-[7px]" : "text-[10px]"
+                  compact ? "text-[10px] sm:text-[7px]" : "text-[11px] sm:text-[10px]"
                 }`}
               >
                 Quét mã để xác thực
@@ -305,22 +308,22 @@ export function CertificateSheet({
             </div>
 
             {/* Cột phải: Người ký xác nhận */}
-            <div className="text-right">
+            <div className="order-3 text-right">
               <p
                 className={`font-heading font-semibold italic text-slate-900 ${
-                  compact ? "text-[10px] sm:text-xs" : "text-sm sm:text-base"
+                  compact ? "text-xs sm:text-xs" : "text-xs sm:text-base"
                 }`}
               >
                 {signer}
               </p>
               <div
                 className={`ml-auto mt-1 h-px bg-slate-400 ${
-                  compact ? "w-20" : "w-36 sm:w-44"
+                  compact ? "w-20" : "w-28 sm:w-44"
                 }`}
               />
               <p
                 className={`mt-1 font-semibold uppercase tracking-[0.06em] text-slate-500 ${
-                  compact ? "text-[7px]" : "text-[10px]"
+                  compact ? "text-[8px] sm:text-[7px]" : "text-[9px] sm:text-[10px]"
                 }`}
               >
                 Đại diện đào tạo · {platformName}
