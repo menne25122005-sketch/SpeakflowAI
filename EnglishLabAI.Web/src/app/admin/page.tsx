@@ -9,6 +9,7 @@ import {
   AdminCardHeader,
   AdminPageHeader,
 } from "@/components/admin";
+import { ADMIN_NOTIFICATION_RECEIVED_EVENT } from "@/hooks/useRealtimeNotifications";
 import { formatCurrencyVnd, parseApiError } from "@/lib/format";
 import { adminService } from "@/services";
 import type { AdminDashboardResponse, AdminReportsResponse } from "@/types";
@@ -56,8 +57,15 @@ export default function AdminDashboardPage() {
       }
     }
     void load();
+
+    const handleRealtime = () => {
+      void load();
+    };
+    window.addEventListener(ADMIN_NOTIFICATION_RECEIVED_EVENT, handleRealtime);
+
     return () => {
       mounted = false;
+      window.removeEventListener(ADMIN_NOTIFICATION_RECEIVED_EVENT, handleRealtime);
     };
   }, []);
 

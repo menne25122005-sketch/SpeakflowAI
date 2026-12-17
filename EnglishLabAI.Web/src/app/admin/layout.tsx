@@ -6,9 +6,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import {
   AdminDropdown,
+  AdminNotificationsBell,
   AdminToastProvider,
   IconAward,
-  IconBell,
   IconBookOpen,
   IconCategories,
   IconChart,
@@ -30,7 +30,6 @@ import {
   IconUsers,
 } from "@/components/admin";
 import { useAuth } from "@/hooks/useAuth";
-import { formatDateTime } from "@/lib/format";
 import { adminService } from "@/services";
 import type { AdminDashboardResponse } from "@/types";
 
@@ -495,92 +494,7 @@ function AdminShell({ children }: { children: ReactNode }) {
 
             {/* Right Actions: Notifications & Account Dropdown — đồng bộ chiều cao h-10 */}
             <div className="flex shrink-0 items-center gap-2">
-              {/* Real API Notifications Popover */}
-              <AdminDropdown
-                widthClass="sm:w-80"
-                trigger={(open) => (
-                  <button
-                    type="button"
-                    aria-label="Thông báo hệ thống"
-                    className={`relative inline-flex h-10 w-10 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
-                      open
-                        ? "border-blue-700/40 bg-blue-50/90 text-blue-700"
-                        : "border-white/80 bg-white/45 text-slate-700 hover:bg-white/80 hover:text-slate-900"
-                    }`}
-                  >
-                    <IconBell className="h-4 w-4" />
-                    {pendingAiDrafts > 0 && (
-                      <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-amber-700 ring-2 ring-white" />
-                    )}
-                  </button>
-                )}
-              >
-                {(close) => (
-                  <div>
-                    <div className="flex items-center justify-between border-b border-slate-200/70 px-4 py-3">
-                      <span className="text-xs font-semibold text-slate-900">Thông báo &amp; Hoạt động</span>
-                      {pendingAiDrafts > 0 && (
-                        <span className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
-                          {pendingAiDrafts} AI chờ duyệt
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="max-h-80 divide-y divide-slate-200/70 overflow-y-auto">
-                      {pendingAiDrafts > 0 && (
-                        <Link
-                          href="/admin/ai-questions"
-                          onClick={close}
-                          className="block bg-amber-100/50 px-4 py-3 text-xs transition-colors hover:bg-amber-100/80"
-                        >
-                          <p className="font-semibold text-slate-900">
-                            Có {pendingAiDrafts} câu hỏi AI đang chờ duyệt
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-slate-700">
-                            Nhấn để mở Quản lý AI và phê duyệt vào ngân hàng.
-                          </p>
-                        </Link>
-                      )}
-
-                      {summary && summary.recentAuditLogs.length > 0 ? (
-                        summary.recentAuditLogs.slice(0, 4).map((log) => (
-                          <Link
-                            key={log.logId}
-                            href="/admin/audit-logs"
-                            onClick={close}
-                            className="block px-4 py-2.5 text-xs transition-colors hover:bg-slate-50/80"
-                          >
-                            <p className="font-semibold text-slate-900">
-                              {log.action}{" "}
-                              <span className="font-normal text-slate-700">
-                                · {log.objectType}
-                                {log.objectId ? ` #${log.objectId}` : ""}
-                              </span>
-                            </p>
-                            <p className="mt-0.5 text-[11px] text-slate-700">
-                              {log.adminName} · {formatDateTime(log.createdAt)}
-                            </p>
-                          </Link>
-                        ))
-                      ) : (
-                        <div className="px-4 py-6 text-center text-xs text-slate-700">
-                          Chưa có thông báo hoạt động mới.
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="border-t border-slate-200/70 bg-slate-50/70 px-4 py-2.5 text-center">
-                      <Link
-                        href="/admin/audit-logs"
-                        onClick={close}
-                        className="text-xs font-semibold text-blue-700 hover:text-blue-800"
-                      >
-                        Xem toàn bộ nhật ký hệ thống
-                      </Link>
-                    </div>
-                  </div>
-                )}
-              </AdminDropdown>
+              <AdminNotificationsBell />
 
               {/* Admin Account Dropdown */}
               <AdminDropdown

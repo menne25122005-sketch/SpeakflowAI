@@ -40,8 +40,17 @@ public class CertificateItemResponse
     public string Status { get; set; } = "Valid";
     public string? RevokeReason { get; set; }
     public string? CertificateTemplateUrl { get; set; }
-    public string CertificateSignerName { get; set; } = "Giám đốc Đào tạo English Lab AI";
+    public string CertificateSignerName { get; set; } = "TS. Lê Quang Huy";
     public string PlatformName { get; set; } = "English Lab AI";
+
+    // Cấu hình câu chữ động của phôi chứng chỉ (từ App_Data/certificate-templates.json)
+    public string HeadingEn { get; set; } = "CERTIFICATE OF COMPLETION";
+    public string HeadingVi { get; set; } = "CHỨNG NHẬN HOÀN THÀNH KHÓA HỌC";
+    public string IntroText { get; set; } = "Trân trọng chứng nhận học viên";
+    public string CompletionText { get; set; } = "Đã hoàn thành xuất sắc chương trình đào tạo trực tuyến của khóa học";
+    public string SignerName { get; set; } = "TS. Lê Quang Huy";
+    public string SignerTitle { get; set; } = "GIÁM ĐỐC ĐÀO TẠO · ENGLISH LAB AI";
+    public bool ShowQrCode { get; set; } = true;
 }
 
 public class ClaimCertificateResponse

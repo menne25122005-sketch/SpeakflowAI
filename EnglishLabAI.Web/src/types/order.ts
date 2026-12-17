@@ -8,6 +8,10 @@ export interface SimulatePaymentRequest {
   outcome: "Success" | "Failed";
 }
 
+export interface CancelOrderRequest {
+  reason?: string | null;
+}
+
 export interface AdminConfirmOrderRequest {
   note?: string | null;
 }
@@ -24,6 +28,7 @@ export interface PaymentTransactionItemResponse {
 
 export interface SandboxPaymentInstructionResponse {
   bankName: string;
+  bankCode: string;
   accountNumber: string;
   accountName: string;
   transferContent: string;
@@ -38,13 +43,25 @@ export interface OrderListItemResponse {
   courseTitle: string;
   courseSlug: string;
   courseThumbnailUrl: string | null;
+  courseLevel: string;
   totalAmount: number;
   status: "Pending" | "Paid" | "Failed" | "Cancelled" | string;
   paymentMethod: string;
   note: string | null;
   createdAt: string;
+  expiresAt: string;
   paidAt: string | null;
   isEnrolled: boolean;
+}
+
+export interface MyOrderListResponse {
+  totalOrders: number;
+  paidCount: number;
+  pendingCount: number;
+  failedCount: number;
+  cancelledCount: number;
+  totalSpent: number;
+  orders: OrderListItemResponse[];
 }
 
 export interface OrderDetailResponse extends OrderListItemResponse {

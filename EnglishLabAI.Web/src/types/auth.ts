@@ -41,6 +41,17 @@ export interface ChangePasswordRequest {
   confirmNewPassword: string;
 }
 
+export interface ForgotPasswordRequest {
+  email: string;
+}
+
+export interface ResetPasswordRequest {
+  email: string;
+  otpCode: string;
+  newPassword: string;
+  confirmNewPassword: string;
+}
+
 export interface AuthUserDto {
   userId: number;
   fullName: string;

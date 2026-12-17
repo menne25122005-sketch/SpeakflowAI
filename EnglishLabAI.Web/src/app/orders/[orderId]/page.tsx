@@ -2,26 +2,55 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import QRCode from "qrcode";
 import { useCallback, useEffect, useState } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { USER_NOTIFICATION_RECEIVED_EVENT } from "@/hooks/useRealtimeNotifications";
 import { formatCurrencyVnd, formatDateTime, parseApiError } from "@/lib/format";
 import { orderService } from "@/services";
-import type { OrderDetailResponse } from "@/types";
+import type { OrderDetailResponse, RealtimeNotificationPayload } from "@/types";
 
-function getOrderStatusBadge(status: string): { label: string; className: string } {
+function getOrderStatusMeta(status: string): { label: string; badgeClass: string; dotClass: string } {
   switch (status) {
     case "Paid":
-      return { label: "Đã thanh toán", className: "bg-emerald-100 text-emerald-800" };
+      return {
+        label: "Đã thanh toán",
+        badgeClass: "border-emerald-200 bg-emerald-50 text-emerald-700",
+        dotClass: "bg-emerald-500",
+      };
     case "Pending":
-      return { label: "Chờ thanh toán", className: "bg-amber-100 text-amber-800" };
+      return {
+        label: "Chờ thanh toán",
+        badgeClass: "border-amber-200 bg-amber-100 text-amber-800",
+        dotClass: "bg-amber-700",
+      };
     case "Failed":
-      return { label: "Thanh toán thất bại", className: "bg-rose-100 text-rose-800" };
+      return {
+        label: "Thanh toán thất bại",
+        badgeClass: "border-red-200 bg-red-50 text-red-700",
+        dotClass: "bg-red-600",
+      };
     case "Cancelled":
-      return { label: "Đã hủy", className: "bg-slate-200 text-slate-700" };
+      return {
+        label: "Đã hủy",
+        badgeClass: "border-slate-200 bg-slate-100 text-slate-700",
+        dotClass: "bg-slate-500",
+      };
     default:
-      return { label: status, className: "bg-slate-100 text-slate-700" };
+      return {
+        label: status,
+        badgeClass: "border-slate-200 bg-slate-100 text-slate-700",
+        dotClass: "bg-slate-500",
+      };
   }
+}
+
+function formatCountdown(secondsLeft: number): string {
+  const safe = Math.max(0, Math.floor(secondsLeft));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
 function OrderPaymentContent() {
@@ -31,21 +60,23 @@ function OrderPaymentContent() {
   const [order, setOrder] = useState<OrderDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [processingOutcome, setProcessingOutcome] = useState<"Success" | "Failed" | null>(null);
+  const [notice, setNotice] = useState<{ variant: "success" | "warning" | "info"; text: string } | null>(null);
+  const [processingAction, setProcessingAction] = useState<"Success" | "Failed" | "Cancel" | null>(null);
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
 
-  const loadOrder = useCallback(async () => {
-    if (!orderIdNum || Number.isNaN(orderIdNum)) {
-      setError("Mã đơn hàng không hợp lệ.");
-      setLoading(false);
-      return;
-    }
+  // Client-side QR image data URL (tránh lỗi SSR)
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState<number>(0);
 
-    setLoading(true);
-    setError(null);
+  // Local copy toast
+  const [copyToast, setCopyToast] = useState<string | null>(null);
+
+  const reloadOrder = useCallback(async () => {
+    if (!orderIdNum || Number.isNaN(orderIdNum)) return;
     try {
       const data = await orderService.getOrderDetail(orderIdNum);
       setOrder(data);
+      setError(null);
     } catch (err) {
       setError(parseApiError(err, "Không thể tải thông tin đơn hàng.").message);
     } finally {
@@ -54,38 +85,193 @@ function OrderPaymentContent() {
   }, [orderIdNum]);
 
   useEffect(() => {
-    void loadOrder();
-  }, [loadOrder]);
+    let cancelled = false;
+    if (!orderIdNum || Number.isNaN(orderIdNum)) {
+      const t = window.setTimeout(() => {
+        if (!cancelled) {
+          setError("Mã đơn hàng không hợp lệ.");
+          setLoading(false);
+        }
+      }, 0);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(t);
+      };
+    }
+
+    void orderService
+      .getOrderDetail(orderIdNum)
+      .then((data) => {
+        if (cancelled) return;
+        setOrder(data);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(parseApiError(err, "Không thể tải thông tin đơn hàng.").message);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [orderIdNum]);
+
+  // Render QR code phía client từ qrPayload
+  const qrPayload = order?.paymentInstruction?.qrPayload ?? "";
+  useEffect(() => {
+    if (!qrPayload) {
+      return;
+    }
+    let cancelled = false;
+    void QRCode.toDataURL(qrPayload, {
+      width: 224,
+      margin: 2,
+      errorCorrectionLevel: "M",
+      color: { dark: "#0F172A", light: "#FFFFFF" },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [qrPayload]);
+
+  // Đồng hồ đếm ngược 15 phút phiên thanh toán
+  const expiresAtIso = order?.expiresAt;
+  const orderStatus = order?.status;
+  useEffect(() => {
+    if (!expiresAtIso || (orderStatus !== "Pending" && orderStatus !== "Failed")) {
+      return;
+    }
+
+    const computeRemaining = () => {
+      const targetMs = Date.parse(expiresAtIso);
+      if (Number.isNaN(targetMs)) return 0;
+      return Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
+    };
+
+    const tick = () => setSecondsLeft(computeRemaining());
+    const initTimer = window.setTimeout(tick, 0);
+    const interval = window.setInterval(tick, 1000);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(interval);
+    };
+  }, [expiresAtIso, orderStatus]);
+
+  // Tự động cập nhật Real-time qua SignalR khi Admin xác nhận thanh toán thủ công
+  useEffect(() => {
+    if (!order || order.status === "Paid") return;
+    const handleRealtime = (event: Event) => {
+      const detail = (event as CustomEvent<RealtimeNotificationPayload>).detail;
+      if (!detail) return;
+      const matchesOrder =
+        detail.courseId === order.courseId ||
+        (detail.orderCode && detail.orderCode === order.orderCode);
+      if (matchesOrder && (detail.type === "ENROLLMENT_ACTIVATED" || detail.type === "ORDER_PAID")) {
+        void reloadOrder();
+        setNotice({
+          variant: "success",
+          text: "Đơn hàng của bạn vừa được xác nhận thanh toán thành công! Khóa học đã sẵn sàng.",
+        });
+      }
+    };
+    window.addEventListener(USER_NOTIFICATION_RECEIVED_EVENT, handleRealtime);
+    return () => window.removeEventListener(USER_NOTIFICATION_RECEIVED_EVENT, handleRealtime);
+  }, [order, reloadOrder]);
+
+  // Đóng Confirm Dialog bằng phím Esc
+  useEffect(() => {
+    if (!cancelConfirmOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && processingAction !== "Cancel") {
+        setCancelConfirmOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [cancelConfirmOpen, processingAction]);
+
+  async function handleCopy(label: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopyToast(`Đã sao chép ${label}`);
+      window.setTimeout(() => {
+        setCopyToast((prev) => (prev === `Đã sao chép ${label}` ? null : prev));
+      }, 2400);
+    } catch {
+      setCopyToast("Trình duyệt không cho phép sao chép tự động.");
+      window.setTimeout(() => setCopyToast(null), 2400);
+    }
+  }
 
   async function handleSimulate(outcome: "Success" | "Failed") {
-    if (!order) return;
-    setProcessingOutcome(outcome);
+    if (!order || processingAction !== null) return;
+    setProcessingAction(outcome);
     setError(null);
     setNotice(null);
     try {
       const updated = await orderService.simulatePayment(order.orderId, { outcome });
       setOrder(updated);
       if (outcome === "Success") {
-        setNotice(
-          updated.alreadyActivated
+        setNotice({
+          variant: "success",
+          text: updated.alreadyActivated
             ? "Đơn hàng này đã được xác nhận thanh toán trước đó. Quyền học của bạn đang hoạt động."
-            : "Thanh toán thành công! Khóa học đã được mở khóa trong tài khoản của bạn.",
-        );
+            : "Thanh toán thành công! Khóa học đã được kích hoạt trong tài khoản của bạn.",
+        });
       } else {
-        setNotice("Đã ghi nhận giao dịch thanh toán thất bại (Sandbox). Bạn có thể thử thanh toán lại.");
+        setNotice({
+          variant: "warning",
+          text: "Giao dịch thử nghiệm thất bại. Hệ thống chưa kích hoạt khóa học — bạn có thể kiểm tra lại thông tin và thử thanh toán lại trên đơn này.",
+        });
       }
     } catch (err) {
       setError(parseApiError(err, "Không thể xử lý giao dịch thanh toán thử nghiệm.").message);
     } finally {
-      setProcessingOutcome(null);
+      setProcessingAction(null);
+    }
+  }
+
+  async function handleCancelOrder() {
+    if (!order || processingAction !== null) return;
+    setProcessingAction("Cancel");
+    setError(null);
+    setNotice(null);
+    try {
+      const cancelled = await orderService.cancelOrder(order.orderId, {
+        reason: "Học viên chủ động hủy đơn hàng",
+      });
+      setOrder(cancelled);
+      setCancelConfirmOpen(false);
+      setNotice({
+        variant: "info",
+        text: `Đã hủy đơn hàng ${cancelled.orderCode}. Bạn có thể quay lại trang khóa học để đặt lại bất cứ lúc nào.`,
+      });
+    } catch (err) {
+      setError(parseApiError(err, "Không thể hủy đơn hàng này.").message);
+      setCancelConfirmOpen(false);
+    } finally {
+      setProcessingAction(null);
     }
   }
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-4xl space-y-4">
-        <div className="h-24 animate-pulse rounded-2xl bg-white" />
-        <div className="h-80 animate-pulse rounded-2xl bg-white" />
+      <div className="mx-auto max-w-5xl space-y-6">
+        <div className="h-12 w-72 animate-pulse rounded-md bg-slate-200/70" />
+        <div className="grid gap-6 lg:grid-cols-12">
+          <div className="liquid-glass h-96 animate-pulse rounded-lg lg:col-span-5" />
+          <div className="liquid-glass h-96 animate-pulse rounded-lg lg:col-span-7" />
+        </div>
       </div>
     );
   }
@@ -96,7 +282,7 @@ function OrderPaymentContent() {
         <AlertMessage variant="error" message={error || "Không tìm thấy đơn hàng."} />
         <Link
           href="/my-orders"
-          className="inline-block rounded-xl bg-indigo-700 px-4 py-2 text-sm font-semibold text-white"
+          className="inline-flex h-10 items-center rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
         >
           ← Xem danh sách đơn hàng
         </Link>
@@ -104,281 +290,517 @@ function OrderPaymentContent() {
     );
   }
 
-  const badge = getOrderStatusBadge(order.status);
+  const statusMeta = getOrderStatusMeta(order.status);
   const isPaid = order.status === "Paid";
+  const isCancelled = order.status === "Cancelled";
+  const canPayOrRetry = order.status === "Pending" || order.status === "Failed";
+  const latestSuccessTx = order.transactions.find((t) => t.status === "Success");
+  const isBusy = processingAction !== null;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Link href="/my-orders" className="text-xs font-semibold text-indigo-700 hover:underline">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <Link
+            href="/my-orders"
+            className="text-xs font-semibold text-blue-700 transition-colors hover:text-blue-800 hover:underline"
+          >
             ← Đơn hàng của tôi
           </Link>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900">
-            Thanh toán đơn hàng #{order.orderCode}
+          <h1 className="font-heading mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-[28px]">
+            Đơn hàng <span className="font-mono">{order.orderCode}</span>
           </h1>
         </div>
-        <span className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${badge.className}`}>
-          {badge.label}
+        <span
+          className={`inline-flex h-8 w-fit items-center gap-1.5 rounded border px-3 text-xs font-semibold ${statusMeta.badgeClass}`}
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${statusMeta.dotClass}`} />
+          {statusMeta.label}
         </span>
       </div>
 
       {error && <AlertMessage variant="error" message={error} onClose={() => setError(null)} />}
       {notice && (
         <AlertMessage
-          variant={isPaid ? "success" : "warning"}
-          message={notice}
+          variant={notice.variant}
+          message={notice.text}
           onClose={() => setNotice(null)}
         />
       )}
 
-      {/* Paid Success Banner */}
-      {isPaid && (
-        <section className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 p-6 shadow-2xs">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-bold text-emerald-900">
-                ✓ Khóa học đã được kích hoạt thành công!
-              </h2>
-              <p className="mt-1 text-sm text-emerald-800">
-                Bạn đã sở hữu toàn bộ bài giảng video, tài liệu đính kèm, bài kiểm tra trắc nghiệm AI và quyền nhận chứng chỉ cho khóa học <strong>{order.courseTitle}</strong>.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href={`/learn/${order.courseId}`}
-                className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700"
-              >
-                Bắt đầu học ngay →
-              </Link>
-              <Link
-                href="/my-courses"
-                className="rounded-xl border border-emerald-300 bg-white px-4 py-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-50"
-              >
-                Khóa học của tôi
-              </Link>
-            </div>
-          </div>
-        </section>
-      )}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* LEFT COLUMN: Order Info & Payment Transactions */}
+        <section className="liquid-glass divide-y divide-slate-200/75 overflow-hidden rounded-lg lg:col-span-5">
+          {/* Course Summary */}
+          <div className="p-5">
+            <h2 className="font-heading text-base font-semibold text-slate-900">
+              Thông tin đơn hàng
+            </h2>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left: Order Info */}
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-6">
-          <h2 className="text-base font-bold text-slate-900">Thông tin đơn hàng</h2>
-
-          <dl className="divide-y divide-slate-100 text-sm">
-            <div className="flex justify-between gap-2 py-2.5">
-              <dt className="text-slate-500">Mã đơn hàng</dt>
-              <dd className="font-mono font-bold text-slate-900">{order.orderCode}</dd>
-            </div>
-            <div className="flex justify-between gap-2 py-2.5">
-              <dt className="text-slate-500">Khóa học</dt>
-              <dd className="text-right font-semibold text-indigo-800">
-                <Link href={`/courses/${order.courseSlug}`} className="hover:underline">
+            <div className="mt-4 flex items-start gap-3">
+              {order.courseThumbnailUrl ? (
+                <img
+                  src={order.courseThumbnailUrl}
+                  alt={order.courseTitle}
+                  className="h-14 w-20 shrink-0 rounded-md border border-slate-200 object-cover"
+                />
+              ) : (
+                <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-md border border-blue-200 bg-blue-50 px-1 text-center text-[11px] font-bold text-blue-700">
+                  {order.courseLevel || "Course"}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                {order.courseLevel && (
+                  <span className="inline-block rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold tracking-[0.06em] text-blue-700 uppercase">
+                    {order.courseLevel}
+                  </span>
+                )}
+                <Link
+                  href={`/courses/${order.courseSlug}`}
+                  className="mt-1 block text-sm font-semibold text-slate-900 transition-colors hover:text-blue-700"
+                >
                   {order.courseTitle}
                 </Link>
-              </dd>
-            </div>
-            <div className="flex justify-between gap-2 py-2.5">
-              <dt className="text-slate-500">Học viên</dt>
-              <dd className="text-right font-medium text-slate-800">
-                {order.studentName}
-                <span className="block text-xs text-slate-500">{order.studentEmail}</span>
-              </dd>
-            </div>
-            <div className="flex justify-between gap-2 py-2.5">
-              <dt className="text-slate-500">Phương thức</dt>
-              <dd className="font-medium text-slate-800">{order.paymentMethod}</dd>
-            </div>
-            <div className="flex justify-between gap-2 py-2.5">
-              <dt className="text-slate-500">Ngày tạo</dt>
-              <dd className="text-slate-700">{formatDateTime(order.createdAt)}</dd>
-            </div>
-            {order.paidAt && (
-              <div className="flex justify-between gap-2 py-2.5">
-                <dt className="text-slate-500">Thanh toán lúc</dt>
-                <dd className="font-medium text-emerald-700">{formatDateTime(order.paidAt)}</dd>
               </div>
-            )}
-            <div className="flex justify-between gap-2 pt-3 text-base">
-              <dt className="font-bold text-slate-900">Tổng thanh toán</dt>
-              <dd className="text-lg font-extrabold text-indigo-900">
-                {formatCurrencyVnd(order.totalAmount)}
-              </dd>
             </div>
-          </dl>
 
-          {/* Payment Transactions History */}
-          {order.transactions.length > 0 && (
-            <div className="border-t border-slate-100 pt-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Lịch sử giao dịch ({order.transactions.length})
-              </h3>
-              <ul className="mt-2 space-y-2">
-                {order.transactions.map((tx) => (
-                  <li
-                    key={tx.transactionId}
-                    className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono font-semibold text-slate-800">
-                        {tx.providerReference}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 font-bold ${
-                          tx.status === "Success"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-rose-100 text-rose-800"
-                        }`}
-                      >
-                        {tx.status}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-slate-500">
-                      Cổng: {tx.provider} · {formatCurrencyVnd(tx.amount)} ·{" "}
-                      {formatDateTime(tx.createdAt)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
-
-        {/* Right: Sandbox QR Payment Box */}
-        <section className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-2xs lg:col-span-6">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-indigo-950">
-              Thanh toán trực tuyến thử nghiệm (Sandbox QR)
-            </h2>
-            <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
-              SANDBOX
-            </span>
+            <dl className="mt-4 divide-y divide-slate-200/65 text-xs">
+              <div className="flex items-center justify-between gap-2 py-2.5">
+                <dt className="text-slate-600">Mã đơn hàng</dt>
+                <dd className="font-mono font-semibold text-slate-900">{order.orderCode}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2 py-2.5">
+                <dt className="text-slate-600">Học viên</dt>
+                <dd className="text-right font-medium text-slate-900">
+                  {order.studentName}
+                  <span className="block text-[11px] font-normal text-slate-600">
+                    {order.studentEmail}
+                  </span>
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2 py-2.5">
+                <dt className="text-slate-600">Ngày tạo</dt>
+                <dd className="text-slate-800 tabular-nums">{formatDateTime(order.createdAt)}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2 py-2.5">
+                <dt className="text-slate-600">Phương thức</dt>
+                <dd className="font-medium text-slate-800">{order.paymentMethod}</dd>
+              </div>
+              {order.paidAt && (
+                <div className="flex items-center justify-between gap-2 py-2.5">
+                  <dt className="text-slate-600">Thanh toán lúc</dt>
+                  <dd className="font-semibold text-emerald-700 tabular-nums">
+                    {formatDateTime(order.paidAt)}
+                  </dd>
+                </div>
+              )}
+              <div className="flex items-baseline justify-between gap-2 pt-3">
+                <dt className="text-sm font-semibold text-slate-900">Tổng thanh toán</dt>
+                <dd className="font-heading text-xl font-bold text-blue-700 tabular-nums">
+                  {formatCurrencyVnd(order.totalAmount)}
+                </dd>
+              </div>
+            </dl>
           </div>
 
-          {!isPaid ? (
-            <div className="mt-4 space-y-4">
-              {/* Mock QR Visual */}
-              <div className="flex flex-col items-center rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/40 p-5 text-center">
-                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-                  <svg
-                    viewBox="0 0 120 120"
-                    className="h-40 w-40 text-indigo-950"
-                    aria-label="Mã QR thanh toán thử nghiệm English Lab AI"
-                  >
-                    <rect width="120" height="120" fill="#ffffff" />
-                    {/* 3 finder squares */}
-                    <rect x="8" y="8" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="6" />
-                    <rect x="16" y="16" width="12" height="12" fill="currentColor" />
-                    <rect x="84" y="8" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="6" />
-                    <rect x="92" y="16" width="12" height="12" fill="currentColor" />
-                    <rect x="8" y="84" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="6" />
-                    <rect x="16" y="92" width="12" height="12" fill="currentColor" />
-                    {/* Data matrix pattern */}
-                    <rect x="46" y="10" width="8" height="8" fill="currentColor" />
-                    <rect x="62" y="10" width="8" height="8" fill="currentColor" />
-                    <rect x="46" y="24" width="14" height="8" fill="currentColor" />
-                    <rect x="68" y="24" width="8" height="8" fill="currentColor" />
-                    <rect x="10" y="46" width="8" height="14" fill="currentColor" />
-                    <rect x="24" y="46" width="12" height="8" fill="currentColor" />
-                    <rect x="44" y="44" width="32" height="32" rx="6" fill="#4f46e5" />
-                    <text
-                      x="60"
-                      y="64"
-                      textAnchor="middle"
-                      fill="#ffffff"
-                      fontSize="12"
-                      fontWeight="bold"
+          {/* Payment Transactions History */}
+          <div className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-heading text-sm font-semibold text-slate-900">
+                Lịch sử giao dịch
+              </h3>
+              <span className="text-xs font-medium text-slate-600 tabular-nums">
+                {order.transactions.length} lượt
+              </span>
+            </div>
+
+            {order.transactions.length === 0 ? (
+              <p className="mt-2.5 text-xs text-slate-600">
+                Chưa có giao dịch thanh toán nào được ghi nhận cho đơn hàng này.
+              </p>
+            ) : (
+              <ul className="mt-3 divide-y divide-slate-200/70">
+                {order.transactions.map((tx) => {
+                  const isSuccess = tx.status === "Success";
+                  return (
+                    <li key={tx.transactionId} className="py-2.5 first:pt-0 last:pb-0">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate font-mono font-semibold text-slate-900">
+                          {tx.providerReference}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                            isSuccess
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              : "border-red-200 bg-red-50 text-red-700"
+                          }`}
+                        >
+                          {isSuccess ? "Thành công" : "Thất bại"}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
+                        {tx.provider} · {formatCurrencyVnd(tx.amount)} ·{" "}
+                        {formatDateTime(tx.paidAt ?? tx.createdAt)}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </section>
+
+        {/* RIGHT COLUMN: Dynamic Payment Panel */}
+        <section className="liquid-glass overflow-hidden rounded-lg lg:col-span-7">
+          {isPaid ? (
+            /* PAID STATE */
+            <div className="divide-y divide-slate-200/75">
+              <div className="p-6">
+                <div className="flex items-start gap-3.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200">
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2.2}
+                      className="h-5 w-5"
                     >
-                      SF
-                    </text>
-                    <rect x="86" y="46" width="10" height="8" fill="currentColor" />
-                    <rect x="102" y="46" width="8" height="16" fill="currentColor" />
-                    <rect x="86" y="62" width="12" height="10" fill="currentColor" />
-                    <rect x="46" y="86" width="10" height="10" fill="currentColor" />
-                    <rect x="64" y="86" width="12" height="8" fill="currentColor" />
-                    <rect x="84" y="86" width="12" height="12" fill="currentColor" />
-                    <rect x="102" y="86" width="8" height="24" fill="currentColor" />
-                    <rect x="46" y="102" width="22" height="8" fill="currentColor" />
-                    <rect x="76" y="102" width="16" height="8" fill="currentColor" />
-                  </svg>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 10.5l3.2 3.2L15 7" />
+                    </svg>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-heading text-lg font-semibold text-slate-900">
+                      Thanh toán thành công — Khóa học đã mở
+                    </h2>
+                    <p className="mt-1 text-sm leading-relaxed text-slate-700">
+                      Tài khoản của bạn đã được kích hoạt đầy đủ quyền truy cập bài giảng video, tài liệu đính kèm và bài kiểm tra AI cho khóa{" "}
+                      <strong>{order.courseTitle}</strong>.
+                    </p>
+                  </div>
                 </div>
 
-                <p className="mt-3 text-xs font-semibold text-indigo-950">
-                  Môi trường thử nghiệm — Không phát sinh trừ tiền thật
-                </p>
-
-                {order.paymentInstruction && (
-                  <div className="mt-3 w-full space-y-1.5 rounded-xl bg-white p-3 text-left text-xs text-slate-700 border border-slate-200">
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Ngân hàng:</span>
-                      <strong className="text-right">{order.paymentInstruction.bankName}</strong>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Số tài khoản:</span>
-                      <strong className="font-mono">{order.paymentInstruction.accountNumber}</strong>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Chủ tài khoản:</span>
-                      <strong>{order.paymentInstruction.accountName}</strong>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Nội dung CK:</span>
-                      <strong className="font-mono text-indigo-700">
-                        {order.paymentInstruction.transferContent}
-                      </strong>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Số tiền:</span>
-                      <strong className="text-indigo-900">
-                        {formatCurrencyVnd(order.paymentInstruction.amount)}
-                      </strong>
-                    </div>
+                <dl className="mt-5 divide-y divide-slate-200/70 rounded-md border border-slate-200/80 bg-white/75 px-4 text-xs">
+                  <div className="flex items-center justify-between gap-2 py-2.5">
+                    <dt className="text-slate-600">Mã hóa đơn điện tử</dt>
+                    <dd className="font-mono font-semibold text-slate-900">{order.orderCode}</dd>
                   </div>
-                )}
+                  {latestSuccessTx && (
+                    <div className="flex items-center justify-between gap-2 py-2.5">
+                      <dt className="text-slate-600">Mã giao dịch</dt>
+                      <dd className="font-mono font-semibold text-slate-900">
+                        {latestSuccessTx.providerReference}
+                      </dd>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between gap-2 py-2.5">
+                    <dt className="text-slate-600">Thời điểm thanh toán</dt>
+                    <dd className="font-semibold text-emerald-700 tabular-nums">
+                      {formatDateTime(order.paidAt ?? order.createdAt)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 py-2.5">
+                    <dt className="text-slate-600">Số tiền đã thanh toán</dt>
+                    <dd className="font-semibold text-slate-900 tabular-nums">
+                      {formatCurrencyVnd(order.totalAmount)}
+                    </dd>
+                  </div>
+                </dl>
+
+                {/* Strict Button Order: Secondary left -> Primary rightmost */}
+                <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-end">
+                  <Link
+                    href="/my-orders"
+                    className="inline-flex h-10 items-center justify-center rounded-md border border-slate-200 bg-white px-4 text-sm font-medium text-slate-900 transition-colors hover:border-blue-700/40 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                  >
+                    Xem đơn hàng của tôi
+                  </Link>
+                  <Link
+                    href={`/learn/${order.courseId}`}
+                    className="inline-flex h-10 items-center justify-center rounded-md bg-blue-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1"
+                  >
+                    Bắt đầu học ngay
+                  </Link>
+                </div>
               </div>
-
-              <div className="space-y-2.5">
-                <button
-                  type="button"
-                  disabled={processingOutcome !== null}
-                  onClick={() => void handleSimulate("Success")}
-                  className="w-full rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
+            </div>
+          ) : isCancelled ? (
+            /* CANCELLED STATE */
+            <div className="p-6">
+              <h2 className="font-heading text-lg font-semibold text-slate-900">
+                Đơn hàng này đã bị hủy
+              </h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-700">
+                Đơn hàng <strong className="font-mono">{order.orderCode}</strong> đã được hủy và
+                không còn hiệu lực thanh toán. Quyền truy cập khóa học chưa được kích hoạt.
+              </p>
+              {order.note && (
+                <p className="mt-3 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
+                  Ghi chú: {order.note}
+                </p>
+              )}
+              <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-end">
+                <Link
+                  href="/my-orders"
+                  className="inline-flex h-10 items-center justify-center rounded-md border border-slate-200 bg-white px-4 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
-                  {processingOutcome === "Success"
-                    ? "Đang xác nhận giao dịch..."
-                    : "✓ Xác nhận thanh toán thành công (Sandbox)"}
-                </button>
-
-                <button
-                  type="button"
-                  disabled={processingOutcome !== null}
-                  onClick={() => void handleSimulate("Failed")}
-                  className="w-full rounded-xl border border-rose-200 bg-rose-50 px-5 py-2.5 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                  Đơn hàng của tôi
+                </Link>
+                <Link
+                  href={`/courses/${order.courseSlug}`}
+                  className="inline-flex h-10 items-center justify-center rounded-md bg-blue-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1"
                 >
-                  {processingOutcome === "Failed"
-                    ? "Đang ghi nhận..."
-                    : "✕ Hủy / Thanh toán thất bại (Sandbox)"}
-                </button>
+                  Quay lại khóa học để đặt lại
+                </Link>
               </div>
             </div>
           ) : (
-            <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-6 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-xl font-bold text-white">
-                ✓
+            /* PENDING / FAILED (RETRYABLE) STATE */
+            <div className="divide-y divide-slate-200/75">
+              {/* QR 24/7 Transfer Section */}
+              <div className="p-5 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-heading text-base font-semibold text-slate-900">
+                      Chuyển khoản QR 24/7
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      Quét mã QR hoặc chuyển khoản đúng nội dung để tự động kích hoạt khóa học.
+                    </p>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-semibold tabular-nums ${
+                      secondsLeft > 0
+                        ? "border-amber-200 bg-amber-100 text-amber-800"
+                        : "border-slate-200 bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {secondsLeft > 0
+                      ? `Hết hạn sau ${formatCountdown(secondsLeft)}`
+                      : "Phiên giữ chỗ đã quá 15 phút"}
+                  </span>
+                </div>
+
+                {order.status === "Failed" && (
+                  <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs leading-relaxed text-red-700">
+                    Lần thử thanh toán trước không thành công. Bạn vẫn có thể thử thanh toán lại
+                    ngay trên đơn hàng này hoặc hủy đơn để tạo đơn mới.
+                  </div>
+                )}
+
+                {order.paymentInstruction && (
+                  <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-12 sm:items-start">
+                    {/* QR Image */}
+                    <div className="flex flex-col items-center sm:col-span-5">
+                      <div className="flex h-[216px] w-[216px] items-center justify-center rounded-lg border border-slate-200 bg-white p-2.5">
+                        {qrDataUrl ? (
+                          <img
+                            src={qrDataUrl}
+                            alt={`Mã QR thanh toán đơn hàng ${order.orderCode}`}
+                            className="h-full w-full object-contain"
+                          />
+                        ) : (
+                          <div className="h-44 w-44 animate-pulse rounded bg-slate-100" />
+                        )}
+                      </div>
+                      <p className="mt-2 text-center text-[11px] font-medium text-slate-600">
+                        VietQR Sandbox · {order.paymentInstruction.bankCode}
+                      </p>
+                    </div>
+
+                    {/* Transfer Details Table with 1-tap Copy */}
+                    <div className="sm:col-span-7">
+                      <dl className="divide-y divide-slate-200/75 text-xs">
+                        <div className="py-2.5 first:pt-0">
+                          <dt className="text-slate-600">Ngân hàng</dt>
+                          <dd className="mt-0.5 font-semibold text-slate-900">
+                            {order.paymentInstruction.bankName}
+                          </dd>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 py-2.5">
+                          <div className="min-w-0">
+                            <dt className="text-slate-600">Số tài khoản</dt>
+                            <dd className="mt-0.5 font-mono text-sm font-bold text-slate-900 tabular-nums">
+                              {order.paymentInstruction.accountNumber}
+                            </dd>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopy("số tài khoản", order.paymentInstruction!.accountNumber)
+                            }
+                            className="inline-flex h-8 shrink-0 items-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                          >
+                            Sao chép
+                          </button>
+                        </div>
+
+                        <div className="py-2.5">
+                          <dt className="text-slate-600">Chủ tài khoản</dt>
+                          <dd className="mt-0.5 font-semibold text-slate-900">
+                            {order.paymentInstruction.accountName}
+                          </dd>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 py-2.5">
+                          <div className="min-w-0">
+                            <dt className="text-slate-600">Số tiền</dt>
+                            <dd className="mt-0.5 text-sm font-bold text-blue-700 tabular-nums">
+                              {formatCurrencyVnd(order.paymentInstruction.amount)}
+                            </dd>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopy("số tiền", String(Math.round(order.paymentInstruction!.amount)))
+                            }
+                            className="inline-flex h-8 shrink-0 items-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                          >
+                            Sao chép
+                          </button>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 py-2.5">
+                          <div className="min-w-0">
+                            <dt className="text-slate-600">Nội dung chuyển khoản</dt>
+                            <dd className="mt-0.5 break-all font-mono text-sm font-bold text-slate-900">
+                              {order.paymentInstruction.transferContent}
+                            </dd>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopy(
+                                "nội dung chuyển khoản",
+                                order.paymentInstruction!.transferContent,
+                              )
+                            }
+                            className="inline-flex h-8 shrink-0 items-center rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                          >
+                            Sao chép
+                          </button>
+                        </div>
+                      </dl>
+                    </div>
+                  </div>
+                )}
+
+                <p className="mt-4 text-xs text-slate-600">
+                  Trang này tự động cập nhật ngay lập tức khi Quản trị viên xác nhận thanh toán thủ công — bạn không cần tải lại trang.
+                </p>
               </div>
-              <p className="mt-3 text-sm font-bold text-emerald-900">
-                Giao dịch đã hoàn tất
-              </p>
-              <p className="mt-1 text-xs text-emerald-800">
-                Hệ thống đảm bảo idempotent — mỗi đơn hàng chỉ kích hoạt quyền học đúng 1 lần duy nhất.
-              </p>
+
+              {/* Sandbox Demo Controls */}
+              {canPayOrRetry && (
+                <div className="bg-slate-50/75 p-5 sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="rounded border border-amber-200 bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.06em] text-amber-800 uppercase">
+                      Chế độ kiểm thử Thanh toán Sandbox (Demo)
+                    </span>
+                    <span className="text-xs text-slate-600">Không trừ tiền thật</span>
+                  </div>
+
+                  <p className="mt-2 text-xs leading-relaxed text-slate-700">
+                    Dùng các nút bên dưới để mô phỏng phản hồi từ cổng thanh toán hoặc hủy đơn hàng đang chờ.
+                  </p>
+
+                  {/* Strict Button Order: Secondary / Cancel left -> DangerSoft -> Primary Success rightmost */}
+                  <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => setCancelConfirmOpen(true)}
+                      className="inline-flex h-10 items-center justify-center rounded-md border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Hủy đơn hàng
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleSimulate("Failed")}
+                      className="inline-flex h-10 items-center justify-center rounded-md border border-red-200 bg-red-50 px-4 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {processingAction === "Failed"
+                        ? "Đang ghi nhận thất bại..."
+                        : "Giả lập thanh toán thất bại"}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleSimulate("Success")}
+                      className="inline-flex h-10 items-center justify-center rounded-md bg-emerald-500 px-5 text-xs font-semibold text-white transition-colors hover:bg-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {processingAction === "Success"
+                        ? "Đang xác nhận thanh toán..."
+                        : "Giả lập thanh toán thành công"}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>
       </div>
+
+      {/* Confirm Cancel Order Dialog */}
+      {cancelConfirmOpen && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="cancel-order-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && processingAction !== "Cancel") {
+              setCancelConfirmOpen(false);
+            }
+          }}
+        >
+          <div className="liquid-glass-elevated w-full max-w-md overflow-hidden rounded-lg border border-slate-200/90">
+            <div className="p-6">
+              <h3 id="cancel-order-title" className="font-heading text-base font-semibold text-slate-900">
+                Xác nhận hủy đơn hàng {order.orderCode}?
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-slate-700">
+                Đơn hàng cho khóa học <strong>{order.courseTitle}</strong> sẽ chuyển sang trạng thái{" "}
+                <strong>Đã hủy</strong> và không thể thanh toán tiếp. Bạn vẫn có thể đặt lại đơn mới bất cứ lúc nào.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2.5 border-t border-slate-200/80 bg-slate-50/75 px-6 py-3.5">
+              <button
+                type="button"
+                disabled={processingAction === "Cancel"}
+                onClick={() => setCancelConfirmOpen(false)}
+                className="inline-flex h-10 items-center rounded-md border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:opacity-50"
+              >
+                Quay lại
+              </button>
+              <button
+                type="button"
+                disabled={processingAction === "Cancel"}
+                onClick={() => void handleCancelOrder()}
+                className="inline-flex h-10 items-center rounded-md bg-red-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 disabled:opacity-50"
+              >
+                {processingAction === "Cancel" ? "Đang hủy đơn..." : "Xác nhận hủy đơn"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Copy Toast Feedback */}
+      {copyToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="liquid-glass-elevated fixed inset-x-4 bottom-4 z-50 rounded-lg border border-emerald-200 px-4 py-3 text-xs font-semibold text-emerald-700 sm:inset-x-auto sm:right-6 sm:bottom-6"
+        >
+          {copyToast}
+        </div>
+      )}
     </div>
   );
 }

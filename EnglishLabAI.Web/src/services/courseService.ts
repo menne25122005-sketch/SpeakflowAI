@@ -2,20 +2,29 @@ import type {
   AdminChangeCourseStatusRequest,
   AdminCloneCourseResponse,
   AdminCourseCertificateConfigResponse,
+  AdminCourseAnnouncementItem,
   AdminCourseContentResponse,
   AdminCourseDetailResponse,
+  AdminCourseEnrollmentListResponse,
   AdminCourseListItemResponse,
   AdminCourseListQuery,
+  AdminCreateCourseAnnouncementRequest,
   AdminCreateResourceRequest,
   AdminCreateResourceResponse,
   AdminLessonDetailResponse,
+  AdminResendEnrollmentEmailResponse,
   AdminSectionDetailResponse,
+  AdminSendCourseAnnouncementResponse,
   AdminUpdateCourseCertificateConfigRequest,
+  AdminUpdateEnrollmentStatusRequest,
+  AdminUpdateEnrollmentStatusResponse,
   AdminUploadCertificateTemplateResponse,
   AdminUpsertCourseRequest,
   AdminUpsertLessonRequest,
   AdminUpsertSectionRequest,
   CourseCatalogResponse,
+  CourseProgressFilter,
+  EnrollmentStatus,
   PublicCourseCatalogQuery,
   PublicCourseDetailResponse,
 } from "@/types";
@@ -149,6 +158,15 @@ export const courseService = {
     );
   },
 
+  resetCourseCertificateTemplateText(
+    courseId: number,
+  ): Promise<AdminCourseCertificateConfigResponse> {
+    return apiClient.post<AdminCourseCertificateConfigResponse>(
+      `${ADMIN_COURSES_BASE}/${courseId}/certificate-config/reset-text`,
+      {},
+    );
+  },
+
   createCourse(payload: AdminUpsertCourseRequest): Promise<AdminCourseDetailResponse> {
     return apiClient.post<AdminCourseDetailResponse>(ADMIN_COURSES_BASE, toCourseFormData(payload));
   },
@@ -247,5 +265,60 @@ export const courseService = {
 
   deleteLessonResource(resourceId: number): Promise<void> {
     return apiClient.delete<void>(`${ADMIN_COURSES_BASE}/resources/${resourceId}`);
+  },
+
+  getCourseEnrollments(
+    courseId: number,
+    params?: {
+      status?: EnrollmentStatus | "";
+      progressFilter?: CourseProgressFilter | "";
+      search?: string;
+      page?: number;
+      pageSize?: number;
+    },
+  ): Promise<AdminCourseEnrollmentListResponse> {
+    const query = buildQueryString({
+      status: params?.status || undefined,
+      progressFilter: params?.progressFilter || undefined,
+      search: params?.search?.trim() || undefined,
+      page: params?.page ?? 1,
+      pageSize: params?.pageSize ?? 15,
+    });
+    return apiClient.get<AdminCourseEnrollmentListResponse>(
+      `${ADMIN_COURSES_BASE}/${courseId}/enrollments${query}`,
+    );
+  },
+
+  updateEnrollmentStatus(
+    enrollmentId: number,
+    payload: AdminUpdateEnrollmentStatusRequest,
+  ): Promise<AdminUpdateEnrollmentStatusResponse> {
+    return apiClient.patch<AdminUpdateEnrollmentStatusResponse>(
+      `/api/v1/admin/enrollments/${enrollmentId}/status`,
+      payload,
+    );
+  },
+
+  resendEnrollmentEmail(enrollmentId: number): Promise<AdminResendEnrollmentEmailResponse> {
+    return apiClient.post<AdminResendEnrollmentEmailResponse>(
+      `/api/v1/admin/enrollments/${enrollmentId}/resend-email`,
+      {},
+    );
+  },
+
+  getCourseAnnouncements(courseId: number): Promise<AdminCourseAnnouncementItem[]> {
+    return apiClient.get<AdminCourseAnnouncementItem[]>(
+      `${ADMIN_COURSES_BASE}/${courseId}/announcements`,
+    );
+  },
+
+  sendCourseAnnouncement(
+    courseId: number,
+    payload: AdminCreateCourseAnnouncementRequest,
+  ): Promise<AdminSendCourseAnnouncementResponse> {
+    return apiClient.post<AdminSendCourseAnnouncementResponse>(
+      `${ADMIN_COURSES_BASE}/${courseId}/announcements`,
+      payload,
+    );
   },
 };

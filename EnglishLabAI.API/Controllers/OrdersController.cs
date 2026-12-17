@@ -41,11 +41,16 @@ public class OrdersController : ControllerBase
     }
 
     [HttpGet("my")]
-    [ProducesResponseType(typeof(List<OrderListItemResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetMyOrders(CancellationToken cancellationToken)
+    [ProducesResponseType(typeof(MyOrderListResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMyOrders(
+        [FromQuery] string? status = null,
+        [FromQuery] string? search = null,
+        CancellationToken cancellationToken = default)
     {
         var orders = await _orderService.GetMyOrdersAsync(
             User.GetRequiredUserId(),
+            status,
+            search,
             cancellationToken);
 
         return Ok(orders);
@@ -94,6 +99,30 @@ public class OrdersController : ControllerBase
         if (!result.Succeeded || result.Data is null)
         {
             return MapError("Không thể xử lý thanh toán thử nghiệm", result);
+        }
+
+        return Ok(result.Data);
+    }
+
+    [HttpPost("{orderId:int}/cancel")]
+    [ProducesResponseType(typeof(OrderDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> CancelOrder(
+        int orderId,
+        [FromBody] CancelOrderRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _orderService.CancelOrderAsync(
+            orderId,
+            User.GetRequiredUserId(),
+            request,
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            return MapError("Không thể hủy đơn hàng", result);
         }
 
         return Ok(result.Data);

@@ -62,36 +62,28 @@ export default function HomePage() {
             <div className="flex flex-wrap items-center gap-2.5 pt-2">
               <Link
                 href="/courses"
-                className="rounded-md bg-blue-700 px-5 py-2.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"
+                className="inline-flex h-10 items-center rounded-md bg-blue-700 px-5 text-sm font-medium text-white transition-colors duration-150 hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"
               >
                 Khám phá khóa học
               </Link>
               {!isAuthenticated ? (
-                <>
-                  <Link
-                    href="/register"
-                    className="rounded-md border border-slate-200 bg-white/80 px-5 py-2.5 text-sm font-medium text-slate-900 transition-colors duration-150 hover:border-blue-700/40 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
-                  >
-                    Đăng ký học viên
-                  </Link>
-                  <Link
-                    href="/login"
-                    className="rounded-md px-4 py-2.5 text-sm font-medium text-blue-700 transition-colors duration-150 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
-                  >
-                    Đăng nhập
-                  </Link>
-                </>
+                <Link
+                  href="/courses?price=free"
+                  className="inline-flex h-10 items-center rounded-md border border-slate-200 bg-white/80 px-5 text-sm font-medium text-slate-900 transition-colors duration-150 hover:border-blue-700/40 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                >
+                  Xem khóa học miễn phí
+                </Link>
               ) : isAdmin ? (
                 <Link
                   href="/admin"
-                  className="rounded-md border border-slate-200 bg-white/80 px-5 py-2.5 text-sm font-medium text-slate-900 transition-colors duration-150 hover:border-blue-700/40 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                  className="inline-flex h-10 items-center rounded-md border border-slate-200 bg-white/80 px-5 text-sm font-medium text-slate-900 transition-colors duration-150 hover:border-blue-700/40 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
                   Vào khu vực Quản trị
                 </Link>
               ) : isStudent ? (
                 <Link
                   href="/my-courses"
-                  className="rounded-md border border-slate-200 bg-white/80 px-5 py-2.5 text-sm font-medium text-slate-900 transition-colors duration-150 hover:border-blue-700/40 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                  className="inline-flex h-10 items-center rounded-md border border-slate-200 bg-white/80 px-5 text-sm font-medium text-slate-900 transition-colors duration-150 hover:border-blue-700/40 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
                   Vào khóa học của tôi
                 </Link>

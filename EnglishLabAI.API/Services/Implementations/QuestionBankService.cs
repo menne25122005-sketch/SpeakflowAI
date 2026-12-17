@@ -38,7 +38,9 @@ public class QuestionBankService : IQuestionBankService
 
     public async Task<List<QuestionItemResponse>> GetQuestionsAsync(
         int? courseId,
+        int? sectionId,
         int? lessonId,
+        bool unassignedOnly,
         string? topic,
         string? status,
         string? sourceType,
@@ -54,14 +56,26 @@ public class QuestionBankService : IQuestionBankService
             .Include(q => q.QuizQuestions)
             .AsQueryable();
 
-        if (courseId.HasValue)
+        if (unassignedOnly)
         {
-            query = query.Where(q => q.SourceLesson != null && q.SourceLesson.Section.CourseId == courseId.Value);
+            query = query.Where(q => q.SourceLessonId == null);
         }
-
-        if (lessonId.HasValue)
+        else
         {
-            query = query.Where(q => q.SourceLessonId == lessonId.Value);
+            if (courseId.HasValue)
+            {
+                query = query.Where(q => q.SourceLesson != null && q.SourceLesson.Section.CourseId == courseId.Value);
+            }
+
+            if (sectionId.HasValue)
+            {
+                query = query.Where(q => q.SourceLesson != null && q.SourceLesson.SectionId == sectionId.Value);
+            }
+
+            if (lessonId.HasValue)
+            {
+                query = query.Where(q => q.SourceLessonId == lessonId.Value);
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(topic))
@@ -73,7 +87,15 @@ public class QuestionBankService : IQuestionBankService
         if (!string.IsNullOrWhiteSpace(status))
         {
             var normalizedStatus = status.Trim();
-            query = query.Where(q => q.Status == normalizedStatus);
+            if (string.Equals(normalizedStatus, "Hidden", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(normalizedStatus, "Inactive", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(q => q.Status == "Inactive" || q.Status == "Archived");
+            }
+            else
+            {
+                query = query.Where(q => q.Status == normalizedStatus);
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(sourceType))
@@ -96,6 +118,276 @@ public class QuestionBankService : IQuestionBankService
             .ToListAsync(cancellationToken);
 
         return entities.Select(MapQuestion).ToList();
+    }
+
+    public async Task<AdminQuestionAllocationResponse> GetAllocationOverviewAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var courses = await _dbContext.Courses
+            .AsNoTracking()
+            .OrderByDescending(c => c.CreatedAt)
+            .ThenBy(c => c.CourseId)
+            .Select(c => new
+            {
+                c.CourseId,
+                c.Title,
+                c.Level,
+                c.Status,
+                Sections = c.Sections
+                    .OrderBy(s => s.SortOrder)
+                    .ThenBy(s => s.SectionId)
+                    .Select(s => new
+                    {
+                        s.SectionId,
+                        s.Title,
+                        s.SortOrder,
+                        s.IsActive,
+                        Lessons = s.Lessons
+                            .OrderBy(l => l.SortOrder)
+                            .ThenBy(l => l.LessonId)
+                            .Select(l => new
+                            {
+                                l.LessonId,
+                                l.Title,
+                                l.SortOrder,
+                                l.IsActive
+                            })
+                            .ToList()
+                    })
+                    .ToList()
+            })
+            .ToListAsync(cancellationToken);
+
+        var questionStats = await _dbContext.Questions
+            .AsNoTracking()
+            .GroupBy(q => q.SourceLessonId)
+            .Select(g => new
+            {
+                SourceLessonId = g.Key,
+                Total = g.Count(),
+                Active = g.Count(x => x.Status == "Active"),
+                Manual = g.Count(x => x.SourceType == "Manual"),
+                Ai = g.Count(x => x.SourceType == "AI")
+            })
+            .ToListAsync(cancellationToken);
+
+        var draftStats = await _dbContext.AIQuestionDrafts
+            .AsNoTracking()
+            .Where(d => d.ReviewStatus == "Pending")
+            .GroupBy(d => d.SourceLessonId)
+            .Select(g => new
+            {
+                SourceLessonId = g.Key,
+                Pending = g.Count()
+            })
+            .ToListAsync(cancellationToken);
+
+        var qByLesson = questionStats
+            .Where(x => x.SourceLessonId.HasValue)
+            .ToDictionary(x => x.SourceLessonId!.Value);
+
+        var dByLesson = draftStats
+            .Where(x => x.SourceLessonId.HasValue)
+            .ToDictionary(x => x.SourceLessonId!.Value, x => x.Pending);
+
+        var totalQuestions = questionStats.Sum(x => x.Total);
+        var unassignedQuestions = questionStats.FirstOrDefault(x => x.SourceLessonId == null)?.Total ?? 0;
+        var assignedQuestions = Math.Max(0, totalQuestions - unassignedQuestions);
+        var totalPendingDrafts = draftStats.Sum(x => x.Pending);
+
+        var totalLessons = 0;
+        var coveredLessons = 0;
+        var courseItems = new List<AdminQuestionAllocationCourseItem>(courses.Count);
+
+        foreach (var course in courses)
+        {
+            var sectionItems = new List<AdminQuestionAllocationSectionItem>(course.Sections.Count);
+            var courseLessonCount = 0;
+            var courseCoveredCount = 0;
+            var courseTotalQ = 0;
+            var courseActiveQ = 0;
+            var coursePendingDrafts = 0;
+
+            foreach (var section in course.Sections)
+            {
+                var lessonItems = new List<AdminQuestionAllocationLessonItem>(section.Lessons.Count);
+                var secCovered = 0;
+                var secTotalQ = 0;
+                var secActiveQ = 0;
+                var secPending = 0;
+
+                foreach (var lesson in section.Lessons)
+                {
+                    qByLesson.TryGetValue(lesson.LessonId, out var qs);
+                    var pending = dByLesson.GetValueOrDefault(lesson.LessonId, 0);
+
+                    var lTotal = qs?.Total ?? 0;
+                    var lActive = qs?.Active ?? 0;
+                    var lManual = qs?.Manual ?? 0;
+                    var lAi = qs?.Ai ?? 0;
+
+                    if (lActive > 0)
+                    {
+                        secCovered++;
+                    }
+
+                    secTotalQ += lTotal;
+                    secActiveQ += lActive;
+                    secPending += pending;
+
+                    lessonItems.Add(new AdminQuestionAllocationLessonItem
+                    {
+                        LessonId = lesson.LessonId,
+                        Title = lesson.Title,
+                        SortOrder = lesson.SortOrder,
+                        IsActive = lesson.IsActive,
+                        TotalQuestions = lTotal,
+                        ActiveQuestions = lActive,
+                        ManualQuestions = lManual,
+                        AiQuestions = lAi,
+                        PendingDrafts = pending
+                    });
+                }
+
+                courseLessonCount += lessonItems.Count;
+                courseCoveredCount += secCovered;
+                courseTotalQ += secTotalQ;
+                courseActiveQ += secActiveQ;
+                coursePendingDrafts += secPending;
+
+                sectionItems.Add(new AdminQuestionAllocationSectionItem
+                {
+                    SectionId = section.SectionId,
+                    Title = section.Title,
+                    SortOrder = section.SortOrder,
+                    IsActive = section.IsActive,
+                    LessonCount = lessonItems.Count,
+                    CoveredLessonCount = secCovered,
+                    TotalQuestions = secTotalQ,
+                    ActiveQuestions = secActiveQ,
+                    PendingDrafts = secPending,
+                    Lessons = lessonItems
+                });
+            }
+
+            totalLessons += courseLessonCount;
+            coveredLessons += courseCoveredCount;
+
+            courseItems.Add(new AdminQuestionAllocationCourseItem
+            {
+                CourseId = course.CourseId,
+                Title = course.Title,
+                Level = course.Level,
+                Status = course.Status,
+                SectionCount = sectionItems.Count,
+                LessonCount = courseLessonCount,
+                CoveredLessonCount = courseCoveredCount,
+                TotalQuestions = courseTotalQ,
+                ActiveQuestions = courseActiveQ,
+                PendingDrafts = coursePendingDrafts,
+                Sections = sectionItems
+            });
+        }
+
+        return new AdminQuestionAllocationResponse
+        {
+            TotalQuestions = totalQuestions,
+            AssignedQuestions = assignedQuestions,
+            UnassignedQuestions = unassignedQuestions,
+            TotalPendingDrafts = totalPendingDrafts,
+            TotalLessons = totalLessons,
+            CoveredLessons = coveredLessons,
+            Courses = courseItems
+        };
+    }
+
+    public async Task<QuizServiceResult<AdminBulkAssignQuestionsResponse>> BulkAssignQuestionsAsync(
+        AdminBulkAssignQuestionsRequest request,
+        int adminId,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = (request.QuestionIds ?? [])
+            .Where(id => id > 0)
+            .Distinct()
+            .ToList();
+
+        if (ids.Count == 0)
+        {
+            return QuizServiceResult<AdminBulkAssignQuestionsResponse>.BadRequest(
+                "Vui lòng chọn ít nhất 1 câu hỏi hợp lệ để phân bổ.");
+        }
+
+        if (ids.Count > 200)
+        {
+            return QuizServiceResult<AdminBulkAssignQuestionsResponse>.BadRequest(
+                "Chỉ có thể phân bổ tối đa 200 câu hỏi trong một lần thao tác.");
+        }
+
+        Lesson? targetLesson = null;
+        if (request.SourceLessonId.HasValue)
+        {
+            targetLesson = await _dbContext.Lessons
+                .AsNoTracking()
+                .Include(l => l.Section)
+                    .ThenInclude(s => s.Course)
+                .FirstOrDefaultAsync(l => l.LessonId == request.SourceLessonId.Value, cancellationToken);
+
+            if (targetLesson is null)
+            {
+                return QuizServiceResult<AdminBulkAssignQuestionsResponse>.NotFound(
+                    "Không tìm thấy bài học đích để phân bổ câu hỏi.");
+            }
+        }
+
+        var questions = await _dbContext.Questions
+            .Where(q => ids.Contains(q.QuestionId))
+            .ToListAsync(cancellationToken);
+
+        if (questions.Count == 0)
+        {
+            return QuizServiceResult<AdminBulkAssignQuestionsResponse>.NotFound(
+                "Không tìm thấy câu hỏi nào khớp với danh sách đã chọn.");
+        }
+
+        var utcNow = DateTime.UtcNow;
+        foreach (var q in questions)
+        {
+            q.SourceLessonId = targetLesson?.LessonId;
+            q.UpdatedAt = utcNow;
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        await _auditLogService.LogAsync(
+            adminId,
+            "BulkAssignQuestions",
+            "Question",
+            targetLesson?.LessonId,
+            new
+            {
+                QuestionIds = questions.Select(q => q.QuestionId).ToList(),
+                UpdatedCount = questions.Count,
+                TargetLessonId = targetLesson?.LessonId,
+                TargetSectionId = targetLesson?.SectionId,
+                TargetCourseId = targetLesson?.Section?.CourseId
+            },
+            cancellationToken);
+
+        var message = targetLesson is not null
+            ? $"Đã phân bổ {questions.Count} câu hỏi vào bài \"{targetLesson.Title}\" ({targetLesson.Section.Title} · {targetLesson.Section.Course.Title})."
+            : $"Đã gỡ phân bổ bài học cho {questions.Count} câu hỏi.";
+
+        return QuizServiceResult<AdminBulkAssignQuestionsResponse>.Ok(new AdminBulkAssignQuestionsResponse
+        {
+            UpdatedCount = questions.Count,
+            SourceLessonId = targetLesson?.LessonId,
+            SourceLessonTitle = targetLesson?.Title,
+            SourceSectionId = targetLesson?.SectionId,
+            SourceSectionTitle = targetLesson?.Section?.Title,
+            SourceCourseId = targetLesson?.Section?.CourseId,
+            SourceCourseTitle = targetLesson?.Section?.Course?.Title,
+            Message = message
+        });
     }
 
     public async Task<QuestionItemResponse?> GetQuestionByIdAsync(
@@ -301,7 +593,9 @@ public class QuestionBankService : IQuestionBankService
     public async Task<List<AIQuestionDraftItemResponse>> GetDraftsAsync(
         string? reviewStatus,
         int? courseId,
+        int? sectionId,
         int? lessonId,
+        bool unassignedOnly,
         string? topic,
         string? search,
         CancellationToken cancellationToken = default)
@@ -322,14 +616,26 @@ public class QuestionBankService : IQuestionBankService
             query = query.Where(d => d.ReviewStatus == normalized);
         }
 
-        if (courseId.HasValue)
+        if (unassignedOnly)
         {
-            query = query.Where(d => d.SourceLesson != null && d.SourceLesson.Section.CourseId == courseId.Value);
+            query = query.Where(d => d.SourceLessonId == null);
         }
-
-        if (lessonId.HasValue)
+        else
         {
-            query = query.Where(d => d.SourceLessonId == lessonId.Value);
+            if (courseId.HasValue)
+            {
+                query = query.Where(d => d.SourceLesson != null && d.SourceLesson.Section.CourseId == courseId.Value);
+            }
+
+            if (sectionId.HasValue)
+            {
+                query = query.Where(d => d.SourceLesson != null && d.SourceLesson.SectionId == sectionId.Value);
+            }
+
+            if (lessonId.HasValue)
+            {
+                query = query.Where(d => d.SourceLessonId == lessonId.Value);
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(topic))
@@ -673,6 +979,8 @@ public class QuestionBankService : IQuestionBankService
             Explanation = q.Explanation,
             SourceLessonId = q.SourceLessonId,
             SourceLessonTitle = q.SourceLesson?.Title,
+            SourceSectionId = q.SourceLesson?.SectionId,
+            SourceSectionTitle = q.SourceLesson?.Section?.Title,
             SourceCourseId = q.SourceLesson?.Section?.CourseId,
             SourceCourseTitle = q.SourceLesson?.Section?.Course?.Title,
             SourceType = q.SourceType,
@@ -693,6 +1001,8 @@ public class QuestionBankService : IQuestionBankService
             BatchId = d.BatchId,
             SourceLessonId = d.SourceLessonId,
             SourceLessonTitle = d.SourceLesson?.Title,
+            SourceSectionId = d.SourceLesson?.SectionId,
+            SourceSectionTitle = d.SourceLesson?.Section?.Title,
             SourceCourseId = d.SourceLesson?.Section?.CourseId,
             SourceCourseTitle = d.SourceLesson?.Section?.Course?.Title,
             Topic = d.Topic,

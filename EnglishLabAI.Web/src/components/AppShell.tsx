@@ -6,13 +6,17 @@ import { useAuth } from "@/hooks/useAuth";
 import { Footer } from "./Footer";
 import { MascotPreloader } from "./MascotPreloader";
 import { Navbar } from "./Navbar";
+import { StudentRealtimeToaster } from "./StudentRealtimeToaster";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { isLoading } = useAuth();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
-  const isAuthRoute = pathname === "/login" || pathname.startsWith("/register");
+  const isAuthRoute =
+    pathname === "/login" ||
+    pathname.startsWith("/register") ||
+    pathname.startsWith("/forgot-password");
 
   useEffect(() => {
     scrollContainerRef.current?.scrollTo({ top: 0 });
@@ -58,6 +62,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
         <Footer />
       </div>
+
+      {!isAuthRoute && <StudentRealtimeToaster />}
 
       {isLoading && (
         <MascotPreloader

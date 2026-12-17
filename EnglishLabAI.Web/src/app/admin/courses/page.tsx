@@ -46,11 +46,11 @@ function getStatusBadge(status: CourseStatus): {
 } {
   switch (status) {
     case "Published":
-      return { label: "Published · Hiển thị", variant: "emerald" };
+      return { label: "Hiển thị", variant: "emerald" };
     case "Hidden":
-      return { label: "Hidden · Đã ẩn", variant: "neutral" };
+      return { label: "Đã ẩn", variant: "neutral" };
     default:
-      return { label: "Draft · Bản nháp", variant: "amber" };
+      return { label: "Bản nháp", variant: "amber" };
   }
 }
 
@@ -365,25 +365,25 @@ export default function AdminCoursesPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200/80 text-left text-sm">
+          <table className="w-full divide-y divide-slate-200/80 text-left text-sm">
             <thead className="bg-slate-50/75 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-700">
               <tr>
-                <th className="w-12 px-4 py-3 text-center">STT</th>
-                <th className="min-w-[260px] px-4 py-3">Khóa học</th>
-                <th className="whitespace-nowrap px-4 py-3">Chương trình &amp; Trình độ</th>
-                <th className="whitespace-nowrap px-4 py-3 text-right">Học phí</th>
-                <th className="whitespace-nowrap px-4 py-3 text-center">Cấu trúc</th>
-                <th className="whitespace-nowrap px-4 py-3 text-center">Học viên</th>
-                <th className="whitespace-nowrap px-4 py-3 text-center">Trạng thái</th>
-                <th className="whitespace-nowrap px-4 py-3">Ngày tạo</th>
-                <th className="w-20 whitespace-nowrap px-4 py-3 text-center">Thao tác</th>
+                <th className="w-10 px-2.5 py-3 text-center">STT</th>
+                <th className="min-w-[210px] px-2.5 py-3">Khóa học</th>
+                <th className="whitespace-nowrap px-2.5 py-3">Chương trình</th>
+                <th className="whitespace-nowrap px-2.5 py-3 text-right">Học phí</th>
+                <th className="whitespace-nowrap px-2.5 py-3 text-center">Cấu trúc</th>
+                <th className="whitespace-nowrap px-2.5 py-3 text-center">Học viên</th>
+                <th className="whitespace-nowrap px-2.5 py-3 text-center">Trạng thái</th>
+                <th className="whitespace-nowrap px-2.5 py-3">Ngày tạo</th>
+                <th className="w-16 whitespace-nowrap px-2.5 py-3 text-center">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70 text-xs">
               {loading ? (
                 Array.from({ length: 5 }).map((_, idx) => (
                   <tr key={idx}>
-                    <td colSpan={9} className="px-4 py-4">
+                    <td colSpan={9} className="px-3 py-4">
                       <div className="h-5 w-full animate-pulse rounded bg-slate-200/60" />
                     </td>
                   </tr>
@@ -409,24 +409,47 @@ export default function AdminCoursesPage() {
                   const inProgress = course.inProgressCount ?? Math.max(0, enrolled - completed);
                   const statusBadge = getStatusBadge(course.status);
                   const shortDescription = course.description?.trim();
+                  const formattedCreatedAt = formatDateTime(course.createdAt);
+                  const [createdTime, createdDate] = formattedCreatedAt.split(" ");
 
                   return (
-                    <tr key={course.courseId} className="transition-colors hover:bg-slate-50/80">
-                      <td className="px-4 py-4 text-center font-semibold text-slate-500 tabular-nums">
+                    <tr
+                      key={course.courseId}
+                      tabIndex={0}
+                      onClick={(e) => {
+                        const target = e.target as HTMLElement | null;
+                        if (target?.closest("a, button, [role='menu'], [role='menuitem']")) {
+                          return;
+                        }
+                        if (window.getSelection()?.toString().trim()) {
+                          return;
+                        }
+                        router.push(`/admin/courses/${course.courseId}/content`);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget || e.nativeEvent.isComposing) return;
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          router.push(`/admin/courses/${course.courseId}/content`);
+                        }
+                      }}
+                      className="cursor-pointer transition-colors hover:bg-blue-50/35 focus-visible:bg-blue-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700"
+                    >
+                      <td className="px-2.5 py-3.5 text-center font-semibold text-slate-500 tabular-nums">
                         {stt}
                       </td>
 
-                      <td className="max-w-[380px] px-4 py-4">
-                        <div className="flex items-start gap-3">
+                      <td className="max-w-[290px] px-2.5 py-3.5">
+                        <div className="flex items-start gap-2.5">
                           {course.thumbnailUrl ? (
                             <img
                               src={course.thumbnailUrl}
                               alt={course.title}
-                              className="h-12 w-20 shrink-0 rounded-md border border-slate-200 object-cover"
+                              className="h-10 w-14 shrink-0 rounded-md border border-slate-200 object-cover"
                             />
                           ) : (
-                            <div className="flex h-12 w-20 shrink-0 items-center justify-center rounded-md border border-blue-100 bg-blue-700 text-[10px] font-bold text-blue-700">
-                              {course.level}
+                            <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded-md border border-blue-200 bg-blue-50 px-1 text-center text-[10px] font-bold leading-tight text-blue-700">
+                              <span className="truncate">{course.level}</span>
                             </div>
                           )}
                           <div className="min-w-0 flex-1">
@@ -438,7 +461,7 @@ export default function AdminCoursesPage() {
                               {course.title}
                             </Link>
                             <p
-                              className={`mt-1 line-clamp-2 text-xs leading-relaxed ${shortDescription ? "text-slate-500" : "italic text-slate-400"
+                              className={`mt-0.5 line-clamp-2 text-xs leading-snug ${shortDescription ? "text-slate-500" : "italic text-slate-400"
                                 }`}
                               title={shortDescription || undefined}
                             >
@@ -448,47 +471,72 @@ export default function AdminCoursesPage() {
                         </div>
                       </td>
 
-                      <td className="whitespace-nowrap px-4 py-4">
+                      <td className="whitespace-nowrap px-2.5 py-3.5">
                         <div className="flex flex-col items-start gap-1">
                           {course.programName && (
-                            <AdminBadge variant="amber">{course.programName}</AdminBadge>
+                            <AdminBadge variant="amber" className="max-w-[130px] truncate">
+                              {course.programName}
+                            </AdminBadge>
                           )}
                           <AdminBadge variant="indigo">{course.level}</AdminBadge>
                         </div>
                       </td>
 
-                      <td className="whitespace-nowrap px-4 py-4 text-right font-semibold text-slate-900 tabular-nums">
+                      <td className="whitespace-nowrap px-2.5 py-3.5 text-right font-semibold text-slate-900 tabular-nums">
                         {formatCurrencyVnd(course.price)}
                       </td>
 
-                      <td className="whitespace-nowrap px-4 py-4 text-center text-slate-600 tabular-nums">
-                        <span className="font-semibold text-slate-800">{course.sectionCount}</span> chương
-                        <span className="mx-1 text-slate-300">·</span>
-                        <span className="font-semibold text-slate-800">{course.lessonCount}</span> bài
+                      <td className="whitespace-nowrap px-2.5 py-3.5 text-center text-slate-600 tabular-nums">
+                        <div className="flex flex-col items-center leading-tight">
+                          <span>
+                            <strong className="font-semibold text-slate-800">{course.sectionCount}</strong> chương
+                          </span>
+                          <span className="mt-0.5">
+                            <strong className="font-semibold text-slate-800">{course.lessonCount}</strong> bài
+                          </span>
+                        </div>
                       </td>
 
-                      <td className="whitespace-nowrap px-4 py-4 text-center">
-                        {enrolled > 0 ? (
-                          <div className="inline-flex flex-col items-center gap-1">
-                            <AdminBadge variant="amber">{inProgress} đang học</AdminBadge>
-                            <AdminBadge variant="emerald">{completed} hoàn thành</AdminBadge>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">Chưa có HV</span>
-                        )}
+                      <td className="whitespace-nowrap px-2.5 py-3.5 text-center">
+                        <Link
+                          href={`/admin/courses/${course.courseId}/content?tab=students`}
+                          title="Mở quản lý học viên & thông báo của khóa học này"
+                          className="inline-flex flex-col items-center gap-1 rounded-md px-1.5 py-1 transition hover:bg-blue-50/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                        >
+                          {enrolled > 0 ? (
+                            <>
+                              <AdminBadge variant="amber">{inProgress} đang học</AdminBadge>
+                              <AdminBadge variant="emerald">{completed} hoàn thành</AdminBadge>
+                            </>
+                          ) : (
+                            <span className="text-xs font-medium text-slate-500 underline-offset-2 hover:text-blue-700 hover:underline">
+                              0 học viên
+                            </span>
+                          )}
+                        </Link>
                       </td>
 
-                      <td className="whitespace-nowrap px-4 py-4 text-center">
+                      <td className="whitespace-nowrap px-2.5 py-3.5 text-center">
                         <AdminBadge variant={statusBadge.variant} dot className="whitespace-nowrap">
                           {statusBadge.label}
                         </AdminBadge>
                       </td>
 
-                      <td className="whitespace-nowrap px-4 py-4 text-slate-600 tabular-nums">
-                        {formatDateTime(course.createdAt)}
+                      <td className="whitespace-nowrap px-2.5 py-3.5 text-slate-700 tabular-nums">
+                        {createdDate ? (
+                          <div className="leading-tight">
+                            <p className="font-medium text-slate-800">{createdDate}</p>
+                            <p className="mt-0.5 text-[11px] text-slate-500">{createdTime}</p>
+                          </div>
+                        ) : (
+                          formattedCreatedAt
+                        )}
                       </td>
 
-                      <td className="px-4 py-4 text-center">
+                      <td
+                        className="px-2.5 py-3.5 text-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <AdminRowActionMenu
                           ariaLabel={`Thao tác với khóa học ${course.title}`}
                           disabled={busyId === course.courseId}
@@ -525,6 +573,15 @@ export default function AdminCoursesPage() {
                               >
                                 <IconBookOpen className="h-3.5 w-3.5 shrink-0" />
                                 <span>Quản lý chương và bài học</span>
+                              </Link>
+
+                              <Link
+                                href={`/admin/courses/${course.courseId}/content?tab=students`}
+                                role="menuitem"
+                                onClick={close}
+                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 font-medium text-blue-700 transition hover:bg-blue-50"
+                              >
+                                <span>Học viên &amp; Thông báo ({enrolled})</span>
                               </Link>
 
                               <button

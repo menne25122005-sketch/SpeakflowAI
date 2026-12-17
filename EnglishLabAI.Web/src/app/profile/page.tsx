@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
+import { PasswordInput } from "@/components/PasswordInput";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { useAuth } from "@/hooks/useAuth";
 import { formatDateTime, parseApiError } from "@/lib/format";
@@ -223,13 +224,13 @@ function ProfileContent() {
                 <label htmlFor="current-password" className="mb-1 block text-xs font-medium text-slate-900">
                   Mật khẩu hiện tại *
                 </label>
-                <input
+                <PasswordInput
                   id="current-password"
-                  type="password"
                   required
+                  autoComplete="current-password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="liquid-glass-input h-10 w-full rounded-md px-3 text-sm text-slate-900 transition-colors focus:outline-none"
+                  placeholder="Nhập mật khẩu hiện tại"
                 />
               </div>
 
@@ -237,16 +238,15 @@ function ProfileContent() {
                 <label htmlFor="new-password" className="mb-1 block text-xs font-medium text-slate-900">
                   Mật khẩu mới *
                 </label>
-                <input
+                <PasswordInput
                   id="new-password"
-                  type="password"
                   required
                   minLength={6}
                   maxLength={100}
+                  autoComplete="new-password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Tối thiểu 6 ký tự"
-                  className="liquid-glass-input h-10 w-full rounded-md px-3 text-sm text-slate-900 placeholder:text-slate-600 transition-colors focus:outline-none"
                 />
               </div>
 
@@ -254,15 +254,14 @@ function ProfileContent() {
                 <label htmlFor="confirm-new-password" className="mb-1 block text-xs font-medium text-slate-900">
                   Xác nhận mật khẩu mới *
                 </label>
-                <input
+                <PasswordInput
                   id="confirm-new-password"
-                  type="password"
                   required
                   minLength={6}
+                  autoComplete="new-password"
                   value={confirmNewPassword}
                   onChange={(e) => setConfirmNewPassword(e.target.value)}
                   placeholder="Nhập lại mật khẩu mới"
-                  className="liquid-glass-input h-10 w-full rounded-md px-3 text-sm text-slate-900 placeholder:text-slate-600 transition-colors focus:outline-none"
                 />
               </div>
 

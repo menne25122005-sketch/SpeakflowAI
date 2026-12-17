@@ -12,6 +12,8 @@ public class QuestionItemResponse
     public string? Explanation { get; set; }
     public int? SourceLessonId { get; set; }
     public string? SourceLessonTitle { get; set; }
+    public int? SourceSectionId { get; set; }
+    public string? SourceSectionTitle { get; set; }
     public int? SourceCourseId { get; set; }
     public string? SourceCourseTitle { get; set; }
     public string SourceType { get; set; } = "Manual";
@@ -53,6 +55,8 @@ public class AIQuestionDraftItemResponse
     public Guid BatchId { get; set; }
     public int? SourceLessonId { get; set; }
     public string? SourceLessonTitle { get; set; }
+    public int? SourceSectionId { get; set; }
+    public string? SourceSectionTitle { get; set; }
     public int? SourceCourseId { get; set; }
     public string? SourceCourseTitle { get; set; }
     public string Topic { get; set; } = string.Empty;
@@ -137,4 +141,82 @@ public class AdminGeminiConnectionTestResponse : AdminGeminiConfigStatusResponse
     public string Message { get; set; } = string.Empty;
     public string? SampleReply { get; set; }
     public DateTime CheckedAtUtc { get; set; }
+}
+
+// ============================================================================
+// QUESTION ALLOCATION TREE (KHÓA HỌC -> CHƯƠNG -> BÀI HỌC) & BULK ASSIGN
+// ============================================================================
+
+public class AdminQuestionAllocationLessonItem
+{
+    public int LessonId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
+    public bool IsActive { get; set; }
+    public int TotalQuestions { get; set; }
+    public int ActiveQuestions { get; set; }
+    public int ManualQuestions { get; set; }
+    public int AiQuestions { get; set; }
+    public int PendingDrafts { get; set; }
+}
+
+public class AdminQuestionAllocationSectionItem
+{
+    public int SectionId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
+    public bool IsActive { get; set; }
+    public int LessonCount { get; set; }
+    public int CoveredLessonCount { get; set; }
+    public int TotalQuestions { get; set; }
+    public int ActiveQuestions { get; set; }
+    public int PendingDrafts { get; set; }
+    public List<AdminQuestionAllocationLessonItem> Lessons { get; set; } = new();
+}
+
+public class AdminQuestionAllocationCourseItem
+{
+    public int CourseId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string Level { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public int SectionCount { get; set; }
+    public int LessonCount { get; set; }
+    public int CoveredLessonCount { get; set; }
+    public int TotalQuestions { get; set; }
+    public int ActiveQuestions { get; set; }
+    public int PendingDrafts { get; set; }
+    public List<AdminQuestionAllocationSectionItem> Sections { get; set; } = new();
+}
+
+public class AdminQuestionAllocationResponse
+{
+    public int TotalQuestions { get; set; }
+    public int AssignedQuestions { get; set; }
+    public int UnassignedQuestions { get; set; }
+    public int TotalPendingDrafts { get; set; }
+    public int TotalLessons { get; set; }
+    public int CoveredLessons { get; set; }
+    public List<AdminQuestionAllocationCourseItem> Courses { get; set; } = new();
+}
+
+public class AdminBulkAssignQuestionsRequest
+{
+    [Required(ErrorMessage = "Vui lòng chọn ít nhất 1 câu hỏi cần phân bổ.")]
+    [MinLength(1, ErrorMessage = "Vui lòng chọn ít nhất 1 câu hỏi cần phân bổ.")]
+    public List<int> QuestionIds { get; set; } = new();
+
+    public int? SourceLessonId { get; set; }
+}
+
+public class AdminBulkAssignQuestionsResponse
+{
+    public int UpdatedCount { get; set; }
+    public int? SourceLessonId { get; set; }
+    public string? SourceLessonTitle { get; set; }
+    public int? SourceSectionId { get; set; }
+    public string? SourceSectionTitle { get; set; }
+    public int? SourceCourseId { get; set; }
+    public string? SourceCourseTitle { get; set; }
+    public string Message { get; set; } = string.Empty;
 }

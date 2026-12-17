@@ -32,17 +32,20 @@ public class CourseService : ICourseService
     private readonly ITransactionExecutor _transactionExecutor;
     private readonly IFileStorageService _fileStorage;
     private readonly IAuditLogService _auditLog;
+    private readonly ICertificateTemplateStore _certificateTemplateStore;
 
     public CourseService(
         ApplicationDbContext dbContext,
         ITransactionExecutor transactionExecutor,
         IFileStorageService fileStorage,
-        IAuditLogService auditLog)
+        IAuditLogService auditLog,
+        ICertificateTemplateStore certificateTemplateStore)
     {
         _dbContext = dbContext;
         _transactionExecutor = transactionExecutor;
         _fileStorage = fileStorage;
         _auditLog = auditLog;
+        _certificateTemplateStore = certificateTemplateStore;
     }
 
     // =========================================================================
@@ -803,6 +806,14 @@ public class CourseService : ICourseService
                 ClonedLessonCount = clonedLessonCount
             });
         }, cancellationToken: cancellationToken);
+
+        if (clonedResult.Succeeded && clonedResult.Data is not null)
+        {
+            await _certificateTemplateStore.CloneCourseConfigAsync(
+                courseId,
+                clonedResult.Data.CourseId,
+                cancellationToken);
+        }
 
         return clonedResult;
     }
@@ -2157,6 +2168,9 @@ public class CourseService : ICourseService
             .AsNoTracking()
             .AnyAsync(q => q.CourseId == courseId && q.Status == "Published", cancellationToken);
 
+        var (templateText, hasCourseOverride) = await _certificateTemplateStore.GetForCourseAsync(courseId, cancellationToken);
+        var resolvedSignerName = ResolveEffectiveSignerName(course.CertificateSignerName, templateText.SignerName, hasCourseOverride);
+
         return new AdminCourseCertificateConfigResponse
         {
             CourseId = course.CourseId,
@@ -2169,7 +2183,14 @@ public class CourseService : ICourseService
             RequireFinalQuizPass = course.RequireFinalQuizPass,
             CertificateTitle = course.CertificateTitle,
             CertificateTemplateUrl = course.CertificateTemplateUrl,
-            CertificateSignerName = course.CertificateSignerName
+            CertificateSignerName = resolvedSignerName,
+            HeadingEn = templateText.HeadingEn,
+            HeadingVi = templateText.HeadingVi,
+            IntroText = templateText.IntroText,
+            CompletionText = templateText.CompletionText,
+            SignerName = resolvedSignerName,
+            SignerTitle = templateText.SignerTitle,
+            ShowQrCode = templateText.ShowQrCode
         };
     }
 
@@ -2186,6 +2207,19 @@ public class CourseService : ICourseService
         }
 
         string? oldTemplateToDelete = null;
+        var (currentTemplate, _) = await _certificateTemplateStore.GetForCourseAsync(courseId, cancellationToken);
+        var requestedSignerName = NormalizeOptional(request.SignerName) ?? NormalizeOptional(request.CertificateSignerName);
+
+        var nextTemplate = new CertificateTemplateTextConfig
+        {
+            HeadingEn = NormalizeOptional(request.HeadingEn) ?? currentTemplate.HeadingEn,
+            HeadingVi = NormalizeOptional(request.HeadingVi) ?? currentTemplate.HeadingVi,
+            IntroText = NormalizeOptional(request.IntroText) ?? currentTemplate.IntroText,
+            CompletionText = NormalizeOptional(request.CompletionText) ?? currentTemplate.CompletionText,
+            SignerName = requestedSignerName ?? currentTemplate.SignerName,
+            SignerTitle = NormalizeOptional(request.SignerTitle) ?? currentTemplate.SignerTitle,
+            ShowQrCode = request.ShowQrCode ?? currentTemplate.ShowQrCode
+        };
 
         var txResult = await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
         {
@@ -2210,7 +2244,7 @@ public class CourseService : ICourseService
             course.RequireFinalQuizPass = request.RequireFinalQuizPass;
             course.CertificateTitle = NormalizeOptional(request.CertificateTitle);
             course.CertificateTemplateUrl = nextTemplateUrl;
-            course.CertificateSignerName = NormalizeOptional(request.CertificateSignerName);
+            course.CertificateSignerName = nextTemplate.SignerName;
             course.UpdatedAt = DateTime.UtcNow;
 
             await _dbContext.SaveChangesAsync(ct);
@@ -2227,7 +2261,14 @@ public class CourseService : ICourseService
                     course.RequireFinalQuizPass,
                     course.CertificateTitle,
                     course.CertificateTemplateUrl,
-                    course.CertificateSignerName
+                    course.CertificateSignerName,
+                    nextTemplate.HeadingEn,
+                    nextTemplate.HeadingVi,
+                    nextTemplate.IntroText,
+                    nextTemplate.CompletionText,
+                    nextTemplate.SignerName,
+                    nextTemplate.SignerTitle,
+                    nextTemplate.ShowQrCode
                 },
                 ct);
 
@@ -2241,6 +2282,8 @@ public class CourseService : ICourseService
                 : QuizServiceResult<AdminCourseCertificateConfigResponse>.BadRequest(txResult.ErrorMessage ?? "Không thể cập nhật cấu hình chứng chỉ.");
         }
 
+        await _certificateTemplateStore.SaveForCourseAsync(courseId, nextTemplate, cancellationToken);
+
         if (!string.IsNullOrWhiteSpace(oldTemplateToDelete))
         {
             await DeleteLocalFilesIfUnreferencedAsync([oldTemplateToDelete], cancellationToken);
@@ -2250,6 +2293,69 @@ public class CourseService : ICourseService
         return updated is null
             ? QuizServiceResult<AdminCourseCertificateConfigResponse>.NotFound("Không tìm thấy khóa học.")
             : QuizServiceResult<AdminCourseCertificateConfigResponse>.Ok(updated);
+    }
+
+    public async Task<QuizServiceResult<AdminCourseCertificateConfigResponse>> ResetCourseCertificateTemplateTextAsync(
+        int courseId,
+        int adminId,
+        CancellationToken cancellationToken = default)
+    {
+        var course = await _dbContext.Courses
+            .FirstOrDefaultAsync(c => c.CourseId == courseId, cancellationToken);
+
+        if (course is null)
+        {
+            return QuizServiceResult<AdminCourseCertificateConfigResponse>.NotFound("Không tìm thấy khóa học.");
+        }
+
+        var defaults = await _certificateTemplateStore.ResetForCourseAsync(courseId, cancellationToken);
+        course.CertificateSignerName = defaults.SignerName;
+        course.UpdatedAt = DateTime.UtcNow;
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        await _auditLog.LogAsync(
+            adminId,
+            "ResetCertificateTemplateText",
+            "Course",
+            course.CourseId,
+            new
+            {
+                defaults.HeadingEn,
+                defaults.HeadingVi,
+                defaults.IntroText,
+                defaults.CompletionText,
+                defaults.SignerName,
+                defaults.SignerTitle,
+                defaults.ShowQrCode
+            },
+            cancellationToken);
+
+        var updated = await GetCourseCertificateConfigAsync(courseId, cancellationToken);
+        return updated is null
+            ? QuizServiceResult<AdminCourseCertificateConfigResponse>.NotFound("Không tìm thấy khóa học.")
+            : QuizServiceResult<AdminCourseCertificateConfigResponse>.Ok(updated);
+    }
+
+    private static string ResolveEffectiveSignerName(string? courseSignerName, string templateSignerName, bool hasCourseOverride)
+    {
+        if (hasCourseOverride && !string.IsNullOrWhiteSpace(templateSignerName))
+        {
+            return templateSignerName.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(courseSignerName))
+        {
+            var trimmed = courseSignerName.Trim();
+            if (!string.Equals(trimmed, "Giám đốc Đào tạo English Lab AI", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(trimmed, "Giám đốc Đào tạo SpeakFlow AI", StringComparison.OrdinalIgnoreCase))
+            {
+                return trimmed;
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(templateSignerName)
+            ? CertificateTemplateTextConfig.DefaultSignerName
+            : templateSignerName.Trim();
     }
 
     public async Task<QuizServiceResult<AdminUploadCertificateTemplateResponse>> UploadCourseCertificateTemplateAsync(

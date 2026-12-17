@@ -224,6 +224,13 @@ export default function CertificateDetailPage() {
         certificateTemplateUrl={certificate.certificateTemplateUrl}
         certificateSignerName={certificate.certificateSignerName}
         platformName={certificate.platformName}
+        headingEn={certificate.headingEn}
+        headingVi={certificate.headingVi}
+        introText={certificate.introText}
+        completionText={certificate.completionText}
+        signerName={certificate.signerName}
+        signerTitle={certificate.signerTitle}
+        showQrCode={certificate.showQrCode ?? true}
       />
     </div>
   );

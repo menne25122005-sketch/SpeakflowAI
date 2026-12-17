@@ -1,10 +1,12 @@
 import type {
   AuthTokenResponse,
   ChangePasswordRequest,
+  ForgotPasswordRequest,
   LoginRequest,
   MessageResponse,
   ProfileResponse,
   RegisterRequest,
+  ResetPasswordRequest,
   SendRegisterOtpRequest,
   SendRegisterOtpResponse,
   UpdateProfileRequest,
@@ -17,6 +19,18 @@ const AUTH_BASE = "/api/v1/auth";
 export const authService = {
   sendRegisterOtp(payload: SendRegisterOtpRequest): Promise<SendRegisterOtpResponse> {
     return apiClient.post<SendRegisterOtpResponse>(`${AUTH_BASE}/send-register-otp`, payload, {
+      skipAuthHeader: true,
+    });
+  },
+
+  sendForgotPasswordOtp(payload: ForgotPasswordRequest): Promise<SendRegisterOtpResponse> {
+    return apiClient.post<SendRegisterOtpResponse>(`${AUTH_BASE}/forgot-password`, payload, {
+      skipAuthHeader: true,
+    });
+  },
+
+  resetPassword(payload: ResetPasswordRequest): Promise<MessageResponse> {
+    return apiClient.post<MessageResponse>(`${AUTH_BASE}/reset-password`, payload, {
       skipAuthHeader: true,
     });
   },

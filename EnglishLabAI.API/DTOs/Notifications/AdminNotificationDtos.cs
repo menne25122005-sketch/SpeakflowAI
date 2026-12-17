@@ -1,0 +1,62 @@
+namespace EnglishLabAI.DTOs.Notifications;
+
+public static class AdminNotificationTypes
+{
+    public const string EnrollmentActivated = "ENROLLMENT_ACTIVATED";
+    public const string OrderCreated = "ORDER_CREATED";
+    public const string OrderPaid = "ORDER_PAID";
+    public const string CertificateIssued = "CERTIFICATE_ISSUED";
+    public const string CourseAnnouncement = "COURSE_ANNOUNCEMENT";
+}
+
+public class RealtimeNotificationDto
+{
+    public string Id { get; set; } = string.Empty;
+    public string Type { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public string StudentName { get; set; } = string.Empty;
+    public string StudentEmail { get; set; } = string.Empty;
+    public string? OrderCode { get; set; }
+    public decimal? Amount { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public string TargetUrl { get; set; } = string.Empty;
+}
+
+public class AdminNotificationItemResponse
+{
+    public string Id { get; set; } = string.Empty;
+    public string Type { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public string StudentName { get; set; } = string.Empty;
+    public string StudentEmail { get; set; } = string.Empty;
+    public string? OrderCode { get; set; }
+    public decimal? Amount { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public bool IsRead { get; set; }
+    public string TargetUrl { get; set; } = string.Empty;
+}
+
+public class AdminNotificationListResponse
+{
+    public int UnreadCount { get; set; }
+    public int TotalCount { get; set; }
+    public DateTime? LastReadAtUtc { get; set; }
+    public List<AdminNotificationItemResponse> Items { get; set; } = [];
+}
+
+public class MarkAdminNotificationsReadRequest
+{
+    public DateTime? UpToUtc { get; set; }
+}
+
+public class MarkAdminNotificationsReadResponse
+{
+    public DateTime LastReadAtUtc { get; set; }
+    public string Message { get; set; } = string.Empty;
+}

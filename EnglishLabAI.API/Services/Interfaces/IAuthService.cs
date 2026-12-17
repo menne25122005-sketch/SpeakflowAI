@@ -28,6 +28,8 @@ public record SendOtpResult(
 public interface IAuthService
 {
     Task<SendOtpResult> SendRegistrationOtpAsync(SendRegisterOtpRequest request, CancellationToken cancellationToken = default);
+    Task<SendOtpResult> SendPasswordResetOtpAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default);
+    Task<ServiceResult> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default);
     Task<AuthResult> RegisterStudentAsync(RegisterRequest request, CancellationToken cancellationToken = default);
     Task<AuthResult> ValidateLoginAsync(string email, string password, CancellationToken cancellationToken = default);
     Task<bool> IsUserActiveAsync(int userId, CancellationToken cancellationToken = default);

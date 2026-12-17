@@ -180,6 +180,26 @@ public class AdminCoursesController : ControllerBase
         return Ok(result.Data);
     }
 
+    [HttpPost("{courseId:int}/certificate-config/reset-text")]
+    [ProducesResponseType(typeof(AdminCourseCertificateConfigResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ResetCertificateTemplateText(
+        int courseId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _courseService.ResetCourseCertificateTemplateTextAsync(
+            courseId,
+            User.GetRequiredUserId(),
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            return MapServiceFailure("Không thể khôi phục câu chữ phôi chứng chỉ mặc định", result.ErrorMessage);
+        }
+
+        return Ok(result.Data);
+    }
+
     [HttpPost("{courseId:int}/certificate-template")]
     [RequestSizeLimit(10L * 1024 * 1024)]
     [ProducesResponseType(typeof(AdminUploadCertificateTemplateResponse), StatusCodes.Status200OK)]

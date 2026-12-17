@@ -37,6 +37,10 @@ public interface ICourseService
         IFormFile file,
         int adminId,
         CancellationToken cancellationToken = default);
+    Task<QuizServiceResult<AdminCourseCertificateConfigResponse>> ResetCourseCertificateTemplateTextAsync(
+        int courseId,
+        int adminId,
+        CancellationToken cancellationToken = default);
 
     // Admin - Course Content (Sections, Lessons, Resources)
     Task<AdminCourseContentResponse?> GetCourseContentAsync(int courseId, CancellationToken cancellationToken = default);

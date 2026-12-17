@@ -236,6 +236,30 @@
   }
 }
 
+@keyframes bell-ring {
+  0% {
+    transform: rotate(0deg);
+  }
+  15% {
+    transform: rotate(14deg);
+  }
+  30% {
+    transform: rotate(-12deg);
+  }
+  45% {
+    transform: rotate(10deg);
+  }
+  60% {
+    transform: rotate(-8deg);
+  }
+  75% {
+    transform: rotate(4deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
 .animate-mascot-float {
   animation: mascot-float 2.2s ease-in-out infinite;
 }
@@ -244,9 +268,15 @@
   animation: preloader-bar 1.3s ease-in-out infinite;
 }
 
+.animate-bell-ring {
+  transform-origin: top center;
+  animation: bell-ring 0.9s ease-in-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-mascot-float,
-  .animate-preloader-bar {
+  .animate-preloader-bar,
+  .animate-bell-ring {
     animation: none;
   }
 }

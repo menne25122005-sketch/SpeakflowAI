@@ -1,0 +1,12 @@
+﻿{
+  "defaultTemplate": {
+    "headingEn": "CERTIFICATE OF COMPLETION",
+    "headingVi": "CH\u1EE8NG NH\u1EACN HO\u00C0N TH\u00C0NH KH\u00D3A H\u1ECCC",
+    "introText": "Tr\u00E2n tr\u1ECDng ch\u1EE9ng nh\u1EADn h\u1ECDc vi\u00EAn",
+    "completionText": "\u0110\u00E3 ho\u00E0n th\u00E0nh xu\u1EA5t s\u1EAFc ch\u01B0\u01A1ng tr\u00ECnh \u0111\u00E0o t\u1EA1o tr\u1EF1c tuy\u1EBFn c\u1EE7a kh\u00F3a h\u1ECDc",
+    "signerName": "TS. L\u00EA Quang Huy",
+    "signerTitle": "GI\u00C1M \u0110\u1ED0C \u0110\u00C0O T\u1EA0O \u00B7 ENGLISH LAB AI",
+    "showQrCode": true
+  },
+  "courses": {}
+}

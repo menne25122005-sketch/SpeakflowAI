@@ -149,6 +149,13 @@ export interface AdminCourseCertificateConfigResponse {
   certificateTitle: string | null;
   certificateTemplateUrl: string | null;
   certificateSignerName: string | null;
+  headingEn: string;
+  headingVi: string;
+  introText: string;
+  completionText: string;
+  signerName: string;
+  signerTitle: string;
+  showQrCode: boolean;
 }
 
 export interface AdminUpdateCourseCertificateConfigRequest {
@@ -158,6 +165,13 @@ export interface AdminUpdateCourseCertificateConfigRequest {
   certificateTitle: string | null;
   certificateTemplateUrl: string | null;
   certificateSignerName: string | null;
+  headingEn?: string | null;
+  headingVi?: string | null;
+  introText?: string | null;
+  completionText?: string | null;
+  signerName?: string | null;
+  signerTitle?: string | null;
+  showQrCode?: boolean;
 }
 
 export interface AdminUploadCertificateTemplateResponse {
@@ -313,4 +327,89 @@ export interface AdminCreateResourceRequest {
 export interface AdminCreateResourceResponse {
   resourceId: number;
   lessonId: number;
+}
+
+export type EnrollmentStatus = "Active" | "Pending" | "Revoked" | "Expired";
+
+export type CourseProgressFilter = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
+
+export type CourseAnnouncementAudience = "ALL_ACTIVE" | "UNDER_50_PERCENT" | "COMPLETED";
+
+export interface AdminCourseEnrollmentKpi {
+  totalEnrolled: number;
+  activeCount: number;
+  completedCount: number;
+  revokedOrInactiveCount: number;
+  averageProgressPercent: number;
+  under50ActiveCount: number;
+}
+
+export interface AdminCourseEnrollmentItem {
+  enrollmentId: number;
+  userId: number;
+  studentName: string;
+  studentEmail: string;
+  orderCode?: string | null;
+  orderStatus?: string | null;
+  enrollmentStatus: EnrollmentStatus;
+  activatedAt?: string | null;
+  createdAt: string;
+  completedLessons: number;
+  totalLessons: number;
+  progressPercent: number;
+  lastAccessedAt?: string | null;
+}
+
+export interface AdminCourseEnrollmentListResponse {
+  courseId: number;
+  courseTitle: string;
+  kpi: AdminCourseEnrollmentKpi;
+  page: number;
+  pageSize: number;
+  totalFilteredCount: number;
+  totalPages: number;
+  items: AdminCourseEnrollmentItem[];
+}
+
+export interface AdminUpdateEnrollmentStatusRequest {
+  status: EnrollmentStatus;
+  reason?: string | null;
+}
+
+export interface AdminUpdateEnrollmentStatusResponse {
+  enrollmentId: number;
+  enrollmentStatus: EnrollmentStatus;
+  activatedAt?: string | null;
+  message: string;
+}
+
+export interface AdminResendEnrollmentEmailResponse {
+  succeeded: boolean;
+  usedDevFallback: boolean;
+  recipientEmail: string;
+  message: string;
+}
+
+export interface AdminCourseAnnouncementItem {
+  id: string;
+  courseId: number;
+  title: string;
+  message: string;
+  audience: CourseAnnouncementAudience;
+  recipientCount: number;
+  sentSuccessCount: number;
+  sentBy: string;
+  sentAt: string;
+}
+
+export interface AdminCreateCourseAnnouncementRequest {
+  title: string;
+  message: string;
+  audience: CourseAnnouncementAudience;
+}
+
+export interface AdminSendCourseAnnouncementResponse {
+  announcement: AdminCourseAnnouncementItem;
+  failedCount: number;
+  message: string;
 }

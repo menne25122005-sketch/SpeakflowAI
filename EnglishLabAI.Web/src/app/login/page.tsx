@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import { MascotPreloader } from "@/components/MascotPreloader";
+import { PasswordInput } from "@/components/PasswordInput";
 import { useAuth } from "@/hooks/useAuth";
 import { parseApiError } from "@/lib/format";
 
@@ -13,7 +14,10 @@ function LoginFormContent() {
   const searchParams = useSearchParams();
   const { user, isAuthenticated, isLoading, login } = useAuth();
 
-  const [email, setEmail] = useState("");
+  const initialEmail = searchParams.get("email") ?? "";
+  const resetSucceeded = searchParams.get("reset") === "1";
+
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorInfo, setErrorInfo] = useState<{ message: string; details: string[] } | null>(null);
@@ -58,10 +62,11 @@ function LoginFormContent() {
     <div className="w-full max-w-[380px]">
       <div className="liquid-glass-auth rounded-lg p-5 sm:p-6">
         <div className="mb-4 flex flex-col items-center text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/logo_text.png?v=2"
             alt="English Lab AI"
-            className="mb-3 h-11 w-auto max-w-[230px] object-contain sm:h-12"
+            className="mb-3 h-11 w-auto max-w-[230px] object-contain mix-blend-multiply sm:h-12"
           />
           <h1 className="font-heading text-[22px] leading-[1.3] font-semibold text-slate-900">
             Đăng nhập tài khoản
@@ -70,6 +75,14 @@ function LoginFormContent() {
             Tiếp tục lộ trình học tiếng Anh và theo dõi tiến độ của bạn.
           </p>
         </div>
+
+        {resetSucceeded && !errorInfo && (
+          <AlertMessage
+            variant="success"
+            message="Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới."
+            className="mb-3.5"
+          />
+        )}
 
         {errorInfo && (
           <AlertMessage
@@ -89,28 +102,39 @@ function LoginFormContent() {
               id="email"
               type="email"
               required
-              autoFocus
+              autoFocus={!initialEmail}
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="hocvien@example.com"
-              className="liquid-glass-input h-9.5 w-full rounded-md px-3 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
+              placeholder="hocvien@gmail.com"
+              className="liquid-glass-input h-10 w-full rounded-md px-3 text-sm text-slate-900 placeholder:text-slate-500 transition-all duration-150 focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="mb-1 block text-[13px] font-medium text-slate-900">
-              Mật khẩu
-            </label>
-            <input
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label htmlFor="password" className="block text-[13px] font-medium text-slate-900">
+                Mật khẩu
+              </label>
+              <Link
+                href={
+                  email.trim()
+                    ? `/forgot-password?email=${encodeURIComponent(email.trim())}`
+                    : "/forgot-password"
+                }
+                className="text-xs font-medium text-blue-700 transition-colors hover:text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+              >
+                Quên mật khẩu?
+              </Link>
+            </div>
+            <PasswordInput
               id="password"
-              type="password"
               required
+              autoFocus={Boolean(initialEmail)}
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Nhập mật khẩu..."
-              className="liquid-glass-input h-9.5 w-full rounded-md px-3 text-sm text-slate-900 placeholder:text-slate-600 transition-all duration-150 focus:outline-none"
             />
           </div>
 

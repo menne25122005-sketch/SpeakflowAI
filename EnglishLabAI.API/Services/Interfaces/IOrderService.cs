@@ -9,8 +9,10 @@ public interface IOrderService
         CreateOrderRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<List<OrderListItemResponse>> GetMyOrdersAsync(
+    Task<MyOrderListResponse> GetMyOrdersAsync(
         int userId,
+        string? status = null,
+        string? search = null,
         CancellationToken cancellationToken = default);
 
     Task<QuizServiceResult<OrderDetailResponse>> GetOrderDetailAsync(
@@ -24,6 +26,12 @@ public interface IOrderService
         int userId,
         bool isAdmin,
         SimulatePaymentRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<QuizServiceResult<OrderDetailResponse>> CancelOrderAsync(
+        int orderId,
+        int userId,
+        CancelOrderRequest? request,
         CancellationToken cancellationToken = default);
 
     Task<AdminOrderListResponse> GetOrdersForAdminAsync(

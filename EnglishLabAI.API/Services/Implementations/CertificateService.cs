@@ -5,6 +5,7 @@ using System.Text.Json;
 using EnglishLabAI.Common;
 using EnglishLabAI.Data;
 using EnglishLabAI.DTOs.Certificates;
+using EnglishLabAI.DTOs.Notifications;
 using EnglishLabAI.Entities;
 using EnglishLabAI.Services.Interfaces;
 using EnglishLabAI.Services.Transactions;
@@ -15,23 +16,31 @@ namespace EnglishLabAI.Services.Implementations;
 public class CertificateService : ICertificateService
 {
     private const string PlatformBrandName = "English Lab AI";
-    private const string DefaultSignerName = "Giám đốc Đào tạo English Lab AI";
     private const string CodeRandomAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     private readonly ApplicationDbContext _dbContext;
     private readonly ITransactionExecutor _transactionExecutor;
     private readonly IAuditLogService _auditLogService;
+    private readonly ICertificateTemplateStore _certificateTemplateStore;
+    private readonly IEmailService _emailService;
+    private readonly IRealtimeNotificationService _realtimeNotificationService;
     private readonly ILogger<CertificateService> _logger;
 
     public CertificateService(
         ApplicationDbContext dbContext,
         ITransactionExecutor transactionExecutor,
         IAuditLogService auditLogService,
+        ICertificateTemplateStore certificateTemplateStore,
+        IEmailService emailService,
+        IRealtimeNotificationService realtimeNotificationService,
         ILogger<CertificateService> logger)
     {
         _dbContext = dbContext;
         _transactionExecutor = transactionExecutor;
         _auditLogService = auditLogService;
+        _certificateTemplateStore = certificateTemplateStore;
+        _emailService = emailService;
+        _realtimeNotificationService = realtimeNotificationService;
         _logger = logger;
     }
 
@@ -51,9 +60,16 @@ public class CertificateService : ICertificateService
         var durationsByCourse = await GetTotalDurationByCourseIdsAsync(
             items.Select(i => i.CourseId),
             cancellationToken);
+        var templatesByCourse = await _certificateTemplateStore.GetForCoursesAsync(
+            items.Select(i => i.CourseId),
+            cancellationToken);
 
         return items
-            .Select(c => MapCertificate(c, includeEmail: true, durationsByCourse.GetValueOrDefault(c.CourseId)))
+            .Select(c => MapCertificate(
+                c,
+                includeEmail: true,
+                durationsByCourse.GetValueOrDefault(c.CourseId),
+                templatesByCourse.GetValueOrDefault(c.CourseId)))
             .ToList();
     }
 
@@ -80,7 +96,8 @@ public class CertificateService : ICertificateService
         }
 
         var durations = await GetTotalDurationByCourseIdsAsync([entity.CourseId], cancellationToken);
-        return MapCertificate(entity, includeEmail, durations.GetValueOrDefault(entity.CourseId));
+        var template = await _certificateTemplateStore.GetForCourseAsync(entity.CourseId, cancellationToken);
+        return MapCertificate(entity, includeEmail, durations.GetValueOrDefault(entity.CourseId), template);
     }
 
     public async Task<QuizServiceResult<ClaimCertificateResponse>> EvaluateAndClaimCertificateAsync(
@@ -134,6 +151,7 @@ public class CertificateService : ICertificateService
         if (existingCert is not null && existingCert.Status == "Valid")
         {
             var durations = await GetTotalDurationByCourseIdsAsync([courseId], cancellationToken);
+            var existingTemplate = await _certificateTemplateStore.GetForCourseAsync(courseId, cancellationToken);
             return QuizServiceResult<ClaimCertificateResponse>.Ok(new ClaimCertificateResponse
             {
                 Issued = true,
@@ -145,7 +163,7 @@ public class CertificateService : ICertificateService
                 MinCompletionPercent = minPercent,
                 PassedRequiredQuizzes = passedQuizzes,
                 TotalRequiredQuizzes = totalRequiredQuizzes,
-                Certificate = MapCertificate(existingCert, includeEmail: true, durations.GetValueOrDefault(courseId))
+                Certificate = MapCertificate(existingCert, includeEmail: true, durations.GetValueOrDefault(courseId), existingTemplate)
             });
         }
 
@@ -259,6 +277,14 @@ public class CertificateService : ICertificateService
             .FirstAsync(c => c.CertificateId == certId, cancellationToken);
 
         var courseDurations = await GetTotalDurationByCourseIdsAsync([courseId], cancellationToken);
+        var courseTemplate = await _certificateTemplateStore.GetForCourseAsync(courseId, cancellationToken);
+        var mappedCert = MapCertificate(loaded, includeEmail: true, courseDurations.GetValueOrDefault(courseId), courseTemplate);
+
+        if (!alreadyExisted && loaded.Status == "Valid")
+        {
+            await TrySendCertificateIssuedEmailAsync(loaded, mappedCert.CertificateTitle, cancellationToken);
+            await TryPublishCertificateIssuedRealtimeAsync(loaded, mappedCert.CertificateTitle, cancellationToken);
+        }
 
         return QuizServiceResult<ClaimCertificateResponse>.Ok(new ClaimCertificateResponse
         {
@@ -273,7 +299,7 @@ public class CertificateService : ICertificateService
             MinCompletionPercent = minPercent,
             PassedRequiredQuizzes = passedQuizzes,
             TotalRequiredQuizzes = totalRequiredQuizzes,
-            Certificate = MapCertificate(loaded, includeEmail: true, courseDurations.GetValueOrDefault(courseId))
+            Certificate = mappedCert
         });
     }
 
@@ -385,6 +411,9 @@ public class CertificateService : ICertificateService
         var durationsByCourse = await GetTotalDurationByCourseIdsAsync(
             rows.Select(r => r.CourseId),
             cancellationToken);
+        var templatesByCourse = await _certificateTemplateStore.GetForCoursesAsync(
+            rows.Select(r => r.CourseId),
+            cancellationToken);
 
         return new AdminCertificateListResponse
         {
@@ -400,7 +429,11 @@ public class CertificateService : ICertificateService
             TotalFilteredCount = totalFiltered,
             TotalPages = totalPages,
             Certificates = rows
-                .Select(c => MapCertificate(c, includeEmail: true, durationsByCourse.GetValueOrDefault(c.CourseId)))
+                .Select(c => MapCertificate(
+                    c,
+                    includeEmail: true,
+                    durationsByCourse.GetValueOrDefault(c.CourseId),
+                    templatesByCourse.GetValueOrDefault(c.CourseId)))
                 .ToList()
         };
     }
@@ -741,8 +774,16 @@ public class CertificateService : ICertificateService
             .FirstAsync(c => c.CertificateId == txResult.Data, cancellationToken);
 
         var durations = await GetTotalDurationByCourseIdsAsync([loaded.CourseId], cancellationToken);
-        return QuizServiceResult<CertificateItemResponse>.Ok(
-            MapCertificate(loaded, includeEmail: true, durations.GetValueOrDefault(loaded.CourseId)));
+        var template = await _certificateTemplateStore.GetForCourseAsync(loaded.CourseId, cancellationToken);
+        var mapped = MapCertificate(loaded, includeEmail: true, durations.GetValueOrDefault(loaded.CourseId), template);
+
+        if (loaded.Status == "Valid")
+        {
+            await TrySendCertificateIssuedEmailAsync(loaded, mapped.CertificateTitle, cancellationToken);
+            await TryPublishCertificateIssuedRealtimeAsync(loaded, mapped.CertificateTitle, cancellationToken);
+        }
+
+        return QuizServiceResult<CertificateItemResponse>.Ok(mapped);
     }
 
     public async Task<QuizServiceResult<CertificateItemResponse>> ChangeCertificateStatusAsync(
@@ -800,8 +841,9 @@ public class CertificateService : ICertificateService
             cancellationToken);
 
         var durations = await GetTotalDurationByCourseIdsAsync([cert.CourseId], cancellationToken);
+        var template = await _certificateTemplateStore.GetForCourseAsync(cert.CourseId, cancellationToken);
         return QuizServiceResult<CertificateItemResponse>.Ok(
-            MapCertificate(cert, includeEmail: true, durations.GetValueOrDefault(cert.CourseId)));
+            MapCertificate(cert, includeEmail: true, durations.GetValueOrDefault(cert.CourseId), template));
     }
 
     // =========================================================================
@@ -964,7 +1006,7 @@ public class CertificateService : ICertificateService
         for (var attempt = 0; attempt < 15; attempt++)
         {
             var suffix = GenerateRandomCodeSuffix(4);
-            var candidate = $"SF-{courseAbbrev}-{yearMonth}-{suffix}";
+            var candidate = $"EL-{courseAbbrev}-{yearMonth}-{suffix}";
 
             var exists = await _dbContext.Certificates
                 .AsNoTracking()
@@ -976,7 +1018,7 @@ public class CertificateService : ICertificateService
             }
         }
 
-        return $"SF-{courseAbbrev}-{yearMonth}-{GenerateRandomCodeSuffix(6)}";
+        return $"EL-{courseAbbrev}-{yearMonth}-{GenerateRandomCodeSuffix(6)}";
     }
 
     private static string BuildCourseCodePrefix(Course course)
@@ -1043,18 +1085,65 @@ public class CertificateService : ICertificateService
         return new string(chars);
     }
 
+    private async Task TrySendCertificateIssuedEmailAsync(
+        Certificate cert,
+        string resolvedCertificateTitle,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(cert.User?.Email))
+            {
+                return;
+            }
+
+            await _emailService.SendCertificateIssuedEmailAsync(
+                new CertificateIssuedEmailData(
+                    StudentEmail: cert.User.Email,
+                    StudentName: cert.User.FullName,
+                    CourseTitle: cert.Course.Title,
+                    CertificateTitle: resolvedCertificateTitle,
+                    CertificateCode: cert.CertificateCode,
+                    IssuedAtUtc: cert.IssuedAt),
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Bỏ qua lỗi không nghiêm trọng khi gửi email thông báo cấp chứng chỉ {Code}.",
+                cert.CertificateCode);
+        }
+    }
+
     private static CertificateItemResponse MapCertificate(
         Certificate c,
         bool includeEmail,
-        int totalDurationSeconds)
+        int totalDurationSeconds,
+        (CertificateTemplateTextConfig Config, bool HasCourseOverride) templateEntry)
     {
+        var template = templateEntry.Config ?? CertificateTemplateTextConfig.CreateDefault();
         var resolvedTitle = string.IsNullOrWhiteSpace(c.Course.CertificateTitle)
             ? c.Course.Title
             : c.Course.CertificateTitle.Trim();
 
-        var resolvedSigner = string.IsNullOrWhiteSpace(c.Course.CertificateSignerName)
-            ? DefaultSignerName
-            : c.Course.CertificateSignerName.Trim();
+        string resolvedSigner;
+        if (templateEntry.HasCourseOverride && !string.IsNullOrWhiteSpace(template.SignerName))
+        {
+            resolvedSigner = template.SignerName.Trim();
+        }
+        else if (!string.IsNullOrWhiteSpace(c.Course.CertificateSignerName) &&
+                 !string.Equals(c.Course.CertificateSignerName.Trim(), "Giám đốc Đào tạo English Lab AI", StringComparison.OrdinalIgnoreCase) &&
+                 !string.Equals(c.Course.CertificateSignerName.Trim(), "Giám đốc Đào tạo SpeakFlow AI", StringComparison.OrdinalIgnoreCase))
+        {
+            resolvedSigner = c.Course.CertificateSignerName.Trim();
+        }
+        else
+        {
+            resolvedSigner = string.IsNullOrWhiteSpace(template.SignerName)
+                ? CertificateTemplateTextConfig.DefaultSignerName
+                : template.SignerName.Trim();
+        }
 
         return new CertificateItemResponse
         {
@@ -1074,7 +1163,59 @@ public class CertificateService : ICertificateService
             RevokeReason = c.RevokeReason,
             CertificateTemplateUrl = c.Course.CertificateTemplateUrl,
             CertificateSignerName = resolvedSigner,
-            PlatformName = PlatformBrandName
+            PlatformName = PlatformBrandName,
+            HeadingEn = template.HeadingEn,
+            HeadingVi = template.HeadingVi,
+            IntroText = template.IntroText,
+            CompletionText = template.CompletionText,
+            SignerName = resolvedSigner,
+            SignerTitle = template.SignerTitle,
+            ShowQrCode = template.ShowQrCode
         };
+    }
+
+    private async Task TryPublishCertificateIssuedRealtimeAsync(
+        Certificate certificate,
+        string certificateTitle,
+        CancellationToken cancellationToken)
+    {
+        var issuedUtc = DateTime.SpecifyKind(certificate.IssuedAt, DateTimeKind.Utc);
+        var verifyUrl = $"/certificates/{Uri.EscapeDataString(certificate.CertificateCode)}";
+        var displayTitle = string.IsNullOrWhiteSpace(certificateTitle)
+            ? certificate.Course.Title
+            : certificateTitle;
+
+        await _realtimeNotificationService.NotifyAdminsAsync(
+            new RealtimeNotificationDto
+            {
+                Id = $"cert-{certificate.CertificateId}",
+                Type = AdminNotificationTypes.CertificateIssued,
+                Title = $"{certificate.User.FullName} vừa nhận chứng chỉ mới",
+                Description = $"Chứng chỉ {certificate.CertificateCode} cho khóa học {certificate.Course.Title}.",
+                CourseId = certificate.CourseId,
+                CourseTitle = certificate.Course.Title,
+                StudentName = certificate.User.FullName,
+                StudentEmail = certificate.User.Email,
+                CreatedAt = issuedUtc,
+                TargetUrl = verifyUrl
+            },
+            cancellationToken);
+
+        await _realtimeNotificationService.NotifyUserAsync(
+            certificate.UserId,
+            new RealtimeNotificationDto
+            {
+                Id = $"usr-cert-{certificate.CertificateId}",
+                Type = AdminNotificationTypes.CertificateIssued,
+                Title = "Chúc mừng! Bạn vừa nhận chứng chỉ mới",
+                Description = $"Chứng chỉ \"{displayTitle}\" ({certificate.CertificateCode}) đã sẵn sàng để xem và tải về.",
+                CourseId = certificate.CourseId,
+                CourseTitle = certificate.Course.Title,
+                StudentName = certificate.User.FullName,
+                StudentEmail = certificate.User.Email,
+                CreatedAt = issuedUtc,
+                TargetUrl = verifyUrl
+            },
+            cancellationToken);
     }
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import {
   DEFAULT_COURSE_LEVEL_OPTIONS,
@@ -15,9 +16,14 @@ import {
 import { categoryService, courseService } from "@/services";
 import type { CategoryDetailItemResponse, PublicCourseCardResponse } from "@/types";
 
-export default function CoursesPage() {
+function CoursesPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const initialFreeOnly = searchParams.get("price") === "free";
+
   const [search, setSearch] = useState("");
   const [level, setLevel] = useState("");
+  const [freeOnly, setFreeOnly] = useState(initialFreeOnly);
   const { options: levelOptions } = useCategoryOptions(
     "COURSE_LEVEL",
     DEFAULT_COURSE_LEVEL_OPTIONS,
@@ -28,6 +34,11 @@ export default function CoursesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const visibleCourses = useMemo(
+    () => (freeOnly ? courses.filter((c) => c.price <= 0) : courses),
+    [courses, freeOnly],
+  );
 
   useEffect(() => {
     let active = true;
@@ -104,10 +115,20 @@ export default function CoursesPage() {
     void loadCatalog(search, level, programDetailId);
   }
 
+  function handleToggleFreeOnly() {
+    const next = !freeOnly;
+    setFreeOnly(next);
+    router.replace(next ? "/courses?price=free" : "/courses", { scroll: false });
+  }
+
   function handleReset() {
     setSearch("");
     setLevel("");
     setProgramDetailId(null);
+    if (freeOnly) {
+      setFreeOnly(false);
+      router.replace("/courses", { scroll: false });
+    }
   }
 
   return (
@@ -156,6 +177,18 @@ export default function CoursesPage() {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={handleToggleFreeOnly}
+              aria-pressed={freeOnly}
+              className={`min-h-10 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:min-h-0 ${
+                freeOnly
+                  ? "bg-emerald-500 text-white"
+                  : "border border-emerald-200 bg-emerald-50/80 text-emerald-700 hover:bg-emerald-100"
+              }`}
+            >
+              Miễn phí (0 đ)
+            </button>
           </div>
         )}
 
@@ -300,18 +333,20 @@ export default function CoursesPage() {
             <div key={i} className="liquid-glass h-80 animate-pulse rounded-lg" />
           ))}
         </div>
-      ) : courses.length === 0 ? (
+      ) : visibleCourses.length === 0 ? (
         <div className="liquid-glass rounded-lg px-6 py-14 text-center">
           <p className="font-heading text-base font-semibold text-slate-900">
             Không tìm thấy khóa học phù hợp
           </p>
           <p className="mt-1 text-sm text-slate-700">
-            Hãy thử thay đổi từ khóa tìm kiếm hoặc chọn trình độ khác.
+            {freeOnly
+              ? "Hiện chưa có khóa học miễn phí nào khớp với bộ lọc đang chọn."
+              : "Hãy thử thay đổi từ khóa tìm kiếm hoặc chọn trình độ khác."}
           </p>
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {courses.map((course) => (
+          {visibleCourses.map((course) => (
             <article
               key={course.courseId}
               className="liquid-glass flex flex-col overflow-hidden rounded-lg transition-colors duration-150 hover:border-blue-700/35"
@@ -380,5 +415,21 @@ export default function CoursesPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function CoursesPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="liquid-glass h-80 animate-pulse rounded-lg" />
+          ))}
+        </div>
+      }
+    >
+      <CoursesPageContent />
+    </Suspense>
   );
 }

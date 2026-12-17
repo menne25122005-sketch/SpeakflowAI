@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using EnglishLabAI.Common;
 using EnglishLabAI.Data;
+using EnglishLabAI.DTOs.Notifications;
 using EnglishLabAI.DTOs.Orders;
 using EnglishLabAI.Entities;
 using EnglishLabAI.Services.Interfaces;
@@ -15,15 +17,24 @@ public class OrderService : IOrderService
     private readonly ApplicationDbContext _dbContext;
     private readonly ITransactionExecutor _transactionExecutor;
     private readonly IAuditLogService _auditLogService;
+    private readonly IEmailService _emailService;
+    private readonly IRealtimeNotificationService _realtimeNotificationService;
+    private readonly ILogger<OrderService> _logger;
 
     public OrderService(
         ApplicationDbContext dbContext,
         ITransactionExecutor transactionExecutor,
-        IAuditLogService auditLogService)
+        IAuditLogService auditLogService,
+        IEmailService emailService,
+        IRealtimeNotificationService realtimeNotificationService,
+        ILogger<OrderService> logger)
     {
         _dbContext = dbContext;
         _transactionExecutor = transactionExecutor;
         _auditLogService = auditLogService;
+        _emailService = emailService;
+        _realtimeNotificationService = realtimeNotificationService;
+        _logger = logger;
     }
 
     public async Task<QuizServiceResult<OrderDetailResponse>> CreateOrderAsync(
@@ -62,7 +73,7 @@ public class OrderService : IOrderService
         // Nếu khóa học có giá 0đ (miễn phí): tự động tạo đơn Paid + kích hoạt Enrollment ngay lập tức trong Transaction + RowLock
         if (course.Price <= 0m)
         {
-            var freeOrderId = await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
+            var (freeOrderId, newlyEnrolled) = await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
             {
                 // Bậc 3: Khóa Course để đồng bộ snapshot bài học / quiz bắt buộc
                 await RowLockHelper.LockCourseAsync(_dbContext, course.CourseId, ct);
@@ -85,7 +96,7 @@ public class OrderService : IOrderService
 
                     if (existingPaid.HasValue)
                     {
-                        return existingPaid.Value;
+                        return (existingPaid.Value, false);
                     }
                 }
 
@@ -121,13 +132,19 @@ public class OrderService : IOrderService
                 };
                 _dbContext.PaymentTransactions.Add(tx);
 
-                await EnsureActiveEnrollmentWithSnapshotsAsync(userId, course.CourseId, freeOrder.OrderId, utcNow, ct);
+                var activated = await EnsureActiveEnrollmentWithSnapshotsAsync(userId, course.CourseId, freeOrder.OrderId, utcNow, ct);
                 await _dbContext.SaveChangesAsync(ct);
 
-                return freeOrder.OrderId;
+                return (freeOrder.OrderId, activated);
             }, cancellationToken: cancellationToken);
 
             var detail = await LoadOrderDetailAsync(freeOrderId, cancellationToken);
+            if (newlyEnrolled && detail is not null)
+            {
+                await TrySendCourseEnrolledEmailAsync(detail, utcNow, cancellationToken);
+                await TryPublishEnrollmentActivatedRealtimeAsync(detail, utcNow, isOrderPaidEvent: false, cancellationToken);
+            }
+
             return QuizServiceResult<OrderDetailResponse>.Ok(detail!);
         }
 
@@ -172,11 +189,18 @@ public class OrderService : IOrderService
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         var createdDetail = await LoadOrderDetailAsync(order.OrderId, cancellationToken);
+        if (createdDetail is not null)
+        {
+            await TryPublishOrderCreatedRealtimeAsync(createdDetail, cancellationToken);
+        }
+
         return QuizServiceResult<OrderDetailResponse>.Ok(createdDetail!);
     }
 
-    public async Task<List<OrderListItemResponse>> GetMyOrdersAsync(
+    public async Task<MyOrderListResponse> GetMyOrdersAsync(
         int userId,
+        string? status = null,
+        string? search = null,
         CancellationToken cancellationToken = default)
     {
         var utcNow = DateTime.UtcNow;
@@ -187,7 +211,7 @@ public class OrderService : IOrderService
             .Select(e => e.CourseId)
             .ToListAsync(cancellationToken)).ToHashSet();
 
-        var orders = await _dbContext.Orders
+        var allOrders = await _dbContext.Orders
             .AsNoTracking()
             .Include(o => o.Course)
             .Where(o => o.UserId == userId)
@@ -195,22 +219,68 @@ public class OrderService : IOrderService
             .ThenByDescending(o => o.OrderId)
             .ToListAsync(cancellationToken);
 
-        return orders.Select(o => new OrderListItemResponse
+        var totalOrders = allOrders.Count;
+        var paidCount = allOrders.Count(o => string.Equals(o.Status, "Paid", StringComparison.OrdinalIgnoreCase));
+        var pendingCount = allOrders.Count(o => string.Equals(o.Status, "Pending", StringComparison.OrdinalIgnoreCase));
+        var failedCount = allOrders.Count(o => string.Equals(o.Status, "Failed", StringComparison.OrdinalIgnoreCase));
+        var cancelledCount = allOrders.Count(o => string.Equals(o.Status, "Cancelled", StringComparison.OrdinalIgnoreCase));
+        var totalSpent = allOrders
+            .Where(o => string.Equals(o.Status, "Paid", StringComparison.OrdinalIgnoreCase))
+            .Sum(o => o.TotalAmount);
+
+        IEnumerable<Order> filtered = allOrders;
+
+        if (!string.IsNullOrWhiteSpace(status))
         {
-            OrderId = o.OrderId,
-            OrderCode = o.OrderCode,
-            CourseId = o.CourseId,
-            CourseTitle = o.Course.Title,
-            CourseSlug = o.Course.Slug,
-            CourseThumbnailUrl = o.Course.ThumbnailUrl,
-            TotalAmount = o.TotalAmount,
-            Status = o.Status,
-            PaymentMethod = o.PaymentMethod,
-            Note = o.Note,
-            CreatedAt = o.CreatedAt,
-            PaidAt = o.PaidAt,
-            IsEnrolled = activeCourseIds.Contains(o.CourseId)
-        }).ToList();
+            var requestedStatuses = status
+                .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            if (requestedStatuses.Count > 0)
+            {
+                filtered = filtered.Where(o => requestedStatuses.Contains(o.Status));
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var keyword = search.Trim();
+            filtered = filtered.Where(o =>
+                o.OrderCode.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                o.Course.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return new MyOrderListResponse
+        {
+            TotalOrders = totalOrders,
+            PaidCount = paidCount,
+            PendingCount = pendingCount,
+            FailedCount = failedCount,
+            CancelledCount = cancelledCount,
+            TotalSpent = totalSpent,
+            Orders = filtered.Select(o =>
+            {
+                var createdUtc = DateTime.SpecifyKind(o.CreatedAt, DateTimeKind.Utc);
+                return new OrderListItemResponse
+                {
+                    OrderId = o.OrderId,
+                    OrderCode = o.OrderCode,
+                    CourseId = o.CourseId,
+                    CourseTitle = o.Course.Title,
+                    CourseSlug = o.Course.Slug,
+                    CourseThumbnailUrl = o.Course.ThumbnailUrl,
+                    CourseLevel = o.Course.Level,
+                    TotalAmount = o.TotalAmount,
+                    Status = o.Status,
+                    PaymentMethod = o.PaymentMethod,
+                    Note = o.Note,
+                    CreatedAt = createdUtc,
+                    ExpiresAt = createdUtc.AddMinutes(15),
+                    PaidAt = o.PaidAt,
+                    IsEnrolled = activeCourseIds.Contains(o.CourseId)
+                };
+            }).ToList()
+        };
     }
 
     public async Task<QuizServiceResult<OrderDetailResponse>> GetOrderDetailAsync(
@@ -286,6 +356,11 @@ public class OrderService : IOrderService
                     return (Status: QuizServiceStatus.Conflict, Message: "Đơn hàng này đã thanh toán thành công, không thể đánh dấu thất bại.");
                 }
 
+                if (string.Equals(order.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (Status: QuizServiceStatus.BadRequest, Message: "Đơn hàng đã bị hủy, vui lòng đặt lại đơn hàng mới.");
+                }
+
                 var utcNow = DateTime.UtcNow;
                 order.Status = "Failed";
 
@@ -329,6 +404,88 @@ public class OrderService : IOrderService
         }
 
         return confirmResult;
+    }
+
+    public async Task<QuizServiceResult<OrderDetailResponse>> CancelOrderAsync(
+        int orderId,
+        int userId,
+        CancelOrderRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        var preCheck = await _dbContext.Orders
+            .AsNoTracking()
+            .Select(o => new { o.OrderId, o.UserId })
+            .FirstOrDefaultAsync(o => o.OrderId == orderId, cancellationToken);
+
+        if (preCheck is null)
+        {
+            return QuizServiceResult<OrderDetailResponse>.NotFound("Không tìm thấy đơn hàng.");
+        }
+
+        if (preCheck.UserId != userId)
+        {
+            return QuizServiceResult<OrderDetailResponse>.Forbidden("Bạn không có quyền hủy đơn hàng của học viên khác.");
+        }
+
+        var reason = string.IsNullOrWhiteSpace(request?.Reason) ? null : request.Reason.Trim();
+
+        var outcome = await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
+        {
+            await RowLockHelper.LockOrderAsync(_dbContext, orderId, ct);
+
+            var order = await _dbContext.Orders.FirstOrDefaultAsync(o => o.OrderId == orderId, ct);
+            if (order is null)
+            {
+                return (Status: QuizServiceStatus.NotFound, Message: "Không tìm thấy đơn hàng.", OrderCode: string.Empty, CourseId: 0);
+            }
+
+            if (string.Equals(order.Status, "Paid", StringComparison.OrdinalIgnoreCase))
+            {
+                return (Status: QuizServiceStatus.BadRequest, Message: "Đơn hàng đã thanh toán thành công, không thể hủy.", OrderCode: order.OrderCode, CourseId: order.CourseId);
+            }
+
+            if (string.Equals(order.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                return (Status: QuizServiceStatus.BadRequest, Message: "Đơn hàng này đã được hủy trước đó.", OrderCode: order.OrderCode, CourseId: order.CourseId);
+            }
+
+            if (!string.Equals(order.Status, "Pending", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(order.Status, "Failed", StringComparison.OrdinalIgnoreCase))
+            {
+                return (Status: QuizServiceStatus.BadRequest, Message: "Chỉ có thể hủy đơn hàng đang chờ thanh toán hoặc thanh toán thất bại.", OrderCode: order.OrderCode, CourseId: order.CourseId);
+            }
+
+            order.Status = "Cancelled";
+            if (!string.IsNullOrWhiteSpace(reason))
+            {
+                order.Note = reason.Length > 500 ? reason[..500] : reason;
+            }
+
+            await _dbContext.SaveChangesAsync(ct);
+            return (Status: QuizServiceStatus.Ok, Message: string.Empty, OrderCode: order.OrderCode, CourseId: order.CourseId);
+        }, cancellationToken: cancellationToken);
+
+        if (outcome.Status != QuizServiceStatus.Ok)
+        {
+            return new QuizServiceResult<OrderDetailResponse>(outcome.Status, null, outcome.Message);
+        }
+
+        await _auditLogService.LogAsync(
+            userId,
+            "CancelOrder",
+            "Order",
+            orderId,
+            new
+            {
+                orderId,
+                outcome.OrderCode,
+                outcome.CourseId,
+                reason
+            },
+            cancellationToken);
+
+        var cancelledDetail = await LoadOrderDetailAsync(orderId, cancellationToken);
+        return QuizServiceResult<OrderDetailResponse>.Ok(cancelledDetail!);
     }
 
     public async Task<AdminOrderListResponse> GetOrdersForAdminAsync(
@@ -453,7 +610,7 @@ public class OrderService : IOrderService
 
             if (order is null)
             {
-                return (Status: QuizServiceStatus.NotFound, AlreadyActivated: false, Message: "Không tìm thấy đơn hàng.");
+                return (Status: QuizServiceStatus.NotFound, AlreadyActivated: false, EnrollmentNewlyActivated: false, ActivatedAtUtc: DateTime.UtcNow, Message: "Không tìm thấy đơn hàng.");
             }
 
             // Bậc 3: Khóa dòng Courses để đảm bảo snapshot RequiredQuizIds & LearningProgresses nhất quán
@@ -461,12 +618,17 @@ public class OrderService : IOrderService
 
             var utcNow = DateTime.UtcNow;
 
+            if (string.Equals(order.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                return (Status: QuizServiceStatus.BadRequest, AlreadyActivated: false, EnrollmentNewlyActivated: false, ActivatedAtUtc: utcNow, Message: "Đơn hàng đã bị hủy, không thể xác nhận thanh toán.");
+            }
+
             // Idempotent check: nếu đơn hàng đã Paid trước đó -> đảm bảo Enrollment tồn tại rồi trả về thành công mà KHÔNG chèn trùng PaymentTransaction
             if (string.Equals(order.Status, "Paid", StringComparison.OrdinalIgnoreCase))
             {
-                await EnsureActiveEnrollmentWithSnapshotsAsync(order.UserId, order.CourseId, order.OrderId, utcNow, ct);
+                var newlyActivated = await EnsureActiveEnrollmentWithSnapshotsAsync(order.UserId, order.CourseId, order.OrderId, utcNow, ct);
                 await _dbContext.SaveChangesAsync(ct);
-                return (Status: QuizServiceStatus.Ok, AlreadyActivated: true, Message: string.Empty);
+                return (Status: QuizServiceStatus.Ok, AlreadyActivated: true, EnrollmentNewlyActivated: newlyActivated, ActivatedAtUtc: utcNow, Message: string.Empty);
             }
 
             // Kiểm tra giao dịch thành công đã tồn tại hay chưa (bảo vệ thêm bên cạnh Filtered Unique Index)
@@ -503,10 +665,10 @@ public class OrderService : IOrderService
             }
 
             // Cấp Enrollment đúng 1 lần duy nhất cho cặp (UserId, CourseId)
-            await EnsureActiveEnrollmentWithSnapshotsAsync(order.UserId, order.CourseId, order.OrderId, utcNow, ct);
+            var enrollmentNewlyActivated = await EnsureActiveEnrollmentWithSnapshotsAsync(order.UserId, order.CourseId, order.OrderId, utcNow, ct);
             await _dbContext.SaveChangesAsync(ct);
 
-            return (Status: QuizServiceStatus.Ok, AlreadyActivated: false, Message: string.Empty);
+            return (Status: QuizServiceStatus.Ok, AlreadyActivated: false, EnrollmentNewlyActivated: enrollmentNewlyActivated, ActivatedAtUtc: utcNow, Message: string.Empty);
         }, cancellationToken: cancellationToken);
 
         if (txOutcome.Status != QuizServiceStatus.Ok)
@@ -518,18 +680,32 @@ public class OrderService : IOrderService
         if (detail is not null)
         {
             detail.AlreadyActivated = txOutcome.AlreadyActivated;
+            if (txOutcome.EnrollmentNewlyActivated)
+            {
+                await TrySendCourseEnrolledEmailAsync(detail, txOutcome.ActivatedAtUtc, cancellationToken);
+            }
+
+            if (!txOutcome.AlreadyActivated || txOutcome.EnrollmentNewlyActivated)
+            {
+                await TryPublishEnrollmentActivatedRealtimeAsync(
+                    detail,
+                    txOutcome.ActivatedAtUtc,
+                    isOrderPaidEvent: !txOutcome.AlreadyActivated,
+                    cancellationToken);
+            }
         }
 
         return QuizServiceResult<OrderDetailResponse>.Ok(detail!);
     }
 
-    private async Task EnsureActiveEnrollmentWithSnapshotsAsync(
+    private async Task<bool> EnsureActiveEnrollmentWithSnapshotsAsync(
         int userId,
         int courseId,
         int orderId,
         DateTime utcNow,
         CancellationToken ct)
     {
+        var enrollmentNewlyActivated = false;
         var existingEnrollment = await _dbContext.Enrollments
             .FirstOrDefaultAsync(e => e.UserId == userId && e.CourseId == courseId, ct);
 
@@ -561,11 +737,13 @@ public class OrderService : IOrderService
             };
 
             _dbContext.Enrollments.Add(enrollment);
+            enrollmentNewlyActivated = true;
         }
         else if (existingEnrollment.Status != "Active")
         {
             existingEnrollment.Status = "Active";
             existingEnrollment.ActivatedAt ??= utcNow;
+            enrollmentNewlyActivated = true;
         }
 
         // Khởi tạo snapshot LearningProgresses cho toàn bộ bài học đang hoạt động trong khóa học
@@ -602,6 +780,40 @@ public class OrderService : IOrderService
                 }
             }
         }
+
+        return enrollmentNewlyActivated;
+    }
+
+    private async Task TrySendCourseEnrolledEmailAsync(
+        OrderDetailResponse detail,
+        DateTime activatedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(detail.StudentEmail))
+            {
+                return;
+            }
+
+            await _emailService.SendCourseEnrolledEmailAsync(
+                new CourseEnrolledEmailData(
+                    StudentEmail: detail.StudentEmail,
+                    StudentName: detail.StudentName,
+                    CourseId: detail.CourseId,
+                    CourseTitle: detail.CourseTitle,
+                    OrderCode: detail.OrderCode,
+                    Amount: detail.TotalAmount,
+                    ActivatedAtUtc: activatedAtUtc),
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Bỏ qua lỗi không nghiêm trọng khi gửi email COURSE_ENROLLED cho đơn hàng {OrderCode}.",
+                detail.OrderCode);
+        }
     }
 
     private async Task<OrderDetailResponse?> LoadOrderDetailAsync(
@@ -630,6 +842,8 @@ public class OrderService : IOrderService
                      (e.ExpiresAt == null || e.ExpiresAt > utcNow),
                 cancellationToken);
 
+        var createdUtc = DateTime.SpecifyKind(order.CreatedAt, DateTimeKind.Utc);
+
         return new OrderDetailResponse
         {
             OrderId = order.OrderId,
@@ -641,11 +855,13 @@ public class OrderService : IOrderService
             CourseTitle = order.Course.Title,
             CourseSlug = order.Course.Slug,
             CourseThumbnailUrl = order.Course.ThumbnailUrl,
+            CourseLevel = order.Course.Level,
             TotalAmount = order.TotalAmount,
             Status = order.Status,
             PaymentMethod = order.PaymentMethod,
             Note = order.Note,
-            CreatedAt = order.CreatedAt,
+            CreatedAt = createdUtc,
+            ExpiresAt = createdUtc.AddMinutes(15),
             PaidAt = order.PaidAt,
             IsEnrolled = isEnrolled,
             PaymentInstruction = order.TotalAmount > 0m
@@ -653,7 +869,7 @@ public class OrderService : IOrderService
                 {
                     TransferContent = order.OrderCode,
                     Amount = order.TotalAmount,
-                    QrPayload = $"ENGLISHLABAI-SANDBOX|ORDER={order.OrderCode}|AMOUNT={order.TotalAmount:0}|COURSE={order.CourseId}"
+                    QrPayload = $"ENGLISHLABAI-QR|BANK=MB|ACC=0988886666|ORDER={order.OrderCode}|AMOUNT={order.TotalAmount:0}|COURSE={order.CourseId}"
                 }
                 : null,
             Transactions = order.PaymentTransactions
@@ -682,5 +898,97 @@ public class OrderService : IOrderService
     {
         var bytes = RandomNumberGenerator.GetBytes(byteCount);
         return Convert.ToHexString(bytes);
+    }
+
+    private async Task TryPublishOrderCreatedRealtimeAsync(
+        OrderDetailResponse detail,
+        CancellationToken cancellationToken)
+    {
+        var amountText = detail.TotalAmount <= 0m
+            ? "Miễn phí"
+            : string.Format(CultureInfo.GetCultureInfo("vi-VN"), "{0:N0} ₫", detail.TotalAmount);
+
+        await _realtimeNotificationService.NotifyAdminsAsync(
+            new RealtimeNotificationDto
+            {
+                Id = $"ord-new-{detail.OrderId}",
+                Type = AdminNotificationTypes.OrderCreated,
+                Title = $"{detail.StudentName} vừa tạo đơn hàng mới",
+                Description = $"Đơn hàng {detail.OrderCode} ({amountText}) đăng ký khóa {detail.CourseTitle} đang chờ thanh toán.",
+                CourseId = detail.CourseId,
+                CourseTitle = detail.CourseTitle,
+                StudentName = detail.StudentName,
+                StudentEmail = detail.StudentEmail,
+                OrderCode = detail.OrderCode,
+                Amount = detail.TotalAmount,
+                CreatedAt = DateTime.SpecifyKind(detail.CreatedAt, DateTimeKind.Utc),
+                TargetUrl = $"/admin/courses/{detail.CourseId}/content?tab=students"
+            },
+            cancellationToken);
+    }
+
+    private async Task TryPublishEnrollmentActivatedRealtimeAsync(
+        OrderDetailResponse detail,
+        DateTime activatedAtUtc,
+        bool isOrderPaidEvent,
+        CancellationToken cancellationToken)
+    {
+        var utcTime = DateTime.SpecifyKind(activatedAtUtc, DateTimeKind.Utc);
+        var amountText = detail.TotalAmount <= 0m
+            ? "Miễn phí"
+            : string.Format(CultureInfo.GetCultureInfo("vi-VN"), "{0:N0} ₫", detail.TotalAmount);
+
+        var adminPayload = isOrderPaidEvent
+            ? new RealtimeNotificationDto
+            {
+                Id = $"ord-paid-{detail.OrderId}",
+                Type = AdminNotificationTypes.OrderPaid,
+                Title = $"{detail.StudentName} đã thanh toán đơn {detail.OrderCode}",
+                Description = $"Đơn hàng {detail.OrderCode} ({amountText}) cho khóa {detail.CourseTitle} đã thanh toán thành công.",
+                CourseId = detail.CourseId,
+                CourseTitle = detail.CourseTitle,
+                StudentName = detail.StudentName,
+                StudentEmail = detail.StudentEmail,
+                OrderCode = detail.OrderCode,
+                Amount = detail.TotalAmount,
+                CreatedAt = utcTime,
+                TargetUrl = $"/admin/courses/{detail.CourseId}/content?tab=students"
+            }
+            : new RealtimeNotificationDto
+            {
+                Id = $"enr-ord-{detail.OrderId}",
+                Type = AdminNotificationTypes.EnrollmentActivated,
+                Title = $"{detail.StudentName} đã mở khóa học",
+                Description = $"{detail.StudentName} vừa được kích hoạt quyền học khóa {detail.CourseTitle}.",
+                CourseId = detail.CourseId,
+                CourseTitle = detail.CourseTitle,
+                StudentName = detail.StudentName,
+                StudentEmail = detail.StudentEmail,
+                OrderCode = detail.OrderCode,
+                Amount = detail.TotalAmount,
+                CreatedAt = utcTime,
+                TargetUrl = $"/admin/courses/{detail.CourseId}/content?tab=students"
+            };
+
+        await _realtimeNotificationService.NotifyAdminsAsync(adminPayload, cancellationToken);
+
+        await _realtimeNotificationService.NotifyUserAsync(
+            detail.UserId,
+            new RealtimeNotificationDto
+            {
+                Id = $"usr-enr-{detail.OrderId}-{detail.CourseId}",
+                Type = AdminNotificationTypes.EnrollmentActivated,
+                Title = "Khóa học đã được mở khóa",
+                Description = $"Quyền truy cập khóa học \"{detail.CourseTitle}\" đã sẵn sàng. Bắt đầu học ngay!",
+                CourseId = detail.CourseId,
+                CourseTitle = detail.CourseTitle,
+                StudentName = detail.StudentName,
+                StudentEmail = detail.StudentEmail,
+                OrderCode = detail.OrderCode,
+                Amount = detail.TotalAmount,
+                CreatedAt = utcTime,
+                TargetUrl = $"/learn/{detail.CourseId}"
+            },
+            cancellationToken);
     }
 }

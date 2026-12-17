@@ -14,12 +14,14 @@ import {
   AdminSelect,
   useAdminToast,
 } from "@/components/admin";
+import { ADMIN_NOTIFICATION_RECEIVED_EVENT } from "@/hooks/useRealtimeNotifications";
 import { formatCurrencyVnd, formatDateTime, parseApiError } from "@/lib/format";
 import { orderService } from "@/services";
 import type {
   AdminOrderListItemResponse,
   AdminOrderListResponse,
   OrderDetailResponse,
+  RealtimeNotificationPayload,
 } from "@/types";
 
 const PAGE_SIZE = 10;
@@ -81,6 +83,24 @@ export default function AdminOrdersPage() {
     }, orderSearch.trim() ? 300 : 0);
     return () => window.clearTimeout(timer);
   }, [loadOrders, orderSearch]);
+
+  useEffect(() => {
+    const handleRealtime = (event: Event) => {
+      const detail = (event as CustomEvent<RealtimeNotificationPayload>).detail;
+      if (
+        !detail ||
+        detail.type === "ORDER_CREATED" ||
+        detail.type === "ORDER_PAID" ||
+        detail.type === "ENROLLMENT_ACTIVATED"
+      ) {
+        void loadOrders();
+      }
+    };
+    window.addEventListener(ADMIN_NOTIFICATION_RECEIVED_EVENT, handleRealtime);
+    return () => {
+      window.removeEventListener(ADMIN_NOTIFICATION_RECEIVED_EVENT, handleRealtime);
+    };
+  }, [loadOrders]);
 
   const hasFilters = Boolean(orderSearch.trim() || orderStatusFilter);
 

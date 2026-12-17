@@ -47,6 +47,50 @@ public class AuthController : ControllerBase
     }
 
     [AllowAnonymous]
+    [HttpPost("forgot-password")]
+    [ProducesResponseType(typeof(SendRegisterOtpResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> ForgotPassword(
+        [FromBody] ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _authService.SendPasswordResetOtpAsync(request, cancellationToken);
+        if (!result.Succeeded || result.Data is null)
+        {
+            return Problem(
+                title: "Không thể gửi mã đặt lại mật khẩu",
+                detail: result.ErrorMessage ?? "Không thể gửi mã đặt lại mật khẩu về email.",
+                statusCode: result.StatusCode);
+        }
+
+        return Ok(result.Data);
+    }
+
+    [AllowAnonymous]
+    [HttpPost("reset-password")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ResetPassword(
+        [FromBody] ResetPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _authService.ResetPasswordAsync(request, cancellationToken);
+        if (!result.Succeeded)
+        {
+            return Problem(
+                title: "Đặt lại mật khẩu thất bại",
+                detail: result.ErrorMessage ?? "Không thể đặt lại mật khẩu.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        return Ok(new { message = "Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới." });
+    }
+
+    [AllowAnonymous]
     [HttpPost("register")]
     [ProducesResponseType(typeof(AuthTokenResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]

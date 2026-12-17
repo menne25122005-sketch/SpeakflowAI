@@ -5,6 +5,7 @@ using EnglishLabAI.Common;
 using EnglishLabAI.Data;
 using EnglishLabAI.Data.Seed;
 using EnglishLabAI.Entities;
+using EnglishLabAI.Hubs;
 using EnglishLabAI.Middleware;
 using EnglishLabAI.Options;
 using EnglishLabAI.Services.Implementations;
@@ -40,6 +41,7 @@ builder.Services.Configure<FormOptions>(options =>
 
 // Add services to the container.
 builder.Services.AddControllers();
+builder.Services.AddSignalR();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
@@ -55,7 +57,15 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 // Đăng ký hạ tầng dùng chung & Service nghiệp vụ
 builder.Services.AddMemoryCache();
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
-builder.Services.AddScoped<IEmailService, SmtpEmailService>();
+builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection(EmailSettings.SectionName));
+builder.Services.AddSingleton<ICertificateTemplateStore, JsonCertificateTemplateStore>();
+builder.Services.AddSingleton<IEmailTemplateStore, JsonEmailTemplateStore>();
+builder.Services.AddSingleton<IAdminNotificationReadStore, JsonAdminNotificationReadStore>();
+builder.Services.AddSingleton<ICourseAnnouncementStore, JsonCourseAnnouncementStore>();
+builder.Services.AddSingleton<IRealtimeNotificationService, SignalRNotificationService>();
+builder.Services.AddScoped<IEmailService, MailKitEmailService>();
+builder.Services.AddScoped<IAdminNotificationService, AdminNotificationService>();
+builder.Services.AddScoped<IAdminCourseEnrollmentService, AdminCourseEnrollmentService>();
 builder.Services.AddScoped<ITransactionExecutor, TransactionExecutor>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
@@ -90,6 +100,7 @@ if (rawOrigins.Length == 0 && !string.IsNullOrWhiteSpace(corsSection.Value))
 var allowedOrigins = rawOrigins
     .Select(origin => origin.Trim().TrimEnd('/'))
     .Where(origin => !string.IsNullOrWhiteSpace(origin))
+    .Append("http://localhost:3000")
     .Distinct(StringComparer.OrdinalIgnoreCase)
     .ToArray();
 
@@ -155,9 +166,18 @@ builder.Services.AddAuthentication(options =>
 
     options.Events = new JwtBearerEvents
     {
-        // Hỗ trợ cả Authorization: Bearer <token> (Swagger/Postman/API client) lẫn HttpOnly Cookie (Next.js)
+        // Hỗ trợ Authorization: Bearer <token>, query ?access_token= cho SignalR WebSocket (/hubs/notifications), và HttpOnly Cookie (Next.js)
         OnMessageReceived = context =>
         {
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+            if (!string.IsNullOrWhiteSpace(accessToken) &&
+                path.StartsWithSegments(NotificationHub.HubRoute))
+            {
+                context.Token = accessToken;
+                return Task.CompletedTask;
+            }
+
             var authHeader = context.Request.Headers.Authorization.ToString();
             if (string.IsNullOrWhiteSpace(authHeader) &&
                 context.Request.Cookies.TryGetValue(AccessTokenCookieName, out var cookieToken) &&
@@ -305,6 +325,7 @@ app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapControllers();
+app.MapHub<NotificationHub>(NotificationHub.HubRoute);
 
 await app.RunAsync();
 

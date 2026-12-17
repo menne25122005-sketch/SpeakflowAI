@@ -16,6 +16,13 @@ export interface CertificateItemResponse {
   certificateTemplateUrl: string | null;
   certificateSignerName: string;
   platformName: string;
+  headingEn?: string;
+  headingVi?: string;
+  introText?: string;
+  completionText?: string;
+  signerName?: string;
+  signerTitle?: string;
+  showQrCode?: boolean;
 }
 
 export interface ClaimCertificateResponse {

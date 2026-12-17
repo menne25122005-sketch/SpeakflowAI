@@ -1,9 +1,10 @@
 import type {
   AdminConfirmOrderRequest,
   AdminOrderListResponse,
+  CancelOrderRequest,
   CreateOrderRequest,
+  MyOrderListResponse,
   OrderDetailResponse,
-  OrderListItemResponse,
   SimulatePaymentRequest,
 } from "@/types";
 import { apiClient, buildQueryString } from "./apiClient";
@@ -13,13 +14,19 @@ export interface AdminOrdersFilterParams {
   search?: string;
 }
 
+export interface MyOrdersFilterParams {
+  status?: string;
+  search?: string;
+}
+
 export const orderService = {
   createOrder(request: CreateOrderRequest): Promise<OrderDetailResponse> {
     return apiClient.post<OrderDetailResponse>("/api/v1/orders", request);
   },
 
-  getMyOrders(): Promise<OrderListItemResponse[]> {
-    return apiClient.get<OrderListItemResponse[]>("/api/v1/orders/my");
+  getMyOrders(params?: MyOrdersFilterParams): Promise<MyOrderListResponse> {
+    const qs = buildQueryString(params ? { ...params } : undefined);
+    return apiClient.get<MyOrderListResponse>(`/api/v1/orders/my${qs}`);
   },
 
   getOrderDetail(orderId: number): Promise<OrderDetailResponse> {
@@ -33,6 +40,16 @@ export const orderService = {
     return apiClient.post<OrderDetailResponse>(
       `/api/v1/orders/${orderId}/simulate-payment`,
       request,
+    );
+  },
+
+  cancelOrder(
+    orderId: number,
+    request?: CancelOrderRequest,
+  ): Promise<OrderDetailResponse> {
+    return apiClient.post<OrderDetailResponse>(
+      `/api/v1/orders/${orderId}/cancel`,
+      request ?? {},
     );
   },
 

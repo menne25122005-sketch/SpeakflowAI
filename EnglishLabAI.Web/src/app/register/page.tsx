@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
+import { PasswordInput } from "@/components/PasswordInput";
 import { useAuth } from "@/hooks/useAuth";
 import { parseApiError } from "@/lib/format";
 import { authService } from "@/services";
@@ -359,16 +360,15 @@ export default function RegisterPage() {
                 >
                   Mật khẩu *
                 </label>
-                <input
+                <PasswordInput
                   id="password"
-                  type="password"
                   required
                   minLength={6}
                   maxLength={100}
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Tối thiểu 6 ký tự"
-                  className="liquid-glass-input h-10 w-full rounded-md px-3 text-sm text-slate-900 placeholder:text-slate-500 transition-all duration-150 focus:outline-none"
                 />
               </div>
 
@@ -379,15 +379,14 @@ export default function RegisterPage() {
                 >
                   Xác nhận mật khẩu *
                 </label>
-                <input
+                <PasswordInput
                   id="confirmPassword"
-                  type="password"
                   required
                   minLength={6}
+                  autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Nhập lại mật khẩu"
-                  className="liquid-glass-input h-10 w-full rounded-md px-3 text-sm text-slate-900 placeholder:text-slate-500 transition-all duration-150 focus:outline-none"
                 />
               </div>
             </div>

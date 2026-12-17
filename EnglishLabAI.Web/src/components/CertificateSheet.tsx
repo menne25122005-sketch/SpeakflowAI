@@ -1,8 +1,17 @@
 "use client";
 
 import QRCode from "qrcode";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getCertificateVerifyUrl } from "@/lib/format";
+
+export const DEFAULT_CERTIFICATE_TEXT = {
+  headingEn: "CERTIFICATE OF COMPLETION",
+  headingVi: "CHỨNG NHẬN HOÀN THÀNH KHÓA HỌC",
+  introText: "Trân trọng chứng nhận học viên",
+  completionText: "Đã hoàn thành xuất sắc chương trình đào tạo trực tuyến của khóa học",
+  signerName: "TS. Lê Quang Huy",
+  signerTitle: "GIÁM ĐỐC ĐÀO TẠO · ENGLISH LAB AI",
+} as const;
 
 export interface CertificateSheetProps {
   certificateCode: string;
@@ -17,6 +26,13 @@ export interface CertificateSheetProps {
   certificateTemplateUrl?: string | null;
   certificateSignerName?: string | null;
   platformName?: string;
+  headingEn?: string | null;
+  headingVi?: string | null;
+  introText?: string | null;
+  completionText?: string | null;
+  signerName?: string | null;
+  signerTitle?: string | null;
+  showQrCode?: boolean;
   compact?: boolean;
 }
 
@@ -28,6 +44,17 @@ function formatVietnameseDate(iso: string): string {
     month: "long",
     year: "numeric",
   }).format(d);
+}
+
+function replaceCertificatePlaceholders(
+  template: string,
+  values: Record<string, string>,
+): string {
+  if (!template) return "";
+  return template.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (match, rawKey: string) => {
+    const normalized = rawKey.toLowerCase();
+    return normalized in values ? values[normalized] : match;
+  });
 }
 
 export function CertificateSheet({
@@ -42,17 +69,110 @@ export function CertificateSheet({
   certificateTemplateUrl,
   certificateSignerName,
   platformName = "English Lab AI",
+  headingEn,
+  headingVi,
+  introText,
+  completionText,
+  signerName,
+  signerTitle,
+  showQrCode = true,
   compact = false,
 }: CertificateSheetProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [verifyUrl, setVerifyUrl] = useState<string>("");
 
   const isRevoked = status === "Revoked";
-  const displayTitle = certificateTitle?.trim() || courseTitle?.trim() || "Khóa học tiếng Anh";
-  const signer = certificateSignerName?.trim() || "Giám đốc Đào tạo English Lab AI";
+  const formattedDate = useMemo(() => formatVietnameseDate(issuedAt), [issuedAt]);
+  const rawCourseTitle = courseTitle?.trim() || certificateTitle?.trim() || "Khóa học tiếng Anh";
+  const rawCertificateTitle = certificateTitle?.trim() || rawCourseTitle;
+  const rawSignerName =
+    signerName?.trim() ||
+    certificateSignerName?.trim() ||
+    DEFAULT_CERTIFICATE_TEXT.signerName;
+  const rawSignerTitle = signerTitle?.trim() || DEFAULT_CERTIFICATE_TEXT.signerTitle;
   const hasTemplate = Boolean(certificateTemplateUrl && certificateTemplateUrl.trim().length > 0);
 
+  const placeholderValues = useMemo<Record<string, string>>(
+    () => ({
+      studentname: studentName || "Nguyễn Minh Anh",
+      coursetitle: rawCourseTitle,
+      certificatetitle: rawCertificateTitle,
+      courselevel: courseLevel || "Intermediate",
+      certificatecode: certificateCode || "EL-IELTS-202612-YZCX",
+      issuedat: formattedDate,
+      signername: rawSignerName.replace(/\{\{\s*signername\s*\}\}/gi, DEFAULT_CERTIFICATE_TEXT.signerName),
+      signertitle: rawSignerTitle.replace(/\{\{\s*signertitle\s*\}\}/gi, DEFAULT_CERTIFICATE_TEXT.signerTitle),
+      platformname: platformName || "English Lab AI",
+    }),
+    [
+      studentName,
+      rawCourseTitle,
+      rawCertificateTitle,
+      courseLevel,
+      certificateCode,
+      formattedDate,
+      rawSignerName,
+      rawSignerTitle,
+      platformName,
+    ],
+  );
+
+  const resolvedHeadingEn = useMemo(
+    () =>
+      replaceCertificatePlaceholders(
+        headingEn?.trim() || DEFAULT_CERTIFICATE_TEXT.headingEn,
+        placeholderValues,
+      ),
+    [headingEn, placeholderValues],
+  );
+
+  const resolvedHeadingVi = useMemo(
+    () =>
+      replaceCertificatePlaceholders(
+        headingVi?.trim() || DEFAULT_CERTIFICATE_TEXT.headingVi,
+        placeholderValues,
+      ),
+    [headingVi, placeholderValues],
+  );
+
+  const resolvedIntroText = useMemo(
+    () =>
+      replaceCertificatePlaceholders(
+        introText?.trim() || DEFAULT_CERTIFICATE_TEXT.introText,
+        placeholderValues,
+      ),
+    [introText, placeholderValues],
+  );
+
+  const resolvedCompletionText = useMemo(
+    () =>
+      replaceCertificatePlaceholders(
+        completionText?.trim() || DEFAULT_CERTIFICATE_TEXT.completionText,
+        placeholderValues,
+      ),
+    [completionText, placeholderValues],
+  );
+
+  const resolvedDisplayTitle = useMemo(
+    () => replaceCertificatePlaceholders(rawCertificateTitle, placeholderValues),
+    [rawCertificateTitle, placeholderValues],
+  );
+
+  const resolvedSignerName = useMemo(
+    () => replaceCertificatePlaceholders(rawSignerName, placeholderValues),
+    [rawSignerName, placeholderValues],
+  );
+
+  const resolvedSignerTitle = useMemo(
+    () => replaceCertificatePlaceholders(rawSignerTitle, placeholderValues),
+    [rawSignerTitle, placeholderValues],
+  );
+
   useEffect(() => {
+    if (!showQrCode) {
+      return;
+    }
+
     let active = true;
     const nextVerifyUrl = getCertificateVerifyUrl(certificateCode || "PREVIEW");
 
@@ -82,14 +202,12 @@ export function CertificateSheet({
     return () => {
       active = false;
     };
-  }, [certificateCode]);
+  }, [certificateCode, showQrCode]);
 
   return (
     <div
       className={`relative mx-auto w-full overflow-hidden rounded-lg border-2 border-blue-800 bg-white text-slate-900 shadow-sm print:aspect-auto print:h-[188mm] print:w-full print:rounded-none print:border-blue-800 print:shadow-none ${
-        compact
-          ? "sm:aspect-[297/210]"
-          : "sm:aspect-[297/210] max-w-[1040px]"
+        compact ? "sm:aspect-[297/210]" : "sm:aspect-[297/210] max-w-[1040px]"
       }`}
     >
       {/* Ảnh nền phôi chứng chỉ tùy chỉnh của khóa học (nếu Admin tải lên) */}
@@ -116,7 +234,9 @@ export function CertificateSheet({
       >
         <div
           className={`relative flex h-full w-full flex-col justify-between border-2 border-amber-700/75 bg-white/70 ${
-            compact ? "px-4 py-3 sm:px-5 sm:py-4" : "px-6 py-6 sm:px-12 sm:py-9 print:px-12 print:py-8"
+            compact
+              ? "px-4 py-3 sm:px-5 sm:py-4"
+              : "px-6 py-6 sm:px-12 sm:py-9 print:px-12 print:py-8"
           }`}
         >
           {/* Góc trang trí cổ điển */}
@@ -187,7 +307,7 @@ export function CertificateSheet({
                 compact ? "text-[9px]" : "text-[11px] sm:text-xs"
               }`}
             >
-              Certificate of Completion
+              {resolvedHeadingEn}
             </p>
             <h1
               className={`font-heading mt-0.5 font-bold tracking-tight text-blue-800 ${
@@ -196,7 +316,7 @@ export function CertificateSheet({
                   : "text-xl sm:text-3xl print:text-3xl"
               }`}
             >
-              CHỨNG NHẬN HOÀN THÀNH KHÓA HỌC
+              {resolvedHeadingVi}
             </h1>
             <div className={`mx-auto mt-2 h-0.5 bg-amber-700/70 ${compact ? "w-16" : "w-28"}`} />
           </div>
@@ -204,7 +324,7 @@ export function CertificateSheet({
           {/* Thân chứng chỉ: Học viên & Khóa học */}
           <div className="my-auto flex flex-col items-center py-2 text-center">
             <p className={`text-slate-600 ${compact ? "text-[10px]" : "text-xs sm:text-sm"}`}>
-              Trân trọng chứng nhận học viên
+              {resolvedIntroText}
             </p>
             <p
               className={`font-heading mt-1 font-bold tracking-tight text-slate-900 ${
@@ -221,7 +341,7 @@ export function CertificateSheet({
                 compact ? "text-[10px]" : "mt-3 text-xs sm:text-sm"
               }`}
             >
-              Đã hoàn thành xuất sắc chương trình đào tạo trực tuyến của khóa học
+              {resolvedCompletionText}
             </p>
             <h2
               className={`font-heading mt-1 max-w-2xl font-bold leading-snug text-blue-700 ${
@@ -230,7 +350,7 @@ export function CertificateSheet({
                   : "mt-1.5 text-base sm:text-2xl print:text-2xl"
               }`}
             >
-              {displayTitle}
+              {resolvedDisplayTitle}
             </h2>
 
             <div
@@ -244,11 +364,13 @@ export function CertificateSheet({
             </div>
           </div>
 
-          {/* Chân chứng chỉ: Mobile-First (QR nổi ở giữa, Ngày cấp & Người ký 2 cột) -> sm:/print: 3 cột A4 ngang */}
+          {/* Chân chứng chỉ: Mobile-First (QR nổi ở giữa nếu bật, Ngày cấp & Người ký 2 cột) -> sm:/print: A4 ngang */}
           <div
-            className={`mt-4 grid grid-cols-2 items-end gap-3 border-t border-slate-200/90 sm:mt-0 sm:grid-cols-3 print:mt-0 print:grid-cols-3 ${
-              compact ? "pt-3 sm:pt-2.5" : "pt-4 sm:pt-5"
-            }`}
+            className={`mt-4 grid grid-cols-2 items-end gap-3 border-t border-slate-200/90 sm:mt-0 print:mt-0 ${
+              showQrCode
+                ? "sm:grid-cols-3 print:grid-cols-3"
+                : "sm:grid-cols-2 print:grid-cols-2"
+            } ${compact ? "pt-3 sm:pt-2.5" : "pt-4 sm:pt-5"}`}
           >
             {/* Cột trái: Ngày cấp & Mã chứng chỉ */}
             <div className="order-2 text-left sm:order-1 print:order-1">
@@ -264,7 +386,7 @@ export function CertificateSheet({
                   compact ? "text-xs sm:text-[10px]" : "text-xs sm:text-sm"
                 }`}
               >
-                {formatVietnameseDate(issuedAt)}
+                {formattedDate}
               </p>
               <p
                 className={`mt-1 font-mono font-bold break-all text-blue-800 ${
@@ -275,59 +397,63 @@ export function CertificateSheet({
               </p>
             </div>
 
-            {/* Cột giữa: Mã QR xác thực */}
-            <div className="order-1 col-span-2 flex flex-col items-center justify-end pb-1 sm:order-2 sm:col-span-1 sm:pb-0 print:order-2 print:col-span-1 print:pb-0">
-              <a
-                href={verifyUrl || `/certificates/${encodeURIComponent(certificateCode || "PREVIEW")}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={verifyUrl ? `Mở liên kết xác thực: ${verifyUrl}` : "Mở liên kết xác thực chứng chỉ"}
-                aria-label={`Mở liên kết xác thực chứng chỉ ${certificateCode}`}
-                className={`flex items-center justify-center rounded border border-slate-200 bg-white p-1 transition-colors hover:border-blue-700/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
-                  compact ? "h-24 w-24 sm:h-16 sm:w-16" : "h-28 w-28 sm:h-24 sm:w-24"
-                }`}
-              >
-                {qrDataUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={qrDataUrl}
-                    alt={`Mã QR xác thực chứng chỉ ${certificateCode}`}
-                    className="h-full w-full object-contain"
-                  />
-                ) : (
-                  <span className="text-[10px] font-medium text-slate-400">QR</span>
-                )}
-              </a>
-              <p
-                className={`mt-1 font-medium text-slate-600 ${
-                  compact ? "text-[10px] sm:text-[7px]" : "text-[11px] sm:text-[10px]"
-                }`}
-              >
-                Quét mã để xác thực
-              </p>
-            </div>
+            {/* Cột giữa: Mã QR xác thực (tùy chọn theo cấu hình khóa học) */}
+            {showQrCode && (
+              <div className="order-1 col-span-2 flex flex-col items-center justify-end pb-1 sm:order-2 sm:col-span-1 sm:pb-0 print:order-2 print:col-span-1 print:pb-0">
+                <a
+                  href={verifyUrl || `/certificates/${encodeURIComponent(certificateCode || "PREVIEW")}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={
+                    verifyUrl
+                      ? `Mở liên kết xác thực: ${verifyUrl}`
+                      : "Mở liên kết xác thực chứng chỉ"
+                  }
+                  aria-label={`Mở liên kết xác thực chứng chỉ ${certificateCode}`}
+                  className={`flex items-center justify-center rounded border border-slate-200 bg-white p-1 transition-colors hover:border-blue-700/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                    compact ? "h-24 w-24 sm:h-16 sm:w-16" : "h-28 w-28 sm:h-24 sm:w-24"
+                  }`}
+                >
+                  {qrDataUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={qrDataUrl}
+                      alt={`Mã QR xác thực chứng chỉ ${certificateCode}`}
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <span className="text-[10px] font-medium text-slate-400">QR</span>
+                  )}
+                </a>
+                <p
+                  className={`mt-1 font-medium text-slate-600 ${
+                    compact ? "text-[10px] sm:text-[7px]" : "text-[11px] sm:text-[10px]"
+                  }`}
+                >
+                  Quét mã để xác thực
+                </p>
+              </div>
+            )}
 
-            {/* Cột phải: Người ký xác nhận */}
-            <div className="order-3 text-right">
-              <p
-                className={`font-heading font-semibold italic text-slate-900 ${
-                  compact ? "text-xs sm:text-xs" : "text-xs sm:text-base"
-                }`}
-              >
-                {signer}
-              </p>
-              <div
-                className={`ml-auto mt-1 h-px bg-slate-400 ${
-                  compact ? "w-20" : "w-28 sm:w-44"
-                }`}
-              />
-              <p
-                className={`mt-1 font-semibold uppercase tracking-[0.06em] text-slate-500 ${
-                  compact ? "text-[8px] sm:text-[7px]" : "text-[9px] sm:text-[10px]"
-                }`}
-              >
-                Đại diện đào tạo · {platformName}
-              </p>
+            {/* Cột phải: Khối chữ ký 2 dòng rõ ràng + đường kẻ ngang căn đều bằng chiều rộng khối */}
+            <div className="order-3 flex justify-end">
+              <div className="inline-flex max-w-full flex-col items-end text-right">
+                <p
+                  className={`font-heading font-semibold italic leading-tight text-slate-900 ${
+                    compact ? "text-xs sm:text-[13px]" : "text-sm sm:text-base"
+                  }`}
+                >
+                  {resolvedSignerName}
+                </p>
+                <div className="my-1.5 w-full border-t border-slate-300" />
+                <p
+                  className={`font-semibold uppercase tracking-[0.06em] text-slate-500 ${
+                    compact ? "text-[8px] sm:text-[7px]" : "text-[9px] sm:text-[10px]"
+                  }`}
+                >
+                  {resolvedSignerTitle}
+                </p>
+              </div>
             </div>
           </div>
         </div>

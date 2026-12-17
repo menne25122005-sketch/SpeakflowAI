@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import {
   AdminBadge,
   AdminButton,
   AdminCard,
   AdminConfirmDialog,
+  AdminCourseStudentsTab,
   AdminEmptyState,
   AdminInput,
   AdminModal,
@@ -86,11 +87,28 @@ function getCourseStatusVariant(status: string): AdminBadgeVariant {
   return "amber";
 }
 
-export default function AdminCourseContentPage() {
+type CourseContentTab = "curriculum" | "students";
+
+function AdminCourseContentPageInner() {
   const params = useParams<{ courseId: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const toast = useAdminToast();
   const courseId = Number(params?.courseId);
+
+  const tabParam = searchParams.get("tab");
+  const activeTab: CourseContentTab = tabParam === "students" ? "students" : "curriculum";
+
+  const handleSelectTab = useCallback(
+    (nextTab: CourseContentTab) => {
+      const nextUrl =
+        nextTab === "students"
+          ? `/admin/courses/${courseId}/content?tab=students`
+          : `/admin/courses/${courseId}/content?tab=curriculum`;
+      router.replace(nextUrl, { scroll: false });
+    },
+    [courseId, router],
+  );
 
   const [content, setContent] = useState<AdminCourseContentResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -461,50 +479,19 @@ export default function AdminCourseContentPage() {
 
   return (
     <div className="space-y-6">
-      {/* Enrolled Course Structure Protection Banner */}
-      {isEnrolledLocked && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-amber-200 bg-amber-50/90 px-5 py-4 text-sm text-amber-950">
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-amber-100 text-amber-700">
-              <IconAlertTriangle className="h-5 w-5" />
-            </div>
-            <div className="space-y-1">
-              <p className="font-bold text-amber-950">
-                Bảo vệ khung chương trình khóa học đang có học viên
-              </p>
-              <p className="text-xs leading-relaxed text-amber-900">
-                Khóa học này đã có <strong>{enrolledCount}</strong> học viên đăng ký (
-                <strong>{inProgressCount}</strong> đang học · <strong>{completedCount}</strong> đã hoàn thành). Để tránh ảnh hưởng tiến độ người học, hệ thống khóa thêm/xóa/sắp xếp lại chương &amp; bài học. Hãy bấm{" "}
-                <strong>Nhân bản sang phiên bản mới</strong> để cập nhật giáo trình và ẩn bản cũ.
-              </p>
-            </div>
-          </div>
-          <AdminButton
-            type="button"
-            variant="primary"
-            size="sm"
-            loading={cloning}
-            onClick={() => setConfirmState({ type: "clone" })}
-          >
-            <IconCopy className="h-4 w-4" />
-            <span>Nhân bản sang phiên bản mới</span>
-          </AdminButton>
-        </div>
-      )}
-
       {/* Header */}
       <AdminCard className="p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1.5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+              <h1 className="font-heading text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
                 {content.courseTitle}
               </h1>
               <AdminBadge variant={getCourseStatusVariant(content.courseStatus)} dot>
                 {getCourseStatusLabel(content.courseStatus)}
               </AdminBadge>
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
               <span>
                 Số bài học tính tiến độ:{" "}
                 <strong className="text-blue-700 tabular-nums">
@@ -514,53 +501,37 @@ export default function AdminCourseContentPage() {
               <span className="text-slate-300">·</span>
               <span>
                 Tổng số chương:{" "}
-                <strong className="text-slate-800 tabular-nums">{content.sections.length}</strong>
+                <strong className="text-slate-900 tabular-nums">{content.sections.length}</strong>
+              </span>
+              <span className="text-slate-300">·</span>
+              <span>
+                Học viên đăng ký:{" "}
+                <strong className="text-slate-900 tabular-nums">{enrolledCount}</strong>
               </span>
               {isEnrolledLocked && (
-                <AdminBadge variant="amber">
-                  {enrolledCount} học viên (khóa cấu trúc)
-                </AdminBadge>
+                <AdminBadge variant="amber">Khóa cấu trúc</AdminBadge>
               )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <AdminButton
-              type="button"
-              variant="primary"
-              size="xs"
-              disabled={isEnrolledLocked}
-              title={
-                isEnrolledLocked
-                  ? "Khóa học đã có học viên đăng ký. Vui lòng nhân bản sang phiên bản mới."
-                  : undefined
-              }
-              onClick={openCreateSection}
+          {/* Fixed course-level actions: luôn cố định 1 vị trí trên cả 2 tab */}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Link
+              href="/admin/courses"
+              className="inline-flex h-10 items-center rounded-md border border-slate-200 bg-white/85 px-3 text-xs font-semibold text-slate-700 transition hover:bg-white sm:h-9"
             >
-              <IconPlus className="h-3.5 w-3.5" />
-              <span>Thêm chương</span>
-            </AdminButton>
-            {content.sections.length > 0 && (
-              <AdminButton
-                type="button"
-                variant="secondary"
-                size="xs"
-                disabled={isEnrolledLocked}
-                title={
-                  isEnrolledLocked
-                    ? "Khóa học đã có học viên đăng ký. Vui lòng nhân bản sang phiên bản mới."
-                    : undefined
-                }
-                onClick={() => openCreateLesson(content.sections[0].sectionId)}
-              >
-                <IconPlus className="h-3.5 w-3.5" />
-                <span>Thêm bài học</span>
-              </AdminButton>
-            )}
+              ← Danh sách
+            </Link>
+            <Link
+              href={`/admin/courses/${content.courseId}/edit`}
+              className="inline-flex h-10 items-center rounded-md border border-slate-200 bg-white/85 px-3 text-xs font-semibold text-slate-700 transition hover:bg-white sm:h-9"
+            >
+              Sửa khóa học
+            </Link>
             <AdminButton
               type="button"
               variant="secondary"
-              size="xs"
+              size="sm"
               loading={cloning}
               onClick={() => setConfirmState({ type: "clone" })}
             >
@@ -571,7 +542,7 @@ export default function AdminCourseContentPage() {
               <AdminButton
                 type="button"
                 variant="success"
-                size="xs"
+                size="sm"
                 loading={saving}
                 onClick={() => void handleChangeCourseStatus("Published")}
               >
@@ -581,26 +552,116 @@ export default function AdminCourseContentPage() {
               <AdminButton
                 type="button"
                 variant="warning"
-                size="xs"
+                size="sm"
                 loading={saving}
                 onClick={() => void handleChangeCourseStatus("Hidden")}
               >
                 Ẩn khóa học
               </AdminButton>
             )}
-            <Link
-              href={`/admin/courses/${content.courseId}/edit`}
-              className="inline-flex h-7 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-            >
-              Sửa khóa học
-            </Link>
-            <Link
-              href="/admin/courses"
-              className="inline-flex h-7 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-            >
-              ← Danh sách
-            </Link>
           </div>
+        </div>
+
+        {/* 2-Tab Navigation Bar + Tab-specific actions (chiều cao cố định 0px shift) */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/75 pt-4">
+          <div
+            role="tablist"
+            aria-label="Phân khu quản lý khóa học"
+            onKeyDown={(e) => {
+              if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                e.preventDefault();
+                handleSelectTab(activeTab === "curriculum" ? "students" : "curriculum");
+              }
+            }}
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              id="course-tab-curriculum"
+              aria-selected={activeTab === "curriculum"}
+              aria-controls="course-panel-curriculum"
+              onClick={() => handleSelectTab("curriculum")}
+              className={`inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                activeTab === "curriculum"
+                  ? "bg-blue-700 text-white"
+                  : "border border-slate-200 bg-white/75 text-slate-700 hover:bg-white hover:text-slate-900"
+              }`}
+            >
+              <span>Nội dung bài học</span>
+              <span
+                className={`rounded px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                  activeTab === "curriculum"
+                    ? "bg-white/20 text-white"
+                    : "bg-slate-100 text-slate-700"
+                }`}
+              >
+                {content.sections.length} chương
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              id="course-tab-students"
+              aria-selected={activeTab === "students"}
+              aria-controls="course-panel-students"
+              onClick={() => handleSelectTab("students")}
+              className={`inline-flex h-10 items-center gap-2 rounded-md px-4 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                activeTab === "students"
+                  ? "bg-blue-700 text-white"
+                  : "border border-slate-200 bg-white/75 text-slate-700 hover:bg-white hover:text-slate-900"
+              }`}
+            >
+              <span>Học viên &amp; Thông báo</span>
+              <span
+                className={`rounded px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                  activeTab === "students"
+                    ? "bg-white/20 text-white"
+                    : "bg-slate-100 text-slate-700"
+                }`}
+              >
+                {enrolledCount}
+              </span>
+            </button>
+          </div>
+
+          {activeTab === "curriculum" && (
+            <div className="flex flex-wrap items-center gap-2">
+              {content.sections.length > 0 && (
+                <AdminButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isEnrolledLocked}
+                  title={
+                    isEnrolledLocked
+                      ? "Khóa học đã có học viên đăng ký. Vui lòng nhân bản sang phiên bản mới."
+                      : undefined
+                  }
+                  onClick={() => openCreateLesson(content.sections[0].sectionId)}
+                >
+                  <IconPlus className="h-3.5 w-3.5" />
+                  <span>Thêm bài học</span>
+                </AdminButton>
+              )}
+              <AdminButton
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={isEnrolledLocked}
+                title={
+                  isEnrolledLocked
+                    ? "Khóa học đã có học viên đăng ký. Vui lòng nhân bản sang phiên bản mới."
+                    : undefined
+                }
+                onClick={openCreateSection}
+              >
+                <IconPlus className="h-3.5 w-3.5" />
+                <span>Thêm chương</span>
+              </AdminButton>
+            </div>
+          )}
         </div>
       </AdminCard>
 
@@ -613,15 +674,61 @@ export default function AdminCourseContentPage() {
         />
       )}
 
-      {content.activeCountedLessonsCount === 0 && content.courseStatus !== "Published" && (
-        <AlertMessage
-          variant="warning"
-          message="Khóa học cần có ít nhất 1 bài học đang hoạt động (thuộc chương đang hoạt động) và được tính vào tiến độ mới có thể xuất bản công khai."
-        />
-      )}
+      {activeTab === "students" ? (
+        <div role="tabpanel" id="course-panel-students" aria-labelledby="course-tab-students">
+          <AdminCourseStudentsTab
+            courseId={content.courseId}
+            courseTitle={content.courseTitle}
+            onEnrollmentCountChange={() => void loadContent()}
+          />
+        </div>
+      ) : (
+        <div
+          role="tabpanel"
+          id="course-panel-curriculum"
+          aria-labelledby="course-tab-curriculum"
+          className="space-y-6"
+        >
+          {/* Enrolled Course Structure Protection Banner */}
+          {isEnrolledLocked && (
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-amber-200 bg-amber-50/90 px-5 py-4 text-sm text-amber-950">
+              <div className="flex items-start gap-3">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-amber-100 text-amber-700">
+                  <IconAlertTriangle className="h-5 w-5" />
+                </div>
+                <div className="space-y-1">
+                  <p className="font-bold text-amber-950">
+                    Bảo vệ khung chương trình khóa học đang có học viên
+                  </p>
+                  <p className="text-xs leading-relaxed text-amber-900">
+                    Khóa học này đã có <strong>{enrolledCount}</strong> học viên đăng ký (
+                    <strong>{inProgressCount}</strong> đang học · <strong>{completedCount}</strong> đã hoàn thành). Để tránh ảnh hưởng tiến độ người học, hệ thống khóa thêm/xóa/sắp xếp lại chương &amp; bài học. Hãy bấm{" "}
+                    <strong>Nhân bản sang phiên bản mới</strong> để cập nhật giáo trình và ẩn bản cũ.
+                  </p>
+                </div>
+              </div>
+              <AdminButton
+                type="button"
+                variant="primary"
+                size="sm"
+                loading={cloning}
+                onClick={() => setConfirmState({ type: "clone" })}
+              >
+                <IconCopy className="h-4 w-4" />
+                <span>Nhân bản sang phiên bản mới</span>
+              </AdminButton>
+            </div>
+          )}
 
-      {/* Sections & Lessons Tree */}
-      {content.sections.length === 0 ? (
+          {content.activeCountedLessonsCount === 0 && content.courseStatus !== "Published" && (
+            <AlertMessage
+              variant="warning"
+              message="Khóa học cần có ít nhất 1 bài học đang hoạt động (thuộc chương đang hoạt động) và được tính vào tiến độ mới có thể xuất bản công khai."
+            />
+          )}
+
+          {/* Sections & Lessons Tree */}
+          {content.sections.length === 0 ? (
         <AdminEmptyState
           icon={<IconBookOpen className="h-6 w-6" />}
           title="Khóa học chưa có chương học nào"
@@ -861,6 +968,8 @@ export default function AdminCourseContentPage() {
               )}
             </AdminCard>
           ))}
+        </div>
+      )}
         </div>
       )}
 
@@ -1329,5 +1438,13 @@ export default function AdminCourseContentPage() {
         onConfirm={() => void handleConfirmDialogAction()}
       />
     </div>
+  );
+}
+
+export default function AdminCourseContentPage() {
+  return (
+    <Suspense fallback={<AdminTableSkeleton rows={5} columns={4} />}>
+      <AdminCourseContentPageInner />
+    </Suspense>
   );
 }

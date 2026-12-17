@@ -12,6 +12,8 @@ export interface QuestionItemResponse {
   explanation: string | null;
   sourceLessonId: number | null;
   sourceLessonTitle: string | null;
+  sourceSectionId: number | null;
+  sourceSectionTitle: string | null;
   sourceCourseId: number | null;
   sourceCourseTitle: string | null;
   sourceType: "Manual" | "AI" | string;
@@ -38,6 +40,8 @@ export interface AIQuestionDraftItemResponse {
   batchId: string;
   sourceLessonId: number | null;
   sourceLessonTitle: string | null;
+  sourceSectionId: number | null;
+  sourceSectionTitle: string | null;
   sourceCourseId: number | null;
   sourceCourseTitle: string | null;
   topic: string;
@@ -101,6 +105,71 @@ export interface AdminGeminiConnectionTestResponse extends AdminGeminiConfigStat
   message: string;
   sampleReply: string | null;
   checkedAtUtc: string;
+}
+
+export interface AdminQuestionAllocationLessonItem {
+  lessonId: number;
+  title: string;
+  sortOrder: number;
+  isActive: boolean;
+  totalQuestions: number;
+  activeQuestions: number;
+  manualQuestions: number;
+  aiQuestions: number;
+  pendingDrafts: number;
+}
+
+export interface AdminQuestionAllocationSectionItem {
+  sectionId: number;
+  title: string;
+  sortOrder: number;
+  isActive: boolean;
+  lessonCount: number;
+  coveredLessonCount: number;
+  totalQuestions: number;
+  activeQuestions: number;
+  pendingDrafts: number;
+  lessons: AdminQuestionAllocationLessonItem[];
+}
+
+export interface AdminQuestionAllocationCourseItem {
+  courseId: number;
+  title: string;
+  level: string;
+  status: string;
+  sectionCount: number;
+  lessonCount: number;
+  coveredLessonCount: number;
+  totalQuestions: number;
+  activeQuestions: number;
+  pendingDrafts: number;
+  sections: AdminQuestionAllocationSectionItem[];
+}
+
+export interface AdminQuestionAllocationResponse {
+  totalQuestions: number;
+  assignedQuestions: number;
+  unassignedQuestions: number;
+  totalPendingDrafts: number;
+  totalLessons: number;
+  coveredLessons: number;
+  courses: AdminQuestionAllocationCourseItem[];
+}
+
+export interface AdminBulkAssignQuestionsRequest {
+  questionIds: number[];
+  sourceLessonId: number | null;
+}
+
+export interface AdminBulkAssignQuestionsResponse {
+  updatedCount: number;
+  sourceLessonId: number | null;
+  sourceLessonTitle: string | null;
+  sourceSectionId: number | null;
+  sourceSectionTitle: string | null;
+  sourceCourseId: number | null;
+  sourceCourseTitle: string | null;
+  message: string;
 }
 
 // =========================================================================

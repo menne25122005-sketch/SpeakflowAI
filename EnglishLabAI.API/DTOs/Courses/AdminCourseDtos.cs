@@ -69,6 +69,15 @@ public class AdminCourseCertificateConfigResponse
     public string? CertificateTitle { get; set; }
     public string? CertificateTemplateUrl { get; set; }
     public string? CertificateSignerName { get; set; }
+
+    // Cấu hình câu chữ động lưu trong App_Data/certificate-templates.json
+    public string HeadingEn { get; set; } = "CERTIFICATE OF COMPLETION";
+    public string HeadingVi { get; set; } = "CHỨNG NHẬN HOÀN THÀNH KHÓA HỌC";
+    public string IntroText { get; set; } = "Trân trọng chứng nhận học viên";
+    public string CompletionText { get; set; } = "Đã hoàn thành xuất sắc chương trình đào tạo trực tuyến của khóa học";
+    public string SignerName { get; set; } = "TS. Lê Quang Huy";
+    public string SignerTitle { get; set; } = "GIÁM ĐỐC ĐÀO TẠO · ENGLISH LAB AI";
+    public bool ShowQrCode { get; set; } = true;
 }
 
 public class AdminUpdateCourseCertificateConfigRequest
@@ -88,6 +97,26 @@ public class AdminUpdateCourseCertificateConfigRequest
 
     [StringLength(120, ErrorMessage = "Tên người ký xác nhận không được vượt quá 120 ký tự.")]
     public string? CertificateSignerName { get; set; }
+
+    [StringLength(150, ErrorMessage = "Tiêu đề tiếng Anh không được vượt quá 150 ký tự.")]
+    public string? HeadingEn { get; set; }
+
+    [StringLength(200, ErrorMessage = "Tiêu đề tiếng Việt không được vượt quá 200 ký tự.")]
+    public string? HeadingVi { get; set; }
+
+    [StringLength(250, ErrorMessage = "Lời dẫn học viên không được vượt quá 250 ký tự.")]
+    public string? IntroText { get; set; }
+
+    [StringLength(350, ErrorMessage = "Nội dung hoàn thành không được vượt quá 350 ký tự.")]
+    public string? CompletionText { get; set; }
+
+    [StringLength(120, ErrorMessage = "Tên người ký không được vượt quá 120 ký tự.")]
+    public string? SignerName { get; set; }
+
+    [StringLength(180, ErrorMessage = "Chức danh người ký không được vượt quá 180 ký tự.")]
+    public string? SignerTitle { get; set; }
+
+    public bool? ShowQrCode { get; set; }
 }
 
 public class AdminUploadCertificateTemplateResponse

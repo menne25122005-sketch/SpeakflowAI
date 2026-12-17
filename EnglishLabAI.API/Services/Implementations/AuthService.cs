@@ -56,6 +56,7 @@ public class AuthService : IAuthService
     }
 
     private static string BuildOtpCacheKey(string normalizedEmail) => $"auth:register-otp:{normalizedEmail}";
+    private static string BuildResetPasswordOtpCacheKey(string normalizedEmail) => $"auth:reset-password-otp:{normalizedEmail}";
 
     private static byte[] ComputeOtpHash(string otpCode, byte[] salt)
     {
@@ -144,6 +145,154 @@ public class AuthService : IAuthService
             DevMode = sendResult.UsedDevFallback,
             DevOtpCode = sendResult.UsedDevFallback ? otpCode : null
         });
+    }
+
+    public async Task<SendOtpResult> SendPasswordResetOtpAsync(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+
+        var user = await _dbContext.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Email == normalizedEmail, cancellationToken);
+
+        if (user is null)
+        {
+            return SendOtpResult.Fail(
+                "Không tìm thấy tài khoản nào đã đăng ký với địa chỉ email này.",
+                StatusCodes.Status404NotFound);
+        }
+
+        if (!string.Equals(user.Status, "Active", StringComparison.OrdinalIgnoreCase))
+        {
+            return SendOtpResult.Fail(
+                "Tài khoản này đang bị khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.",
+                StatusCodes.Status403Forbidden);
+        }
+
+        var cacheKey = BuildResetPasswordOtpCacheKey(normalizedEmail);
+        var now = DateTime.UtcNow;
+
+        if (_memoryCache.TryGetValue<RegistrationOtpEntry>(cacheKey, out var existingEntry) &&
+            existingEntry is not null &&
+            existingEntry.CooldownUntilUtc > now)
+        {
+            var waitSeconds = Math.Max(1, (int)Math.Ceiling((existingEntry.CooldownUntilUtc - now).TotalSeconds));
+            return SendOtpResult.Fail(
+                $"Vui lòng đợi {waitSeconds} giây trước khi yêu cầu gửi lại mã đặt lại mật khẩu.",
+                StatusCodes.Status429TooManyRequests);
+        }
+
+        var expiryMinutes = Math.Clamp(_emailOptions.OtpExpiryMinutes, 1, 30);
+        var cooldownSeconds = Math.Clamp(_emailOptions.ResendCooldownSeconds, 15, 300);
+
+        var otpCode = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        var salt = RandomNumberGenerator.GetBytes(16);
+        var codeHash = ComputeOtpHash(otpCode, salt);
+
+        var sendResult = await _emailService.SendPasswordResetOtpAsync(
+            normalizedEmail,
+            user.FullName,
+            otpCode,
+            expiryMinutes,
+            cancellationToken);
+
+        if (!sendResult.Succeeded)
+        {
+            return SendOtpResult.Fail(
+                sendResult.ErrorMessage ?? "Không thể gửi mã đặt lại mật khẩu về email lúc này.",
+                StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var entry = new RegistrationOtpEntry
+        {
+            CodeHash = codeHash,
+            Salt = salt,
+            ExpiresAtUtc = now.AddMinutes(expiryMinutes),
+            CooldownUntilUtc = now.AddSeconds(cooldownSeconds),
+            FailedAttempts = 0
+        };
+
+        _memoryCache.Set(cacheKey, entry, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpiration = entry.ExpiresAtUtc
+        });
+
+        var message = sendResult.UsedDevFallback
+            ? $"[Chế độ local] Chưa cấu hình Gmail App Password. Mã đặt lại mật khẩu tạm đã ghi trên server log (hiệu lực {expiryMinutes} phút)."
+            : $"Mã xác nhận 6 chữ số đã được gửi tới {normalizedEmail}. Vui lòng kiểm tra hộp thư (kể cả mục Spam/Quảng cáo).";
+
+        return SendOtpResult.Ok(new SendRegisterOtpResponse
+        {
+            Email = normalizedEmail,
+            ExpiresInSeconds = expiryMinutes * 60,
+            ResendAfterSeconds = cooldownSeconds,
+            Message = message,
+            DevMode = sendResult.UsedDevFallback,
+            DevOtpCode = sendResult.UsedDevFallback ? otpCode : null
+        });
+    }
+
+    public async Task<ServiceResult> ResetPasswordAsync(
+        ResetPasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var normalizedOtp = (request.OtpCode ?? string.Empty).Trim();
+
+        var cacheKey = BuildResetPasswordOtpCacheKey(normalizedEmail);
+        if (!_memoryCache.TryGetValue<RegistrationOtpEntry>(cacheKey, out var otpEntry) ||
+            otpEntry is null ||
+            otpEntry.ExpiresAtUtc <= DateTime.UtcNow)
+        {
+            _memoryCache.Remove(cacheKey);
+            return ServiceResult.Fail("Mã xác nhận đã hết hạn hoặc chưa được gửi. Vui lòng yêu cầu gửi lại mã mới.");
+        }
+
+        var candidateHash = ComputeOtpHash(normalizedOtp, otpEntry.Salt);
+        if (!CryptographicOperations.FixedTimeEquals(candidateHash, otpEntry.CodeHash))
+        {
+            otpEntry.FailedAttempts++;
+            if (otpEntry.FailedAttempts >= MaxOtpFailedAttempts)
+            {
+                _memoryCache.Remove(cacheKey);
+                return ServiceResult.Fail("Bạn đã nhập sai mã xác nhận quá 5 lần. Vui lòng yêu cầu gửi lại mã mới.");
+            }
+
+            var remaining = MaxOtpFailedAttempts - otpEntry.FailedAttempts;
+            return ServiceResult.Fail($"Mã xác nhận không chính xác (còn {remaining} lần thử).");
+        }
+
+        var user = await _dbContext.Users
+            .FirstOrDefaultAsync(u => u.Email == normalizedEmail, cancellationToken);
+
+        if (user is null)
+        {
+            _memoryCache.Remove(cacheKey);
+            return ServiceResult.Fail("Không tìm thấy tài khoản.");
+        }
+
+        if (!string.Equals(user.Status, "Active", StringComparison.OrdinalIgnoreCase))
+        {
+            _memoryCache.Remove(cacheKey);
+            return ServiceResult.Fail("Tài khoản của bạn đang bị khóa. Vui lòng liên hệ quản trị viên.");
+        }
+
+        user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword);
+        user.UpdatedAt = DateTime.UtcNow;
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        _memoryCache.Remove(cacheKey);
+
+        await _auditLogService.LogAsync(
+            user.UserId,
+            "ResetPassword",
+            "User",
+            user.UserId,
+            new { user.Email },
+            cancellationToken);
+
+        return ServiceResult.Ok();
     }
 
     public async Task<AuthResult> RegisterStudentAsync(RegisterRequest request, CancellationToken cancellationToken = default)

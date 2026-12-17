@@ -2,10 +2,13 @@ import type {
   AIQuestionDraftItemResponse,
   AdminApproveDraftRequest,
   AdminApproveDraftResponse,
+  AdminBulkAssignQuestionsRequest,
+  AdminBulkAssignQuestionsResponse,
   AdminGenerateAIQuestionsRequest,
   AdminGenerateAIQuestionsResponse,
   AdminGeminiConfigStatusResponse,
   AdminGeminiConnectionTestResponse,
+  AdminQuestionAllocationResponse,
   AdminQuizDetailResponse,
   AdminQuizListItemResponse,
   AdminQuizOverviewResponse,
@@ -23,7 +26,9 @@ import { apiClient, buildQueryString } from "./apiClient";
 
 export interface AdminQuestionsFilterParams {
   courseId?: number;
+  sectionId?: number;
   lessonId?: number;
+  unassignedOnly?: boolean;
   topic?: string;
   status?: string;
   sourceType?: string;
@@ -33,7 +38,9 @@ export interface AdminQuestionsFilterParams {
 export interface AdminDraftsFilterParams {
   reviewStatus?: string;
   courseId?: number;
+  sectionId?: number;
   lessonId?: number;
+  unassignedOnly?: boolean;
   topic?: string;
   search?: string;
 }
@@ -53,6 +60,19 @@ export const quizService = {
   getAdminQuestions(params?: AdminQuestionsFilterParams): Promise<QuestionItemResponse[]> {
     const qs = buildQueryString(params ? { ...params } : undefined);
     return apiClient.get<QuestionItemResponse[]>(`/api/v1/admin/questions${qs}`);
+  },
+
+  getAdminQuestionAllocation(): Promise<AdminQuestionAllocationResponse> {
+    return apiClient.get<AdminQuestionAllocationResponse>("/api/v1/admin/questions/allocation");
+  },
+
+  bulkAssignAdminQuestions(
+    request: AdminBulkAssignQuestionsRequest,
+  ): Promise<AdminBulkAssignQuestionsResponse> {
+    return apiClient.post<AdminBulkAssignQuestionsResponse>(
+      "/api/v1/admin/questions/bulk-assign",
+      request,
+    );
   },
 
   getAdminQuestionDetail(id: number): Promise<QuestionItemResponse> {

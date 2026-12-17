@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import {
   AdminBadge,
@@ -16,11 +23,10 @@ import {
   AdminSelect,
   IconCheck,
   IconPlus,
-  IconQuestionBank,
-  IconSparkles,
   useAdminToast,
   type AdminBadgeVariant,
 } from "@/components/admin";
+import { AdminQuestionAllocationTab } from "@/components/admin/AdminQuestionAllocationTab";
 import {
   DEFAULT_QUESTION_DIFFICULTY_OPTIONS,
   DEFAULT_QUESTION_TOPIC_OPTIONS,
@@ -31,13 +37,19 @@ import { formatDateTime, parseApiError } from "@/lib/format";
 import { courseService, quizService } from "@/services";
 import type {
   AIQuestionDraftItemResponse,
-  AdminCourseListItemResponse,
-  AdminLessonItemResponse,
+  AdminQuestionAllocationCourseItem,
+  AdminQuestionAllocationLessonItem,
+  AdminQuestionAllocationResponse,
+  AdminQuestionAllocationSectionItem,
   QuestionDifficulty,
   QuestionItemResponse,
   QuestionOptionKey,
   QuestionTopic,
 } from "@/types";
+
+type ActiveTab = "bank" | "allocation" | "drafts";
+
+const UNASSIGNED_FILTER_VALUE = "__unassigned__";
 
 const TOPICS: { value: QuestionTopic; label: string }[] = [
   { value: "Vocabulary", label: "Từ vựng (Vocabulary)" },
@@ -48,6 +60,12 @@ const TOPICS: { value: QuestionTopic; label: string }[] = [
 const OPTION_KEYS: QuestionOptionKey[] = ["A", "B", "C", "D"];
 const PAGE_SIZE = 10;
 
+const TAB_ORDER: { id: ActiveTab; label: string }[] = [
+  { id: "bank", label: "Ngân hàng câu hỏi chính thức" },
+  { id: "allocation", label: "Phân bổ theo Khóa / Chương / Bài" },
+  { id: "drafts", label: "Bản nháp AI chờ duyệt" },
+];
+
 interface QuestionFormState {
   topic: QuestionTopic;
   content: string;
@@ -55,6 +73,7 @@ interface QuestionFormState {
   correctAnswer: QuestionOptionKey;
   explanation: string;
   courseId: string;
+  sectionId: string;
   sourceLessonId: string;
   status: string;
 }
@@ -66,6 +85,7 @@ const EMPTY_FORM: QuestionFormState = {
   correctAnswer: "A",
   explanation: "",
   courseId: "",
+  sectionId: "",
   sourceLessonId: "",
   status: "Active",
 };
@@ -88,21 +108,38 @@ function getReviewBadge(status: string): { label: string; variant: AdminBadgeVar
 }
 
 function getQuestionStatusBadge(status: string): { label: string; variant: AdminBadgeVariant } {
-  switch (status) {
-    case "Active":
-      return { label: "Đang dùng", variant: "emerald" };
-    case "Inactive":
-      return { label: "Tạm ẩn", variant: "amber" };
-    case "Archived":
-      return { label: "Lưu trữ", variant: "neutral" };
-    default:
-      return { label: status, variant: "neutral" };
+  if (status === "Active") {
+    return { label: "Đang dùng", variant: "emerald" };
   }
+  return { label: "Đang ẩn", variant: "neutral" };
+}
+
+function findSectionsForCourse(
+  courses: AdminQuestionAllocationCourseItem[],
+  courseIdStr: string,
+): AdminQuestionAllocationSectionItem[] {
+  const cid = Number(courseIdStr);
+  if (!cid || Number.isNaN(cid)) return [];
+  return courses.find((c) => c.courseId === cid)?.sections ?? [];
+}
+
+function findLessonsForScope(
+  courses: AdminQuestionAllocationCourseItem[],
+  courseIdStr: string,
+  sectionIdStr: string,
+): AdminQuestionAllocationLessonItem[] {
+  const sections = findSectionsForCourse(courses, courseIdStr);
+  if (sections.length === 0) return [];
+  const sid = Number(sectionIdStr);
+  if (sid && !Number.isNaN(sid)) {
+    return sections.find((s) => s.sectionId === sid)?.lessons ?? [];
+  }
+  return sections.flatMap((s) => s.lessons);
 }
 
 export default function AdminQuestionsPage() {
   const toast = useAdminToast();
-  const [activeTab, setActiveTab] = useState<"bank" | "drafts">("bank");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("bank");
 
   // Dynamic options từ Quản lý danh mục (QUESTION_TOPIC, QUESTION_DIFFICULTY)
   const { options: topicOptions } = useCategoryOptions(
@@ -114,12 +151,13 @@ export default function AdminQuestionsPage() {
     DEFAULT_QUESTION_DIFFICULTY_OPTIONS,
   );
 
-  // Reference data
-  const [courses, setCourses] = useState<AdminCourseListItemResponse[]>([]);
-  const [filterLessons, setFilterLessons] = useState<AdminLessonItemResponse[]>([]);
+  // Cây phân bổ 3 cấp (Khóa → Chương → Bài) dùng chung cho toàn trang
+  const [allocation, setAllocation] = useState<AdminQuestionAllocationResponse | null>(null);
+  const courses = useMemo(() => allocation?.courses ?? [], [allocation]);
 
-  // Filters & Pagination
+  // Filters & Pagination (3 cấp nối tiếp: Khóa học -> Chương học -> Bài học)
   const [courseFilter, setCourseFilter] = useState<string>("");
+  const [sectionFilter, setSectionFilter] = useState<string>("");
   const [lessonFilter, setLessonFilter] = useState<string>("");
   const [topicFilter, setTopicFilter] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("");
@@ -129,48 +167,48 @@ export default function AdminQuestionsPage() {
   const [bankPage, setBankPage] = useState<number>(1);
   const [draftPage, setDraftPage] = useState<number>(1);
 
-  // Đọc bộ lọc sâu từ URL query (?courseId=...&lessonId=...&tab=drafts) khi điều hướng từ trang Bài kiểm tra
+  // Đọc bộ lọc sâu từ URL query (?courseId=...&sectionId=...&lessonId=...&tab=allocation|drafts)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const qCourseId = params.get("courseId");
+    const qSectionId = params.get("sectionId");
     const qLessonId = params.get("lessonId");
     const qTab = params.get("tab");
-    if (!qCourseId && !qLessonId && qTab !== "drafts") return;
+    if (!qCourseId && !qSectionId && !qLessonId && !qTab) return;
 
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
+    const timer = window.setTimeout(() => {
       if (qCourseId && /^\d+$/.test(qCourseId)) {
         setCourseFilter(qCourseId);
-        try {
-          const content = await courseService.getCourseContent(Number(qCourseId));
-          if (!cancelled) {
-            setFilterLessons(content.sections.flatMap((s) => s.lessons));
-          }
-        } catch {
-          // Bỏ qua lỗi tải phụ
-        }
       }
-      if (!cancelled && qLessonId && /^\d+$/.test(qLessonId)) {
+      if (qSectionId && /^\d+$/.test(qSectionId)) {
+        setSectionFilter(qSectionId);
+      }
+      if (qLessonId && /^\d+$/.test(qLessonId)) {
         setLessonFilter(qLessonId);
       }
-      if (!cancelled && qTab === "drafts") {
-        setActiveTab("drafts");
+      if (qTab === "drafts" || qTab === "allocation") {
+        setActiveTab(qTab);
       }
     }, 0);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
+    return () => window.clearTimeout(timer);
   }, []);
 
-  // Real API Lists & Global Stats
-  const [allOfficialQuestions, setAllOfficialQuestions] = useState<QuestionItemResponse[]>([]);
+  // Real API Lists
   const [questions, setQuestions] = useState<QuestionItemResponse[]>([]);
   const [drafts, setDrafts] = useState<AIQuestionDraftItemResponse[]>([]);
-  const [pendingCount, setPendingCount] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Chọn nhiều câu hỏi để Phân bổ hàng loạt (Bulk Assign)
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState<number[]>([]);
+  const [bulkModalOpen, setBulkModalOpen] = useState<boolean>(false);
+  const [bulkMode, setBulkMode] = useState<"assign" | "unassign">("assign");
+  const [bulkCourseId, setBulkCourseId] = useState<string>("");
+  const [bulkSectionId, setBulkSectionId] = useState<string>("");
+  const [bulkLessonId, setBulkLessonId] = useState<string>("");
+  const [bulkSaving, setBulkSaving] = useState<boolean>(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
 
   // Detail preview modal for official question
   const [detailQuestion, setDetailQuestion] = useState<QuestionItemResponse | null>(null);
@@ -182,14 +220,13 @@ export default function AdminQuestionsPage() {
   const [editingQuestionId, setEditingQuestionId] = useState<number | null>(null);
   const [approvingDraftId, setApprovingDraftId] = useState<number | null>(null);
   const [formState, setFormState] = useState<QuestionFormState>(EMPTY_FORM);
-  const [modalLessons, setModalLessons] = useState<AdminLessonItemResponse[]>([]);
   const [savingForm, setSavingForm] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Gemini AI Generate modal
+  // Gemini AI Generate modal (3 cấp Khóa → Chương → Bài)
   const [aiModalOpen, setAiModalOpen] = useState<boolean>(false);
   const [aiCourseId, setAiCourseId] = useState<string>("");
-  const [aiLessons, setAiLessons] = useState<AdminLessonItemResponse[]>([]);
+  const [aiSectionId, setAiSectionId] = useState<string>("");
   const [aiLessonId, setAiLessonId] = useState<string>("");
   const [aiSourceText, setAiSourceText] = useState<string>("");
   const [loadingTranscript, setLoadingTranscript] = useState<boolean>(false);
@@ -203,91 +240,92 @@ export default function AdminQuestionsPage() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [confirmState, setConfirmState] = useState<
     | { type: "rejectDraft"; draft: AIQuestionDraftItemResponse }
-    | { type: "deleteQuestion"; question: QuestionItemResponse }
+    | { type: "deleteQuestion"; question: QuestionItemResponse; rowNumber: number }
     | null
   >(null);
 
-  const loadLessonsForCourse = useCallback(
-    async (courseIdStr: string): Promise<AdminLessonItemResponse[]> => {
-      const cid = Number(courseIdStr);
-      if (!cid || Number.isNaN(cid)) return [];
-      try {
-        const content = await courseService.getCourseContent(cid);
-        return content.sections.flatMap((s) => s.lessons);
-      } catch {
-        return [];
-      }
-    },
-    [],
+  // Derived cascading dropdown options từ cây allocation
+  const isUnassignedFilter = courseFilter === UNASSIGNED_FILTER_VALUE;
+  const filterSections = useMemo(
+    () => (isUnassignedFilter ? [] : findSectionsForCourse(courses, courseFilter)),
+    [courses, courseFilter, isUnassignedFilter],
+  );
+  const filterLessons = useMemo(
+    () => (isUnassignedFilter ? [] : findLessonsForScope(courses, courseFilter, sectionFilter)),
+    [courses, courseFilter, sectionFilter, isUnassignedFilter],
   );
 
-  useEffect(() => {
-    let mounted = true;
-    courseService
-      .getAdminCourses()
-      .then((list) => {
-        if (mounted) setCourses(list);
-      })
-      .catch(() => {
-        // Bỏ qua lỗi tải phụ
-      });
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  const modalSections = useMemo(
+    () => findSectionsForCourse(courses, formState.courseId),
+    [courses, formState.courseId],
+  );
+  const modalLessons = useMemo(
+    () => findLessonsForScope(courses, formState.courseId, formState.sectionId),
+    [courses, formState.courseId, formState.sectionId],
+  );
 
-  const handleCourseFilterChange = async (nextCourseId: string) => {
-    setCourseFilter(nextCourseId);
-    setLessonFilter("");
-    setBankPage(1);
-    setDraftPage(1);
-    if (!nextCourseId) {
-      setFilterLessons([]);
-      return;
-    }
-    const lessons = await loadLessonsForCourse(nextCourseId);
-    setFilterLessons(lessons);
-  };
+  const aiSections = useMemo(
+    () => findSectionsForCourse(courses, aiCourseId),
+    [courses, aiCourseId],
+  );
+  const aiLessons = useMemo(
+    () => findLessonsForScope(courses, aiCourseId, aiSectionId),
+    [courses, aiCourseId, aiSectionId],
+  );
+
+  const bulkSections = useMemo(
+    () => findSectionsForCourse(courses, bulkCourseId),
+    [courses, bulkCourseId],
+  );
+  const bulkLessons = useMemo(
+    () => findLessonsForScope(courses, bulkCourseId, bulkSectionId),
+    [courses, bulkCourseId, bulkSectionId],
+  );
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const courseIdNum = courseFilter ? Number(courseFilter) : undefined;
-      const lessonIdNum = lessonFilter ? Number(lessonFilter) : undefined;
-      const hasQuestionFilters = Boolean(
-        courseIdNum ||
-          lessonIdNum ||
-          topicFilter ||
-          statusFilter ||
-          sourceTypeFilter ||
-          search.trim(),
-      );
+      const unassignedOnly = courseFilter === UNASSIGNED_FILTER_VALUE;
+      const courseIdNum = !unassignedOnly && courseFilter ? Number(courseFilter) : undefined;
+      const sectionIdNum = !unassignedOnly && sectionFilter ? Number(sectionFilter) : undefined;
+      const lessonIdNum = !unassignedOnly && lessonFilter ? Number(lessonFilter) : undefined;
 
-      const [filteredQuestions, allQuestions, dList, pendingList] = await Promise.all([
+      const [allocationRes, filteredQuestionsRaw, dList] = await Promise.all([
+        quizService.getAdminQuestionAllocation(),
         quizService.getAdminQuestions({
           courseId: courseIdNum,
+          sectionId: sectionIdNum,
           lessonId: lessonIdNum,
+          unassignedOnly: unassignedOnly || undefined,
           topic: topicFilter || undefined,
-          status: statusFilter || undefined,
+          status: statusFilter === "Active" ? "Active" : undefined,
           sourceType: sourceTypeFilter || undefined,
           search: search.trim() || undefined,
         }),
-        hasQuestionFilters ? quizService.getAdminQuestions() : Promise.resolve(null),
         quizService.getAdminDrafts({
           reviewStatus: draftStatusFilter || undefined,
           courseId: courseIdNum,
+          sectionId: sectionIdNum,
           lessonId: lessonIdNum,
+          unassignedOnly: unassignedOnly || undefined,
           topic: topicFilter || undefined,
           search: search.trim() || undefined,
         }),
-        quizService.getAdminDrafts({ reviewStatus: "Pending" }),
       ]);
 
+      const filteredQuestions =
+        statusFilter === "Hidden"
+          ? filteredQuestionsRaw.filter((q) => q.status !== "Active")
+          : filteredQuestionsRaw;
+
+      setAllocation(allocationRes);
       setQuestions(filteredQuestions);
-      setAllOfficialQuestions(allQuestions ?? filteredQuestions);
       setDrafts(dList);
-      setPendingCount(pendingList.length);
+
+      // Giữ lại các ID vẫn còn trong tập câu hỏi đang lọc
+      const validIds = new Set(filteredQuestions.map((q) => q.questionId));
+      setSelectedQuestionIds((prev) => prev.filter((id) => validIds.has(id)));
     } catch (err) {
       setError(parseApiError(err, "Không thể tải dữ liệu ngân hàng câu hỏi.").message);
     } finally {
@@ -295,6 +333,7 @@ export default function AdminQuestionsPage() {
     }
   }, [
     courseFilter,
+    sectionFilter,
     lessonFilter,
     topicFilter,
     statusFilter,
@@ -310,19 +349,6 @@ export default function AdminQuestionsPage() {
     return () => window.clearTimeout(timer);
   }, [loadData, search]);
 
-  // Real statistics computed strictly from API response
-  const stats = useMemo(() => {
-    const totalOfficial = allOfficialQuestions.length;
-    const manualCount = allOfficialQuestions.filter((q) => q.sourceType === "Manual").length;
-    const aiApprovedCount = allOfficialQuestions.filter((q) => q.sourceType === "AI").length;
-    return {
-      totalOfficial,
-      manualCount,
-      aiApprovedCount,
-      pendingAiDrafts: pendingCount,
-    };
-  }, [allOfficialQuestions, pendingCount]);
-
   const bankTotalPages = Math.max(1, Math.ceil(questions.length / PAGE_SIZE));
   const safeBankPage = Math.min(bankPage, bankTotalPages);
   const pagedQuestions = useMemo(() => {
@@ -337,26 +363,140 @@ export default function AdminQuestionsPage() {
     return drafts.slice(start, start + PAGE_SIZE);
   }, [drafts, safeDraftPage]);
 
-  async function handleModalCourseChange(newCourseId: string) {
-    setFormState((prev) => ({ ...prev, courseId: newCourseId, sourceLessonId: "" }));
-    const lessons = await loadLessonsForCourse(newCourseId);
-    setModalLessons(lessons);
+  const selectedSet = useMemo(() => new Set(selectedQuestionIds), [selectedQuestionIds]);
+  const allSelected =
+    questions.length > 0 && questions.every((q) => selectedSet.has(q.questionId));
+  const someSelected = selectedQuestionIds.length > 0 && !allSelected;
+
+  function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, currentIdx: number) {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      setActiveTab(TAB_ORDER[(currentIdx + 1) % TAB_ORDER.length].id);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      setActiveTab(TAB_ORDER[(currentIdx - 1 + TAB_ORDER.length) % TAB_ORDER.length].id);
+    }
   }
 
-  async function openCreateModal() {
+  function handleCourseFilterChange(nextCourseId: string) {
+    setCourseFilter(nextCourseId);
+    setSectionFilter("");
+    setLessonFilter("");
+    setBankPage(1);
+    setDraftPage(1);
+  }
+
+  function handleSectionFilterChange(nextSectionId: string) {
+    setSectionFilter(nextSectionId);
+    setLessonFilter("");
+    setBankPage(1);
+    setDraftPage(1);
+  }
+
+  function handleFilterFromAllocation(scope: {
+    courseId?: string;
+    sectionId?: string;
+    lessonId?: string;
+    unassignedOnly?: boolean;
+  }) {
+    if (scope.unassignedOnly) {
+      setCourseFilter(UNASSIGNED_FILTER_VALUE);
+      setSectionFilter("");
+      setLessonFilter("");
+    } else {
+      setCourseFilter(scope.courseId ?? "");
+      setSectionFilter(scope.sectionId ?? "");
+      setLessonFilter(scope.lessonId ?? "");
+    }
+    setBankPage(1);
+    setActiveTab("bank");
+  }
+
+  function toggleSelectQuestion(questionId: number) {
+    setSelectedQuestionIds((prev) =>
+      prev.includes(questionId) ? prev.filter((id) => id !== questionId) : [...prev, questionId],
+    );
+  }
+
+  function toggleSelectAll() {
+    if (allSelected) {
+      setSelectedQuestionIds([]);
+    } else {
+      setSelectedQuestionIds(questions.map((q) => q.questionId));
+    }
+  }
+
+  function openBulkAssignModal() {
+    setBulkError(null);
+    setBulkMode("assign");
+    const preCourse = !isUnassignedFilter ? courseFilter : "";
+    setBulkCourseId(preCourse);
+    setBulkSectionId(preCourse ? sectionFilter : "");
+    setBulkLessonId(preCourse ? lessonFilter : "");
+    setBulkModalOpen(true);
+  }
+
+  async function handleSubmitBulkAssign(e?: FormEvent) {
+    e?.preventDefault();
+    if (selectedQuestionIds.length === 0) return;
+
+    if (bulkMode === "assign" && !bulkLessonId) {
+      setBulkError("Vui lòng chọn Bài học đích để phân bổ câu hỏi (hệ thống tự suy ra Chương và Khóa học).");
+      return;
+    }
+
+    setBulkSaving(true);
+    setBulkError(null);
+    try {
+      const res = await quizService.bulkAssignAdminQuestions({
+        questionIds: selectedQuestionIds,
+        sourceLessonId: bulkMode === "assign" ? Number(bulkLessonId) : null,
+      });
+      toast.success(res.message);
+      setBulkModalOpen(false);
+      setSelectedQuestionIds([]);
+      await loadData();
+    } catch (err) {
+      setBulkError(parseApiError(err, "Không thể phân bổ câu hỏi.").message);
+    } finally {
+      setBulkSaving(false);
+    }
+  }
+
+  function openCreateModal(prefill?: { courseId: number; sectionId: number; lessonId: number }) {
     setFormError(null);
     setEditingQuestionId(null);
     setApprovingDraftId(null);
-    setFormState(EMPTY_FORM);
-    setModalLessons([]);
+    const defaultCourse = prefill
+      ? String(prefill.courseId)
+      : !isUnassignedFilter && courseFilter
+        ? courseFilter
+        : "";
+    const defaultSection = prefill
+      ? String(prefill.sectionId)
+      : defaultCourse && sectionFilter
+        ? sectionFilter
+        : "";
+    const defaultLesson = prefill
+      ? String(prefill.lessonId)
+      : defaultCourse && lessonFilter
+        ? lessonFilter
+        : "";
+
+    setFormState({
+      ...EMPTY_FORM,
+      courseId: defaultCourse,
+      sectionId: defaultSection,
+      sourceLessonId: defaultLesson,
+    });
     setEditorMode("create");
   }
 
-  async function openEditQuestionModal(q: QuestionItemResponse) {
+  function openEditQuestionModal(q: QuestionItemResponse) {
     setFormError(null);
     setEditingQuestionId(q.questionId);
     setApprovingDraftId(null);
-    const courseIdStr = q.sourceCourseId ? String(q.sourceCourseId) : "";
     setFormState({
       topic: (q.topic as QuestionTopic) || "Vocabulary",
       content: q.content,
@@ -368,19 +508,18 @@ export default function AdminQuestionsPage() {
       },
       correctAnswer: (q.correctAnswer as QuestionOptionKey) || "A",
       explanation: q.explanation ?? "",
-      courseId: courseIdStr,
+      courseId: q.sourceCourseId ? String(q.sourceCourseId) : "",
+      sectionId: q.sourceSectionId ? String(q.sourceSectionId) : "",
       sourceLessonId: q.sourceLessonId ? String(q.sourceLessonId) : "",
-      status: q.status,
+      status: q.status === "Active" ? "Active" : "Inactive",
     });
-    setModalLessons(courseIdStr ? await loadLessonsForCourse(courseIdStr) : []);
     setEditorMode("editQuestion");
   }
 
-  async function openApproveDraftModal(d: AIQuestionDraftItemResponse) {
+  function openApproveDraftModal(d: AIQuestionDraftItemResponse) {
     setFormError(null);
     setEditingQuestionId(null);
     setApprovingDraftId(d.draftId);
-    const courseIdStr = d.sourceCourseId ? String(d.sourceCourseId) : "";
     setFormState({
       topic: (d.topic as QuestionTopic) || "Vocabulary",
       content: d.generatedContent,
@@ -392,19 +531,27 @@ export default function AdminQuestionsPage() {
       },
       correctAnswer: (d.suggestedAnswer as QuestionOptionKey) || "A",
       explanation: d.suggestedExplanation ?? "",
-      courseId: courseIdStr,
+      courseId: d.sourceCourseId ? String(d.sourceCourseId) : "",
+      sectionId: d.sourceSectionId ? String(d.sourceSectionId) : "",
       sourceLessonId: d.sourceLessonId ? String(d.sourceLessonId) : "",
       status: "Active",
     });
-    setModalLessons(courseIdStr ? await loadLessonsForCourse(courseIdStr) : []);
     setEditorMode("approveDraft");
   }
 
-  async function handleSaveForm(e: FormEvent) {
-    e.preventDefault();
-    setSavingForm(true);
+  async function handleSaveForm(e?: FormEvent) {
+    e?.preventDefault();
     setFormError(null);
 
+    // Chặn bẫy người dùng chọn Khóa học / Chương học nhưng quên chọn Bài học
+    if (formState.courseId && !formState.sourceLessonId) {
+      setFormError(
+        "Câu hỏi được phân bổ theo Bài học (từ đó tự suy ra Chương và Khóa học). Vui lòng chọn Bài học cụ thể hoặc chọn '-- Chưa phân bổ --' ở mục Khóa học.",
+      );
+      return;
+    }
+
+    setSavingForm(true);
     const payload = {
       topic: formState.topic,
       content: formState.content.trim(),
@@ -459,6 +606,35 @@ export default function AdminQuestionsPage() {
     }
   }
 
+  async function handleQuickChangeQuestionStatus(
+    q: QuestionItemResponse,
+    nextStatus: "Active" | "Inactive",
+  ) {
+    setBusyId(q.questionId);
+    setError(null);
+    try {
+      await quizService.updateAdminQuestion(q.questionId, {
+        topic: q.topic,
+        content: q.content,
+        options: q.options,
+        correctAnswer: q.correctAnswer,
+        explanation: q.explanation,
+        sourceLessonId: q.sourceLessonId,
+        status: nextStatus,
+      });
+      toast.success(
+        nextStatus === "Active"
+          ? "Đã hiển thị lại câu hỏi (Đang dùng)."
+          : "Đã ẩn câu hỏi khỏi ngân hàng đề thi.",
+      );
+      await loadData();
+    } catch (err) {
+      toast.error(parseApiError(err, "Không thể cập nhật trạng thái câu hỏi.").message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function handleConfirmAction() {
     if (!confirmState) return;
     if (confirmState.type === "rejectDraft") {
@@ -492,26 +668,12 @@ export default function AdminQuestionsPage() {
   }
 
   // Gemini AI modal handlers
-  function openAiModal() {
-    setAiError(null);
-    setAiModalOpen(true);
-  }
-
-  async function handleAiCourseChange(newCourseId: string) {
-    setAiCourseId(newCourseId);
-    setAiLessonId("");
-    const lessons = await loadLessonsForCourse(newCourseId);
-    setAiLessons(lessons);
-  }
-
-  async function handleAiLessonChange(newLessonId: string) {
-    setAiLessonId(newLessonId);
-    if (!newLessonId) return;
-
+  async function loadTranscriptForAiLesson(lessonIdStr: string) {
+    if (!lessonIdStr) return;
     setLoadingTranscript(true);
     setAiError(null);
     try {
-      const detail = await courseService.getLesson(Number(newLessonId));
+      const detail = await courseService.getLesson(Number(lessonIdStr));
       if (detail.transcriptText && detail.transcriptText.trim().length > 0) {
         setAiSourceText(detail.transcriptText);
       } else if (detail.description && detail.description.trim().length > 0) {
@@ -526,8 +688,57 @@ export default function AdminQuestionsPage() {
     }
   }
 
+  function openAiModal(prefill?: { courseId: number; sectionId: number; lessonId: number }) {
+    setAiError(null);
+    if (prefill) {
+      setAiCourseId(String(prefill.courseId));
+      setAiSectionId(String(prefill.sectionId));
+      const lid = String(prefill.lessonId);
+      setAiLessonId(lid);
+      setAiModalOpen(true);
+      void loadTranscriptForAiLesson(lid);
+      return;
+    }
+
+    if (!isUnassignedFilter && courseFilter) {
+      setAiCourseId(courseFilter);
+      setAiSectionId(sectionFilter);
+      setAiLessonId(lessonFilter);
+      setAiModalOpen(true);
+      if (lessonFilter) {
+        void loadTranscriptForAiLesson(lessonFilter);
+      }
+      return;
+    }
+
+    setAiModalOpen(true);
+  }
+
+  function handleAiCourseChange(newCourseId: string) {
+    setAiCourseId(newCourseId);
+    setAiSectionId("");
+    setAiLessonId("");
+  }
+
+  function handleAiSectionChange(newSectionId: string) {
+    setAiSectionId(newSectionId);
+    setAiLessonId("");
+  }
+
+  async function handleAiLessonChange(newLessonId: string) {
+    setAiLessonId(newLessonId);
+    await loadTranscriptForAiLesson(newLessonId);
+  }
+
   async function handleGenerateAi(e: FormEvent) {
     e.preventDefault();
+    if (aiCourseId && !aiLessonId) {
+      setAiError(
+        "Bạn đã chọn Khóa học — vui lòng chọn Bài học cụ thể để gắn câu hỏi AI, hoặc chọn '-- Nhập văn bản nguồn thủ công --'.",
+      );
+      return;
+    }
+
     setGeneratingAi(true);
     setAiError(null);
     try {
@@ -559,6 +770,7 @@ export default function AdminQuestionsPage() {
   const hasActiveFilters = Boolean(
     search.trim() ||
       courseFilter ||
+      sectionFilter ||
       lessonFilter ||
       topicFilter ||
       statusFilter ||
@@ -568,7 +780,7 @@ export default function AdminQuestionsPage() {
   function handleResetFilters() {
     setSearch("");
     setCourseFilter("");
-    setFilterLessons([]);
+    setSectionFilter("");
     setLessonFilter("");
     setTopicFilter("");
     setStatusFilter("");
@@ -577,12 +789,19 @@ export default function AdminQuestionsPage() {
     setDraftPage(1);
   }
 
+  const totalOfficial = allocation?.totalQuestions ?? questions.length;
+  const assignedCount = allocation?.assignedQuestions ?? 0;
+  const unassignedCount = allocation?.unassignedQuestions ?? 0;
+  const pendingCount = allocation?.totalPendingDrafts ?? 0;
+  const coveredLessons = allocation?.coveredLessons ?? 0;
+  const totalLessons = allocation?.totalLessons ?? 0;
+
   return (
     <div className="space-y-5">
-      {/* A. Header — đúng 2 nút hành động nằm cùng 1 hàng trên desktop */}
+      {/* Header — Thứ tự nút chuẩn: Secondary trái → Primary duy nhất ngoài cùng phải */}
       <AdminPageHeader
-        title="Ngân hàng câu hỏi & AI Gemini"
-        description="Quản lý câu hỏi trắc nghiệm chính thức và kiểm duyệt các bản nháp sinh tự động từ Google Gemini AI."
+        title="Ngân hàng câu hỏi"
+        description="Quản lý câu hỏi trắc nghiệm, phân bổ theo từng Bài học (tự động tổng hợp theo Chương và Khóa học) và kiểm duyệt bản nháp Gemini AI."
         actions={
           <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
             <AdminButton
@@ -590,20 +809,19 @@ export default function AdminQuestionsPage() {
               variant="secondary"
               size="md"
               className="whitespace-nowrap"
-              onClick={() => void openCreateModal()}
+              onClick={() => openAiModal()}
             >
-              <IconPlus className="h-4 w-4 text-blue-700" />
-              <span>Tạo câu hỏi thủ công</span>
+              Sinh câu hỏi bằng Gemini AI
             </AdminButton>
             <AdminButton
               type="button"
-              variant="ai"
+              variant="primary"
               size="md"
               className="whitespace-nowrap"
-              onClick={openAiModal}
+              onClick={() => openCreateModal()}
             >
-              <IconSparkles className="h-4 w-4" />
-              <span>Sinh câu hỏi bằng Gemini AI</span>
+              <IconPlus className="h-4 w-4" />
+              <span>Tạo câu hỏi thủ công</span>
             </AdminButton>
           </div>
         }
@@ -611,261 +829,377 @@ export default function AdminQuestionsPage() {
 
       {error && <AlertMessage variant="error" message={error} onClose={() => setError(null)} />}
 
-      {/* B. Dải thống kê phẳng 1 khối (100% dữ liệu thực từ API) */}
+      {/* Dải KPI 4 chỉ số — click trực tiếp để lọc nhanh */}
       <AdminMetricStrip
-        ariaLabel="Thống kê ngân hàng câu hỏi"
+        ariaLabel="Thống kê ngân hàng câu hỏi và độ phủ phân bổ"
         items={[
           {
-            label: "Tổng số câu hỏi chính thức",
-            value: loading ? "—" : stats.totalOfficial,
-            subtext: "Câu hỏi đã lưu trong bảng Questions",
+            label: "Tổng câu hỏi chính thức",
+            value: loading && !allocation ? "—" : totalOfficial,
+            subtext: `${assignedCount.toLocaleString("vi-VN")} câu đã phân bổ vào bài học`,
             tone: "blue",
+            onClick: () => {
+              handleResetFilters();
+              setActiveTab("bank");
+            },
           },
           {
-            label: "Câu hỏi tạo thủ công",
-            value: loading ? "—" : stats.manualCount,
-            subtext: "Biên soạn trực tiếp bởi quản trị viên",
-            tone: "slate",
-          },
-          {
-            label: "Câu hỏi được duyệt từ AI",
-            value: loading ? "—" : stats.aiApprovedCount,
-            subtext: "Đã kiểm duyệt từ bản nháp Gemini AI",
+            label: "Độ phủ bài học",
+            value: loading && !allocation ? "—" : `${coveredLessons}/${totalLessons} bài`,
+            subtext:
+              totalLessons > 0
+                ? `${Math.round((coveredLessons / totalLessons) * 100)}% bài học đã có câu hỏi`
+                : "Chưa có bài học trong hệ thống",
             tone: "emerald",
+            onClick: () => setActiveTab("allocation"),
+          },
+          {
+            label: "Chưa phân bổ bài học",
+            value: loading && !allocation ? "—" : unassignedCount,
+            subtext:
+              unassignedCount > 0
+                ? "Bấm để lọc và phân bổ nhanh vào bài học"
+                : "100% câu hỏi đã được gắn bài học",
+            tone: unassignedCount > 0 ? "amber" : "slate",
+            onClick: () => handleFilterFromAllocation({ unassignedOnly: true }),
           },
           {
             label: "Bản nháp AI chờ duyệt",
-            value: loading ? "—" : stats.pendingAiDrafts,
+            value: loading && !allocation ? "—" : pendingCount,
             subtext: "Cần Admin kiểm duyệt trước khi đưa vào đề",
             tone: "amber",
+            onClick: () => setActiveTab("drafts"),
           },
         ]}
       />
 
-      {/* C–F. Khối dữ liệu thống nhất (Tabs + Bộ lọc + Bảng / Danh sách + Phân trang) */}
+      {/* Khối dữ liệu thống nhất (3 Tabs + Bộ lọc 3 cấp + Bảng / Cây phân bổ / Bản nháp + Phân trang) */}
       <section className="liquid-glass overflow-hidden rounded-lg">
-        {/* Header tích hợp Tabs */}
+        {/* Thanh chuyển 3 Tab */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/75 px-4 py-3.5 sm:px-5">
-          <div className="inline-flex flex-wrap rounded-md border border-slate-200/80 bg-white/55 p-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab("bank")}
-              className={`inline-flex items-center gap-2 rounded px-3.5 py-1.5 text-xs font-semibold transition ${
-                activeTab === "bank"
-                  ? "bg-blue-700 text-white"
-                  : "text-slate-700 hover:bg-white/80 hover:text-slate-900"
-              }`}
-            >
-              <IconQuestionBank className="h-4 w-4" />
-              <span>Ngân hàng câu hỏi chính thức</span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                  activeTab === "bank"
-                    ? "bg-white/20 text-white"
-                    : "bg-slate-100 text-slate-700"
-                }`}
-              >
-                {stats.totalOfficial}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("drafts")}
-              className={`inline-flex items-center gap-2 rounded px-3.5 py-1.5 text-xs font-semibold transition ${
-                activeTab === "drafts"
-                  ? "bg-blue-700 text-white"
-                  : "text-slate-700 hover:bg-white/80 hover:text-slate-900"
-              }`}
-            >
-              <IconSparkles className="h-4 w-4" />
-              <span>Bản nháp AI chờ duyệt</span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                  activeTab === "drafts"
-                    ? "bg-white/20 text-white"
-                    : pendingCount > 0
-                      ? "bg-amber-100 text-amber-800"
-                      : "bg-slate-100 text-slate-600"
-                }`}
-              >
-                {pendingCount}
-              </span>
-            </button>
+          <div
+            role="tablist"
+            aria-label="Chức năng quản lý ngân hàng câu hỏi"
+            className="inline-flex flex-wrap gap-1 rounded-md border border-slate-200/80 bg-white/55 p-1"
+          >
+            {TAB_ORDER.map((tab, idx) => {
+              const isSelected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setActiveTab(tab.id)}
+                  onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                  className={`inline-flex min-h-10 items-center gap-2 rounded px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:min-h-9 sm:px-3.5 ${
+                    isSelected
+                      ? "bg-blue-700 text-white"
+                      : "text-slate-700 hover:bg-white/80 hover:text-slate-900"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {tab.id === "bank" && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                        isSelected ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {totalOfficial}
+                    </span>
+                  )}
+                  {tab.id === "allocation" && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                        isSelected ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {courses.length} khóa
+                    </span>
+                  )}
+                  {tab.id === "drafts" && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                        isSelected
+                          ? "bg-white/20 text-white"
+                          : pendingCount > 0
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {pendingCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex items-center gap-2">
-            <AdminBadge variant="indigo">
-              {activeTab === "bank"
-                ? `${questions.length.toLocaleString("vi-VN")} câu hỏi`
-                : `${drafts.length.toLocaleString("vi-VN")} bản nháp`}
-            </AdminBadge>
+            {activeTab === "bank" && (
+              <AdminBadge variant="indigo">
+                {questions.length.toLocaleString("vi-VN")} câu hỏi
+              </AdminBadge>
+            )}
+            {activeTab === "allocation" && (
+              <AdminBadge variant="emerald" dot>
+                Phủ {coveredLessons}/{totalLessons} bài học
+              </AdminBadge>
+            )}
+            {activeTab === "drafts" && (
+              <AdminBadge variant="amber">
+                {drafts.length.toLocaleString("vi-VN")} bản nháp
+              </AdminBadge>
+            )}
           </div>
         </div>
 
-        {/* Thanh bộ lọc tích hợp */}
-        <div className="border-b border-slate-200/75 bg-white/30 px-4 py-3 sm:px-5">
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
-            <div className="sm:col-span-2 lg:col-span-4">
-              <AdminSearchInput
-                aria-label="Tìm nội dung câu hỏi"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setBankPage(1);
-                  setDraftPage(1);
-                }}
-                placeholder="Tìm nội dung câu hỏi..."
-              />
-            </div>
+        {/* Thanh bộ lọc 3 cấp nối tiếp cho Tab Ngân hàng & Tab Bản nháp AI */}
+        {activeTab !== "allocation" && (
+          <div className="border-b border-slate-200/75 bg-white/30 px-4 py-3 sm:px-5">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+              <div className="sm:col-span-2 lg:col-span-3">
+                <AdminSearchInput
+                  aria-label="Tìm nội dung câu hỏi"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setBankPage(1);
+                    setDraftPage(1);
+                  }}
+                  onClear={() => {
+                    setSearch("");
+                    setBankPage(1);
+                    setDraftPage(1);
+                  }}
+                  placeholder="Tìm nội dung câu hỏi..."
+                />
+              </div>
 
-            <div className="lg:col-span-4">
-              <AdminSelect
-                aria-label="Lọc theo khóa học"
-                value={courseFilter}
-                onChange={(e) => void handleCourseFilterChange(e.target.value)}
-              >
-                <option value="">Tất cả khóa học</option>
-                {courses.map((c) => (
-                  <option key={c.courseId} value={c.courseId}>
-                    {c.title}
+              <div className="lg:col-span-3">
+                <AdminSelect
+                  aria-label="Lọc theo khóa học hoặc chưa phân bổ"
+                  value={courseFilter}
+                  onChange={(e) => handleCourseFilterChange(e.target.value)}
+                >
+                  <option value="">Tất cả khóa học</option>
+                  <option value={UNASSIGNED_FILTER_VALUE}>
+                    Chưa phân bổ bài học ({unassignedCount})
                   </option>
-                ))}
-              </AdminSelect>
-            </div>
+                  {courses.map((c) => (
+                    <option key={c.courseId} value={c.courseId}>
+                      {c.title} ({c.totalQuestions})
+                    </option>
+                  ))}
+                </AdminSelect>
+              </div>
 
-            <div className="lg:col-span-4">
-              <AdminSelect
-                aria-label="Lọc theo bài học"
-                value={lessonFilter}
-                onChange={(e) => {
-                  setLessonFilter(e.target.value);
-                  setBankPage(1);
-                  setDraftPage(1);
-                }}
-                disabled={!courseFilter}
-              >
-                <option value="">
-                  {courseFilter ? "Tất cả bài học" : "Chọn khóa học trước"}
-                </option>
-                {filterLessons.map((l) => (
-                  <option key={l.lessonId} value={l.lessonId}>
-                    {l.title}
+              <div className="lg:col-span-3">
+                <AdminSelect
+                  aria-label="Lọc theo chương học"
+                  value={sectionFilter}
+                  onChange={(e) => handleSectionFilterChange(e.target.value)}
+                  disabled={!courseFilter || isUnassignedFilter}
+                >
+                  <option value="">
+                    {!courseFilter || isUnassignedFilter
+                      ? "Chọn khóa học để lọc chương"
+                      : "Tất cả chương học"}
                   </option>
-                ))}
-              </AdminSelect>
-            </div>
+                  {filterSections.map((s) => (
+                    <option key={s.sectionId} value={s.sectionId}>
+                      Chương {s.sortOrder}: {s.title} ({s.totalQuestions})
+                    </option>
+                  ))}
+                </AdminSelect>
+              </div>
 
-            <div className="lg:col-span-4">
-              <AdminSelect
-                aria-label="Lọc theo chủ đề"
-                value={topicFilter}
-                onChange={(e) => {
-                  setTopicFilter(e.target.value);
-                  setBankPage(1);
-                  setDraftPage(1);
-                }}
-              >
-                <option value="">Tất cả chủ đề</option>
-                {topicOptions.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
+              <div className="lg:col-span-3">
+                <AdminSelect
+                  aria-label="Lọc theo bài học"
+                  value={lessonFilter}
+                  onChange={(e) => {
+                    setLessonFilter(e.target.value);
+                    setBankPage(1);
+                    setDraftPage(1);
+                  }}
+                  disabled={!courseFilter || isUnassignedFilter}
+                >
+                  <option value="">
+                    {!courseFilter || isUnassignedFilter
+                      ? "Chọn khóa / chương trước"
+                      : "Tất cả bài học"}
                   </option>
-                ))}
-              </AdminSelect>
-            </div>
+                  {filterLessons.map((l) => (
+                    <option key={l.lessonId} value={l.lessonId}>
+                      Bài {l.sortOrder}: {l.title} ({l.totalQuestions})
+                    </option>
+                  ))}
+                </AdminSelect>
+              </div>
 
-            {activeTab === "bank" ? (
-              <>
-                <div className="lg:col-span-4">
+              <div className="lg:col-span-4">
+                <AdminSelect
+                  aria-label="Lọc theo chủ đề"
+                  value={topicFilter}
+                  onChange={(e) => {
+                    setTopicFilter(e.target.value);
+                    setBankPage(1);
+                    setDraftPage(1);
+                  }}
+                >
+                  <option value="">Tất cả chủ đề</option>
+                  {topicOptions.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </AdminSelect>
+              </div>
+
+              {activeTab === "bank" ? (
+                <>
+                  <div className="lg:col-span-4">
+                    <AdminSelect
+                      aria-label="Lọc theo trạng thái"
+                      value={statusFilter}
+                      onChange={(e) => {
+                        setStatusFilter(e.target.value);
+                        setBankPage(1);
+                      }}
+                    >
+                      <option value="">Tất cả trạng thái</option>
+                      <option value="Active">Đang dùng</option>
+                      <option value="Hidden">Đang ẩn</option>
+                    </AdminSelect>
+                  </div>
+
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center lg:col-span-4">
+                    <AdminSelect
+                      aria-label="Lọc theo nguồn câu hỏi"
+                      className="flex-1"
+                      value={sourceTypeFilter}
+                      onChange={(e) => {
+                        setSourceTypeFilter(e.target.value);
+                        setBankPage(1);
+                      }}
+                    >
+                      <option value="">Tất cả nguồn</option>
+                      <option value="Manual">Thủ công (Manual)</option>
+                      <option value="AI">Gemini AI (Đã duyệt)</option>
+                    </AdminSelect>
+                    {hasActiveFilters && (
+                      <AdminButton
+                        type="button"
+                        variant="secondary"
+                        size="md"
+                        className="w-full shrink-0 sm:w-auto"
+                        onClick={handleResetFilters}
+                      >
+                        Đặt lại
+                      </AdminButton>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center lg:col-span-8">
                   <AdminSelect
-                    aria-label="Lọc theo trạng thái"
-                    value={statusFilter}
+                    aria-label="Lọc theo trạng thái kiểm duyệt"
+                    className="sm:w-56"
+                    value={draftStatusFilter}
                     onChange={(e) => {
-                      setStatusFilter(e.target.value);
-                      setBankPage(1);
+                      setDraftStatusFilter(e.target.value);
+                      setDraftPage(1);
                     }}
                   >
+                    <option value="Pending">Chờ duyệt (Pending)</option>
+                    <option value="Approved">Đã duyệt (Approved)</option>
+                    <option value="Rejected">Đã từ chối (Rejected)</option>
                     <option value="">Tất cả trạng thái</option>
-                    <option value="Active">Đang dùng (Active)</option>
-                    <option value="Inactive">Tạm ẩn (Inactive)</option>
-                    <option value="Archived">Lưu trữ (Archived)</option>
-                  </AdminSelect>
-                </div>
-
-                <div className="flex items-center gap-2 lg:col-span-4">
-                  <AdminSelect
-                    aria-label="Lọc theo nguồn câu hỏi"
-                    className="flex-1"
-                    value={sourceTypeFilter}
-                    onChange={(e) => {
-                      setSourceTypeFilter(e.target.value);
-                      setBankPage(1);
-                    }}
-                  >
-                    <option value="">Tất cả nguồn</option>
-                    <option value="Manual">Thủ công (Manual)</option>
-                    <option value="AI">Gemini AI (Đã duyệt)</option>
                   </AdminSelect>
                   {hasActiveFilters && (
                     <AdminButton
                       type="button"
                       variant="secondary"
                       size="md"
+                      className="w-full shrink-0 sm:w-auto"
                       onClick={handleResetFilters}
                     >
                       Đặt lại
                     </AdminButton>
                   )}
                 </div>
-              </>
-            ) : (
-              <div className="flex items-center gap-2 sm:col-span-1 lg:col-span-8">
-                <AdminSelect
-                  aria-label="Lọc theo trạng thái kiểm duyệt"
-                  className="sm:w-56"
-                  value={draftStatusFilter}
-                  onChange={(e) => {
-                    setDraftStatusFilter(e.target.value);
-                    setDraftPage(1);
-                  }}
-                >
-                  <option value="Pending">Chờ duyệt (Pending)</option>
-                  <option value="Approved">Đã duyệt (Approved)</option>
-                  <option value="Rejected">Đã từ chối (Rejected)</option>
-                  <option value="">Tất cả trạng thái</option>
-                </AdminSelect>
-                {hasActiveFilters && (
-                  <AdminButton
-                    type="button"
-                    variant="secondary"
-                    size="md"
-                    onClick={handleResetFilters}
-                  >
-                    Đặt lại
-                  </AdminButton>
-                )}
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
-        {/* Nội dung Tab */}
-        {activeTab === "bank" ? (
+        {/* Thanh hành động Phân bổ hàng loạt (chỉ hiện khi tích chọn >= 1 câu hỏi ở Tab 1) */}
+        {activeTab === "bank" && selectedQuestionIds.length > 0 && (
+          <div className="flex flex-col gap-2 border-b border-blue-200/75 bg-blue-50/70 px-4 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-1.5">
+            <p className="text-xs font-medium text-blue-900">
+              Đã chọn{" "}
+              <strong className="font-semibold tabular-nums">{selectedQuestionIds.length}</strong>{" "}
+              câu hỏi
+            </p>
+            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center">
+              <AdminButton
+                type="button"
+                variant="secondary"
+                size="xs"
+                className="min-h-10 w-full sm:min-h-0 sm:w-auto"
+                onClick={() => setSelectedQuestionIds([])}
+              >
+                Bỏ chọn
+              </AdminButton>
+              <AdminButton
+                type="button"
+                variant="primary"
+                size="xs"
+                className="min-h-10 w-full sm:min-h-0 sm:w-auto"
+                onClick={openBulkAssignModal}
+              >
+                Phân bổ vào bài học ({selectedQuestionIds.length})
+              </AdminButton>
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================= */}
+        {/* TAB 1: NGÂN HÀNG CÂU HỎI CHÍNH THỨC                               */}
+        {/* ================================================================= */}
+        {activeTab === "bank" && (
           <>
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200/80 text-left text-xs">
                 <thead className="bg-slate-50/75 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-700">
                   <tr>
-                    <th className="min-w-[280px] px-5 py-3">Nội dung câu hỏi</th>
-                    <th className="min-w-[180px] px-4 py-3">Khóa học / Bài học</th>
-                    <th className="whitespace-nowrap px-4 py-3">Chủ đề</th>
-                    <th
-                      className="whitespace-nowrap px-4 py-3 text-center"
-                      title="CSDL Questions hiện tại chưa lưu trường mức độ"
-                    >
-                      Mức độ
+                    <th className="w-10 px-4 py-3 text-center">
+                      <input
+                        ref={(el) => {
+                          if (el) el.indeterminate = someSelected;
+                        }}
+                        type="checkbox"
+                        checked={allSelected}
+                        onChange={toggleSelectAll}
+                        disabled={questions.length === 0}
+                        aria-label={
+                          allSelected
+                            ? "Bỏ chọn tất cả câu hỏi"
+                            : `Chọn tất cả ${questions.length} câu hỏi`
+                        }
+                        title={
+                          allSelected
+                            ? "Bỏ chọn tất cả câu hỏi"
+                            : `Chọn tất cả ${questions.length} câu hỏi`
+                        }
+                        className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-700"
+                      />
                     </th>
+                    <th className="w-14 whitespace-nowrap px-3 py-3 text-center">STT</th>
+                    <th className="min-w-[260px] px-4 py-3">Nội dung câu hỏi</th>
+                    <th className="min-w-[230px] px-4 py-3">Phân bổ (Khóa · Chương · Bài)</th>
+                    <th className="whitespace-nowrap px-4 py-3">Chủ đề</th>
                     <th className="whitespace-nowrap px-4 py-3 text-center">Nguồn</th>
                     <th className="whitespace-nowrap px-4 py-3 text-center">Trạng thái</th>
                     <th className="whitespace-nowrap px-4 py-3">Ngày tạo</th>
@@ -876,18 +1210,22 @@ export default function AdminQuestionsPage() {
                   {loading ? (
                     Array.from({ length: 5 }).map((_, idx) => (
                       <tr key={idx} className="animate-pulse">
-                        <td className="px-5 py-3.5">
+                        <td className="px-4 py-3.5 text-center">
+                          <div className="mx-auto h-4 w-4 rounded bg-slate-200/80" />
+                        </td>
+                        <td className="px-3 py-3.5 text-center">
+                          <div className="mx-auto h-4 w-6 rounded bg-slate-200/70" />
+                        </td>
+                        <td className="px-4 py-3.5">
                           <div className="h-4 w-64 rounded bg-slate-200/80" />
                           <div className="mt-1.5 h-3 w-40 rounded bg-slate-200/60" />
                         </td>
                         <td className="px-4 py-3.5">
-                          <div className="h-4 w-36 rounded bg-slate-200/70" />
+                          <div className="h-4 w-44 rounded bg-slate-200/70" />
+                          <div className="mt-1 h-3 w-32 rounded bg-slate-200/60" />
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="h-5 w-24 rounded bg-slate-200/70" />
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <div className="mx-auto h-4 w-8 rounded bg-slate-200/70" />
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="mx-auto h-5 w-16 rounded bg-slate-200/70" />
@@ -905,7 +1243,7 @@ export default function AdminQuestionsPage() {
                     ))
                   ) : questions.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-4 py-12 text-center">
+                      <td colSpan={9} className="px-4 py-12 text-center">
                         <p className="font-heading text-sm font-semibold text-slate-800">
                           {hasActiveFilters
                             ? "Không tìm thấy câu hỏi nào khớp với bộ lọc"
@@ -913,7 +1251,7 @@ export default function AdminQuestionsPage() {
                         </p>
                         <p className="mx-auto mt-1 max-w-lg text-xs text-slate-600">
                           {hasActiveFilters
-                            ? "Thử thay đổi điều kiện lọc hoặc đặt lại bộ lọc để xem toàn bộ câu hỏi hiện có."
+                            ? "Thử thay đổi Khóa học, Chương, Bài học hoặc đặt lại bộ lọc để xem toàn bộ câu hỏi."
                             : "Bắt đầu xây dựng ngân hàng câu hỏi bằng cách tạo thủ công hoặc dùng Google Gemini AI sinh bản nháp từ nội dung bài học."}
                         </p>
                         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -921,29 +1259,65 @@ export default function AdminQuestionsPage() {
                             type="button"
                             variant="secondary"
                             size="sm"
-                            onClick={() => void openCreateModal()}
+                            onClick={() => openAiModal()}
                           >
-                            <IconPlus className="h-4 w-4 text-blue-700" />
-                            <span>Tạo câu hỏi thủ công</span>
+                            Sinh câu hỏi bằng AI
                           </AdminButton>
-                          <AdminButton type="button" variant="ai" size="sm" onClick={openAiModal}>
-                            <IconSparkles className="h-4 w-4" />
-                            <span>Sinh câu hỏi bằng AI</span>
+                          <AdminButton
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            onClick={() => openCreateModal()}
+                          >
+                            <IconPlus className="h-4 w-4" />
+                            <span>Tạo câu hỏi thủ công</span>
                           </AdminButton>
                         </div>
                       </td>
                     </tr>
                   ) : (
-                    pagedQuestions.map((q) => {
+                    pagedQuestions.map((q, idx) => {
+                      const rowNumber = (safeBankPage - 1) * PAGE_SIZE + idx + 1;
                       const statusBadge = getQuestionStatusBadge(q.status);
                       const isUsedInQuiz = q.quizUsageCount > 0;
+                      const isChecked = selectedSet.has(q.questionId);
+                      const sectionDisplay = q.sourceSectionTitle
+                        ? /^chương\b/i.test(q.sourceSectionTitle.trim())
+                          ? q.sourceSectionTitle.trim()
+                          : `Chương: ${q.sourceSectionTitle.trim()}`
+                        : null;
+                      const lessonDisplay = q.sourceLessonTitle
+                        ? /^bài\b/i.test(q.sourceLessonTitle.trim())
+                          ? q.sourceLessonTitle.trim()
+                          : `Bài: ${q.sourceLessonTitle.trim()}`
+                        : null;
+
                       return (
-                        <tr key={q.questionId} className="transition-colors hover:bg-blue-50/40">
-                          <td className="max-w-[360px] px-5 py-3.5">
+                        <tr
+                          key={q.questionId}
+                          className={`transition-colors hover:bg-blue-50/40 ${
+                            isChecked ? "bg-blue-50/55" : ""
+                          }`}
+                        >
+                          <td className="px-4 py-3.5 text-center">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => toggleSelectQuestion(q.questionId)}
+                              aria-label={`Chọn câu hỏi #${q.questionId}`}
+                              className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-700"
+                            />
+                          </td>
+
+                          <td className="whitespace-nowrap px-3 py-3.5 text-center font-medium text-slate-500 tabular-nums">
+                            {rowNumber}
+                          </td>
+
+                          <td className="max-w-[360px] px-4 py-3.5">
                             <button
                               type="button"
                               onClick={() => setDetailQuestion(q)}
-                              className="text-left"
+                              className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                             >
                               <p
                                 className="line-clamp-2 text-sm font-semibold text-slate-900 transition hover:text-blue-700"
@@ -953,46 +1327,50 @@ export default function AdminQuestionsPage() {
                               </p>
                             </button>
                             <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                              <span className="font-mono font-semibold text-slate-400">
-                                #{q.questionId}
-                              </span>
-                              <span>·</span>
                               <span className="font-semibold text-emerald-700">
-                                Đáp án đúng: {q.correctAnswer}
+                                Đáp án: {q.correctAnswer}
                               </span>
                               {isUsedInQuiz && (
                                 <>
                                   <span>·</span>
                                   <span className="text-blue-700">
-                                    Đang dùng trong {q.quizUsageCount} đề thi
+                                    Dùng trong {q.quizUsageCount} đề thi
                                   </span>
                                 </>
                               )}
                             </div>
                           </td>
 
-                          <td className="max-w-[240px] px-4 py-3.5">
-                            {q.sourceCourseTitle || q.sourceLessonTitle ? (
+                          <td className="max-w-[280px] px-4 py-3.5">
+                            {q.sourceLessonId ? (
                               <div className="space-y-0.5">
                                 {q.sourceCourseTitle && (
                                   <p
-                                    className="line-clamp-1 font-medium text-slate-800"
+                                    className="line-clamp-1 font-semibold text-slate-800"
                                     title={q.sourceCourseTitle}
                                   >
                                     {q.sourceCourseTitle}
                                   </p>
                                 )}
-                                {q.sourceLessonTitle && (
+                                {sectionDisplay && (
                                   <p
-                                    className="line-clamp-1 text-[11px] text-slate-500"
-                                    title={q.sourceLessonTitle}
+                                    className="line-clamp-1 text-[11px] text-slate-600"
+                                    title={sectionDisplay}
                                   >
-                                    Bài: {q.sourceLessonTitle}
+                                    {sectionDisplay}
+                                  </p>
+                                )}
+                                {lessonDisplay && (
+                                  <p
+                                    className="line-clamp-1 text-[11px] font-medium text-blue-700"
+                                    title={lessonDisplay}
+                                  >
+                                    {lessonDisplay}
                                   </p>
                                 )}
                               </div>
                             ) : (
-                              <span className="italic text-slate-400">Chưa gắn khóa học</span>
+                              <AdminBadge variant="amber">Chưa phân bổ</AdminBadge>
                             )}
                           </td>
 
@@ -1000,15 +1378,9 @@ export default function AdminQuestionsPage() {
                             <AdminBadge variant="indigo">{getTopicLabel(q.topic)}</AdminBadge>
                           </td>
 
-                          <td className="whitespace-nowrap px-4 py-3.5 text-center text-slate-400">
-                            <span title="API/CSDL hiện tại chưa lưu trường mức độ cho câu hỏi chính thức">
-                              —
-                            </span>
-                          </td>
-
                           <td className="whitespace-nowrap px-4 py-3.5 text-center">
-                            <AdminBadge variant={q.sourceType === "AI" ? "violet" : "sky"}>
-                              {q.sourceType === "AI" ? "AI" : "Manual"}
+                            <AdminBadge variant={q.sourceType === "AI" ? "amber" : "neutral"}>
+                              {q.sourceType === "AI" ? "Gemini AI" : "Thủ công"}
                             </AdminBadge>
                           </td>
 
@@ -1037,9 +1409,9 @@ export default function AdminQuestionsPage() {
                                       close();
                                       setDetailQuestion(q);
                                     }}
-                                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
+                                    className="flex w-full items-center rounded-md px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
                                   >
-                                    <span>Xem chi tiết</span>
+                                    Xem chi tiết
                                   </button>
 
                                   <button
@@ -1047,28 +1419,59 @@ export default function AdminQuestionsPage() {
                                     role="menuitem"
                                     onClick={() => {
                                       close();
-                                      void openEditQuestionModal(q);
+                                      openEditQuestionModal(q);
                                     }}
-                                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 font-medium text-blue-700 transition hover:bg-blue-50"
+                                    className="flex w-full items-center rounded-md px-3 py-2 font-medium text-blue-700 transition hover:bg-blue-50"
                                   >
-                                    <span>Chỉnh sửa câu hỏi</span>
+                                    Chỉnh sửa &amp; phân bổ
                                   </button>
 
-                                  <div className="my-1 border-t border-slate-100" />
+                                  {q.status === "Active" ? (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        close();
+                                        void handleQuickChangeQuestionStatus(q, "Inactive");
+                                      }}
+                                      className="flex w-full items-center rounded-md px-3 py-2 font-medium text-amber-800 transition hover:bg-amber-50"
+                                    >
+                                      Ẩn câu hỏi
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        close();
+                                        void handleQuickChangeQuestionStatus(q, "Active");
+                                      }}
+                                      className="flex w-full items-center rounded-md px-3 py-2 font-medium text-emerald-700 transition hover:bg-emerald-50"
+                                    >
+                                      Hiển thị lại
+                                    </button>
+                                  )}
 
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      close();
-                                      setConfirmState({ type: "deleteQuestion", question: q });
-                                    }}
-                                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 font-semibold text-red-600 transition hover:bg-red-50"
-                                  >
-                                    <span>
-                                      {isUsedInQuiz ? "Chuyển sang Lưu trữ" : "Xóa / Lưu trữ"}
-                                    </span>
-                                  </button>
+                                  {!isUsedInQuiz && (
+                                    <>
+                                      <div className="my-1 border-t border-slate-100" />
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          close();
+                                          setConfirmState({
+                                            type: "deleteQuestion",
+                                            question: q,
+                                            rowNumber,
+                                          });
+                                        }}
+                                        className="flex w-full items-center rounded-md px-3 py-2 font-semibold text-red-600 transition hover:bg-red-50"
+                                      >
+                                        Xóa câu hỏi
+                                      </button>
+                                    </>
+                                  )}
                                 </div>
                               )}
                             </AdminRowActionMenu>
@@ -1089,7 +1492,29 @@ export default function AdminQuestionsPage() {
               onPageChange={setBankPage}
             />
           </>
-        ) : (
+        )}
+
+        {/* ================================================================= */}
+        {/* TAB 2: PHÂN BỔ THEO KHÓA / CHƯƠNG / BÀI                           */}
+        {/* ================================================================= */}
+        {activeTab === "allocation" && (
+          <AdminQuestionAllocationTab
+            allocation={allocation}
+            loading={loading}
+            onFilterByScope={handleFilterFromAllocation}
+            onQuickCreateForLesson={(cid, sid, lid) =>
+              openCreateModal({ courseId: cid, sectionId: sid, lessonId: lid })
+            }
+            onQuickAiForLesson={(cid, sid, lid) =>
+              openAiModal({ courseId: cid, sectionId: sid, lessonId: lid })
+            }
+          />
+        )}
+
+        {/* ================================================================= */}
+        {/* TAB 3: BẢN NHÁP AI CHỜ DUYỆT                                      */}
+        {/* ================================================================= */}
+        {activeTab === "drafts" && (
           <>
             <div className="divide-y divide-slate-200/75 bg-white/35">
               {loading ? (
@@ -1112,21 +1537,25 @@ export default function AdminQuestionsPage() {
                     Chưa có bản nháp câu hỏi AI nào ở trạng thái đã chọn
                   </p>
                   <p className="mx-auto mt-1 max-w-lg text-xs text-slate-600">
-                    Câu hỏi sinh từ Google Gemini AI sẽ luôn lưu dưới dạng bản nháp chờ Admin kiểm duyệt trước khi đưa vào ngân hàng chính thức.
+                    Câu hỏi sinh từ Google Gemini AI sẽ luôn lưu dưới dạng bản nháp chờ Admin kiểm
+                    duyệt trước khi đưa vào ngân hàng chính thức.
                   </p>
                   <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                     <AdminButton
                       type="button"
                       variant="secondary"
                       size="sm"
-                      onClick={() => void openCreateModal()}
+                      onClick={() => openCreateModal()}
                     >
-                      <IconPlus className="h-4 w-4 text-blue-700" />
-                      <span>Tạo câu hỏi thủ công</span>
+                      Tạo câu hỏi thủ công
                     </AdminButton>
-                    <AdminButton type="button" variant="ai" size="sm" onClick={openAiModal}>
-                      <IconSparkles className="h-4 w-4" />
-                      <span>Sinh câu hỏi bằng AI</span>
+                    <AdminButton
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      onClick={() => openAiModal()}
+                    >
+                      Sinh câu hỏi bằng AI
                     </AdminButton>
                   </div>
                 </div>
@@ -1157,9 +1586,18 @@ export default function AdminQuestionsPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             <AdminButton
                               type="button"
+                              variant="dangerSoft"
+                              size="xs"
+                              disabled={busyId === d.draftId}
+                              onClick={() => setConfirmState({ type: "rejectDraft", draft: d })}
+                            >
+                              Từ chối
+                            </AdminButton>
+                            <AdminButton
+                              type="button"
                               variant="secondary"
                               size="xs"
-                              onClick={() => void openApproveDraftModal(d)}
+                              onClick={() => openApproveDraftModal(d)}
                             >
                               Sửa &amp; Duyệt
                             </AdminButton>
@@ -1172,15 +1610,6 @@ export default function AdminQuestionsPage() {
                             >
                               <IconCheck className="h-3.5 w-3.5" />
                               <span>Duyệt ngay</span>
-                            </AdminButton>
-                            <AdminButton
-                              type="button"
-                              variant="dangerSoft"
-                              size="xs"
-                              disabled={busyId === d.draftId}
-                              onClick={() => setConfirmState({ type: "rejectDraft", draft: d })}
-                            >
-                              Từ chối
                             </AdminButton>
                           </div>
                         )}
@@ -1237,10 +1666,16 @@ export default function AdminQuestionsPage() {
                             <strong className="text-slate-700">{d.sourceCourseTitle}</strong>
                           </span>
                         )}
+                        {d.sourceSectionTitle && (
+                          <span>
+                            Chương:{" "}
+                            <strong className="text-slate-700">{d.sourceSectionTitle}</strong>
+                          </span>
+                        )}
                         {d.sourceLessonTitle && (
                           <span>
-                            Bài học nguồn:{" "}
-                            <strong className="text-slate-700">{d.sourceLessonTitle}</strong>
+                            Bài học:{" "}
+                            <strong className="text-blue-700">{d.sourceLessonTitle}</strong>
                           </span>
                         )}
                         <span>Tạo lúc: {formatDateTime(d.createdAt)}</span>
@@ -1266,6 +1701,148 @@ export default function AdminQuestionsPage() {
           </>
         )}
       </section>
+
+      {/* Modal: Bulk Assign Questions to a Lesson (auto-derives Section & Course) */}
+      <AdminModal
+        open={bulkModalOpen}
+        onClose={() => {
+          if (!bulkSaving) setBulkModalOpen(false);
+        }}
+        title={`Phân bổ ${selectedQuestionIds.length} câu hỏi`}
+        subtitle="Gắn trực tiếp vào Bài học — hệ thống tự động liên kết sang Chương học và Khóa học tương ứng."
+        maxWidthClass="max-w-lg"
+        footer={
+          <>
+            <AdminButton
+              type="button"
+              variant="secondary"
+              disabled={bulkSaving}
+              onClick={() => setBulkModalOpen(false)}
+            >
+              Hủy
+            </AdminButton>
+            <AdminButton
+              type="button"
+              variant={bulkMode === "unassign" ? "danger" : "primary"}
+              loading={bulkSaving}
+              onClick={() => void handleSubmitBulkAssign()}
+            >
+              {bulkMode === "unassign"
+                ? `Gỡ phân bổ (${selectedQuestionIds.length} câu)`
+                : `Xác nhận phân bổ (${selectedQuestionIds.length} câu)`}
+            </AdminButton>
+          </>
+        }
+      >
+        <form onSubmit={(e) => void handleSubmitBulkAssign(e)} className="space-y-4">
+          {bulkError && <AlertMessage variant="error" message={bulkError} />}
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => {
+                setBulkMode("assign");
+                setBulkError(null);
+              }}
+              className={`min-h-10 rounded-md border px-3 py-2 text-left text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                bulkMode === "assign"
+                  ? "border-blue-700 bg-blue-50 text-blue-800"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              Gán vào Bài học cụ thể
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setBulkMode("unassign");
+                setBulkError(null);
+              }}
+              className={`min-h-10 rounded-md border px-3 py-2 text-left text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                bulkMode === "unassign"
+                  ? "border-red-600 bg-red-50 text-red-700"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              Gỡ phân bổ (Chưa gắn bài)
+            </button>
+          </div>
+
+          {bulkMode === "assign" ? (
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  1. Chọn Khóa học *
+                </label>
+                <AdminSelect
+                  value={bulkCourseId}
+                  onChange={(e) => {
+                    setBulkCourseId(e.target.value);
+                    setBulkSectionId("");
+                    setBulkLessonId("");
+                  }}
+                >
+                  <option value="">-- Chọn khóa học --</option>
+                  {courses.map((c) => (
+                    <option key={c.courseId} value={c.courseId}>
+                      {c.title}
+                    </option>
+                  ))}
+                </AdminSelect>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  2. Chọn Chương học
+                </label>
+                <AdminSelect
+                  value={bulkSectionId}
+                  onChange={(e) => {
+                    setBulkSectionId(e.target.value);
+                    setBulkLessonId("");
+                  }}
+                  disabled={!bulkCourseId}
+                >
+                  <option value="">
+                    {bulkCourseId ? "-- Tất cả chương trong khóa --" : "-- Chọn khóa học trước --"}
+                  </option>
+                  {bulkSections.map((s) => (
+                    <option key={s.sectionId} value={s.sectionId}>
+                      Chương {s.sortOrder}: {s.title}
+                    </option>
+                  ))}
+                </AdminSelect>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  3. Chọn Bài học đích *
+                </label>
+                <AdminSelect
+                  value={bulkLessonId}
+                  onChange={(e) => setBulkLessonId(e.target.value)}
+                  disabled={!bulkCourseId}
+                >
+                  <option value="">
+                    {bulkCourseId ? "-- Chọn bài học --" : "-- Chọn khóa học trước --"}
+                  </option>
+                  {bulkLessons.map((l) => (
+                    <option key={l.lessonId} value={l.lessonId}>
+                      Bài {l.sortOrder}: {l.title} ({l.activeQuestions} câu hiện có)
+                    </option>
+                  ))}
+                </AdminSelect>
+              </div>
+            </div>
+          ) : (
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+              {selectedQuestionIds.length} câu hỏi đã chọn sẽ được gỡ khỏi bài học hiện tại và
+              chuyển về nhóm <strong>Chưa phân bổ bài học</strong> (không xóa câu hỏi khỏi các đề
+              thi đang sử dụng).
+            </p>
+          )}
+        </form>
+      </AdminModal>
 
       {/* Modal: Question Detail View */}
       <AdminModal
@@ -1293,10 +1870,10 @@ export default function AdminQuestionsPage() {
                 onClick={() => {
                   const target = detailQuestion;
                   setDetailQuestion(null);
-                  void openEditQuestionModal(target);
+                  openEditQuestionModal(target);
                 }}
               >
-                Chỉnh sửa câu hỏi
+                Chỉnh sửa &amp; phân bổ
               </AdminButton>
             </>
           ) : null
@@ -1306,8 +1883,8 @@ export default function AdminQuestionsPage() {
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <AdminBadge variant="indigo">{getTopicLabel(detailQuestion.topic)}</AdminBadge>
-              <AdminBadge variant={detailQuestion.sourceType === "AI" ? "violet" : "sky"}>
-                {detailQuestion.sourceType === "AI" ? "AI" : "Manual"}
+              <AdminBadge variant={detailQuestion.sourceType === "AI" ? "amber" : "neutral"}>
+                {detailQuestion.sourceType === "AI" ? "Gemini AI" : "Thủ công"}
               </AdminBadge>
               <AdminBadge variant={getQuestionStatusBadge(detailQuestion.status).variant} dot>
                 {getQuestionStatusBadge(detailQuestion.status).label}
@@ -1357,29 +1934,29 @@ export default function AdminQuestionsPage() {
               </div>
             )}
 
-            <dl className="grid gap-2 rounded-md border border-slate-200 bg-slate-50/70 p-3.5 text-xs sm:grid-cols-2">
+            <dl className="grid gap-2.5 rounded-md border border-slate-200 bg-slate-50/70 p-3.5 text-xs sm:grid-cols-2">
               <div>
                 <dt className="text-slate-500">Khóa học</dt>
                 <dd className="mt-0.5 font-semibold text-slate-800">
-                  {detailQuestion.sourceCourseTitle || "Chưa gắn khóa học"}
+                  {detailQuestion.sourceCourseTitle || "Chưa phân bổ"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Chương học</dt>
+                <dd className="mt-0.5 font-semibold text-slate-800">
+                  {detailQuestion.sourceSectionTitle || "Chưa phân bổ"}
                 </dd>
               </div>
               <div>
                 <dt className="text-slate-500">Bài học nguồn</dt>
-                <dd className="mt-0.5 font-semibold text-slate-800">
-                  {detailQuestion.sourceLessonTitle || "Chưa gắn bài học"}
+                <dd className="mt-0.5 font-semibold text-blue-700">
+                  {detailQuestion.sourceLessonTitle || "Chưa phân bổ"}
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-500">Người tạo</dt>
-                <dd className="mt-0.5 font-semibold text-slate-800">
-                  {detailQuestion.createdByName}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Ngày tạo</dt>
+                <dt className="text-slate-500">Người tạo · Ngày tạo</dt>
                 <dd className="mt-0.5 font-semibold text-slate-800 tabular-nums">
-                  {formatDateTime(detailQuestion.createdAt)}
+                  {detailQuestion.createdByName} · {formatDateTime(detailQuestion.createdAt)}
                 </dd>
               </div>
             </dl>
@@ -1397,16 +1974,25 @@ export default function AdminQuestionsPage() {
           editorMode === "create"
             ? "Tạo câu hỏi trắc nghiệm thủ công"
             : editorMode === "editQuestion"
-              ? `Chỉnh sửa câu hỏi #${editingQuestionId}`
+              ? `Chỉnh sửa & phân bổ câu hỏi #${editingQuestionId}`
               : `Chỉnh sửa & Duyệt bản nháp AI #${approvingDraftId}`
         }
         subtitle={
           editorMode === "approveDraft"
-            ? "Kiểm tra, hiệu đính nội dung và xác nhận đưa câu hỏi vào ngân hàng chính thức."
-            : "Điền đầy đủ nội dung câu hỏi, 4 phương án A/B/C/D và đáp án đúng."
+            ? "Kiểm tra nội dung, chọn Bài học phân bổ (tự suy ra Chương và Khóa) và đưa vào ngân hàng chính thức."
+            : "Điền nội dung câu hỏi, 4 phương án A/B/C/D và chọn Bài học phân bổ (hệ thống tự suy ra Chương và Khóa học)."
         }
       >
-        <form onSubmit={handleSaveForm} className="space-y-4">
+        <form
+          onSubmit={(e) => void handleSaveForm(e)}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+              e.preventDefault();
+              void handleSaveForm();
+            }
+          }}
+          className="space-y-4"
+        >
           {formError && <AlertMessage variant="error" message={formError} />}
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -1448,40 +2034,104 @@ export default function AdminQuestionsPage() {
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          {/* Phân bổ 3 cấp nối tiếp: Khóa học → Chương học → Bài học */}
+          <div className="space-y-2.5 border-y border-slate-200/80 py-3.5">
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                Gắn với khóa học (tùy chọn)
-              </label>
-              <AdminSelect
-                value={formState.courseId}
-                onChange={(e) => void handleModalCourseChange(e.target.value)}
-              >
-                <option value="">-- Không gắn khóa học --</option>
-                {courses.map((c) => (
-                  <option key={c.courseId} value={c.courseId}>
-                    {c.title}
-                  </option>
-                ))}
-              </AdminSelect>
+              <p className="text-xs font-semibold text-slate-900">
+                Phân bổ theo Bài học (tự động suy ra Chương &amp; Khóa học)
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Để trống Khóa học nếu muốn lưu câu hỏi tự do (Chưa phân bổ). Khi đã chọn Khóa học,
+                hãy chọn Bài học cụ thể.
+              </p>
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                Gắn với bài học nguồn (tùy chọn)
-              </label>
-              <AdminSelect
-                value={formState.sourceLessonId}
-                onChange={(e) => setFormState((p) => ({ ...p, sourceLessonId: e.target.value }))}
-                disabled={!formState.courseId}
-              >
-                <option value="">-- Không gắn bài học --</option>
-                {modalLessons.map((l) => (
-                  <option key={l.lessonId} value={l.lessonId}>
-                    {l.title}
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  1. Khóa học
+                </label>
+                <AdminSelect
+                  value={formState.courseId}
+                  onChange={(e) =>
+                    setFormState((p) => ({
+                      ...p,
+                      courseId: e.target.value,
+                      sectionId: "",
+                      sourceLessonId: "",
+                    }))
+                  }
+                >
+                  <option value="">-- Chưa phân bổ --</option>
+                  {courses.map((c) => (
+                    <option key={c.courseId} value={c.courseId}>
+                      {c.title}
+                    </option>
+                  ))}
+                </AdminSelect>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  2. Chương học
+                </label>
+                <AdminSelect
+                  value={formState.sectionId}
+                  onChange={(e) =>
+                    setFormState((p) => ({
+                      ...p,
+                      sectionId: e.target.value,
+                      sourceLessonId: "",
+                    }))
+                  }
+                  disabled={!formState.courseId}
+                >
+                  <option value="">
+                    {formState.courseId ? "-- Tất cả chương --" : "-- Chọn khóa trước --"}
                   </option>
-                ))}
-              </AdminSelect>
+                  {modalSections.map((s) => (
+                    <option key={s.sectionId} value={s.sectionId}>
+                      Chương {s.sortOrder}: {s.title}
+                    </option>
+                  ))}
+                </AdminSelect>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  3. Bài học {formState.courseId ? "*" : ""}
+                </label>
+                <AdminSelect
+                  value={formState.sourceLessonId}
+                  onChange={(e) => {
+                    const nextLessonId = e.target.value;
+                    // Tự điền Chương tương ứng nếu người dùng chọn thẳng Bài từ chế độ "Tất cả chương"
+                    let inferredSectionId = formState.sectionId;
+                    if (nextLessonId && !inferredSectionId) {
+                      const lidNum = Number(nextLessonId);
+                      const ownerSection = modalSections.find((s) =>
+                        s.lessons.some((l) => l.lessonId === lidNum),
+                      );
+                      if (ownerSection) inferredSectionId = String(ownerSection.sectionId);
+                    }
+                    setFormState((p) => ({
+                      ...p,
+                      sectionId: inferredSectionId,
+                      sourceLessonId: nextLessonId,
+                    }));
+                  }}
+                  disabled={!formState.courseId}
+                >
+                  <option value="">
+                    {formState.courseId ? "-- Chọn bài học --" : "-- Chọn khóa trước --"}
+                  </option>
+                  {modalLessons.map((l) => (
+                    <option key={l.lessonId} value={l.lessonId}>
+                      Bài {l.sortOrder}: {l.title}
+                    </option>
+                  ))}
+                </AdminSelect>
+              </div>
             </div>
           </div>
 
@@ -1543,18 +2193,18 @@ export default function AdminQuestionsPage() {
                 value={formState.status}
                 onChange={(e) => setFormState((p) => ({ ...p, status: e.target.value }))}
               >
-                <option value="Active">Đang dùng (Active)</option>
-                <option value="Inactive">Tạm ẩn (Inactive)</option>
-                <option value="Archived">Lưu trữ (Archived)</option>
+                <option value="Active">Đang dùng</option>
+                <option value="Inactive">Đang ẩn</option>
               </AdminSelect>
             </div>
           )}
 
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+          <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
             <AdminButton
               type="button"
               variant="secondary"
               disabled={savingForm}
+              className="w-full sm:w-auto"
               onClick={() => setEditorMode(null)}
             >
               Hủy
@@ -1563,6 +2213,7 @@ export default function AdminQuestionsPage() {
               type="submit"
               variant={editorMode === "approveDraft" ? "success" : "primary"}
               loading={savingForm}
+              className="w-full sm:w-auto"
             >
               {editorMode === "approveDraft"
                 ? "Lưu & Duyệt vào ngân hàng"
@@ -1572,26 +2223,26 @@ export default function AdminQuestionsPage() {
         </form>
       </AdminModal>
 
-      {/* Modal: Generate AI Questions via Gemini */}
+      {/* Modal: Generate AI Questions via Gemini (3 cấp Khóa → Chương → Bài) */}
       <AdminModal
         open={aiModalOpen}
         onClose={() => {
           if (!generatingAi) setAiModalOpen(false);
         }}
         title="Sinh câu hỏi trắc nghiệm bằng Google Gemini AI"
-        subtitle="Câu hỏi sinh ra sẽ lưu ở trạng thái Chờ duyệt (Pending) để Admin kiểm tra trước khi đưa vào đề thi."
+        subtitle="Câu hỏi sinh ra sẽ gắn vào Bài học đã chọn (suy ra Chương & Khóa) và lưu ở trạng thái Chờ duyệt."
       >
-        <form onSubmit={handleGenerateAi} className="space-y-4">
+        <form onSubmit={(e) => void handleGenerateAi(e)} className="space-y-4">
           {aiError && <AlertMessage variant="error" message={aiError} />}
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 1. Chọn khóa học
               </label>
               <AdminSelect
                 value={aiCourseId}
-                onChange={(e) => void handleAiCourseChange(e.target.value)}
+                onChange={(e) => handleAiCourseChange(e.target.value)}
               >
                 <option value="">-- Nhập văn bản nguồn thủ công --</option>
                 {courses.map((c) => (
@@ -1604,17 +2255,39 @@ export default function AdminQuestionsPage() {
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                2. Chọn bài học (tự động lấy Transcript)
+                2. Chọn chương học
+              </label>
+              <AdminSelect
+                value={aiSectionId}
+                onChange={(e) => handleAiSectionChange(e.target.value)}
+                disabled={!aiCourseId}
+              >
+                <option value="">
+                  {aiCourseId ? "-- Tất cả chương --" : "-- Chọn khóa trước --"}
+                </option>
+                {aiSections.map((s) => (
+                  <option key={s.sectionId} value={s.sectionId}>
+                    Chương {s.sortOrder}: {s.title}
+                  </option>
+                ))}
+              </AdminSelect>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                3. Chọn bài học {aiCourseId ? "*" : ""}
               </label>
               <AdminSelect
                 value={aiLessonId}
                 onChange={(e) => void handleAiLessonChange(e.target.value)}
                 disabled={!aiCourseId}
               >
-                <option value="">-- Chọn bài học --</option>
+                <option value="">
+                  {aiCourseId ? "-- Chọn bài học --" : "-- Chọn khóa trước --"}
+                </option>
                 {aiLessons.map((l) => (
                   <option key={l.lessonId} value={l.lessonId}>
-                    {l.title}
+                    Bài {l.sortOrder}: {l.title}
                   </option>
                 ))}
               </AdminSelect>
@@ -1688,22 +2361,28 @@ export default function AdminQuestionsPage() {
 
           {generatingAi && (
             <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-medium text-blue-800">
-              Google Gemini AI đang phân tích nội dung bài học và tạo {aiCount} câu hỏi trắc nghiệm... Vui lòng chờ trong giây lát.
+              Google Gemini AI đang phân tích nội dung bài học và tạo {aiCount} câu hỏi trắc
+              nghiệm... Vui lòng chờ trong giây lát.
             </div>
           )}
 
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+          <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
             <AdminButton
               type="button"
               variant="secondary"
               disabled={generatingAi}
+              className="w-full sm:w-auto"
               onClick={() => setAiModalOpen(false)}
             >
               Đóng
             </AdminButton>
-            <AdminButton type="submit" variant="ai" loading={generatingAi}>
-              <IconSparkles className="h-4 w-4" />
-              <span>{generatingAi ? "Đang gọi Gemini AI..." : "Bắt đầu sinh câu hỏi"}</span>
+            <AdminButton
+              type="submit"
+              variant="primary"
+              loading={generatingAi}
+              className="w-full sm:w-auto"
+            >
+              {generatingAi ? "Đang gọi Gemini AI..." : "Bắt đầu sinh câu hỏi"}
             </AdminButton>
           </div>
         </form>
@@ -1718,24 +2397,22 @@ export default function AdminQuestionsPage() {
           confirmState?.type === "rejectDraft"
             ? `Từ chối bản nháp AI #${confirmState.draft.draftId}?`
             : confirmState?.type === "deleteQuestion"
-              ? confirmState.question.quizUsageCount > 0
-                ? `Chuyển câu hỏi #${confirmState.question.questionId} sang Lưu trữ?`
-                : `Xóa câu hỏi #${confirmState.question.questionId}?`
+              ? `Xóa câu hỏi ${confirmState.rowNumber}?`
               : ""
         }
         description={
           confirmState?.type === "rejectDraft"
             ? "Bản nháp sẽ chuyển sang trạng thái Đã từ chối (Rejected) và không được đưa vào ngân hàng câu hỏi chính thức."
-            : confirmState?.type === "deleteQuestion" && confirmState.question.quizUsageCount > 0
-              ? `Câu hỏi này đang được sử dụng trong ${confirmState.question.quizUsageCount} đề thi. Hệ thống không xóa cứng mà sẽ chuyển sang trạng thái Lưu trữ (Archived) để bảo toàn lịch sử kiểm tra.`
-              : "Nếu câu hỏi đã từng xuất hiện trong lịch sử làm bài của học viên, hệ thống sẽ tự động chuyển sang trạng thái Lưu trữ (Archived) thay vì xóa cứng."
+            : confirmState?.type === "deleteQuestion"
+              ? `“${
+                  confirmState.question.content.length > 90
+                    ? `${confirmState.question.content.slice(0, 90).trimEnd()}...`
+                    : confirmState.question.content
+                }” — Câu hỏi chưa sử dụng trong đề thi sẽ bị xóa khỏi ngân hàng. Nếu từng có trong lịch sử làm bài của học viên, hệ thống sẽ tự động chuyển sang trạng thái Đang ẩn.`
+              : ""
         }
         confirmLabel={
-          confirmState?.type === "rejectDraft"
-            ? "Từ chối bản nháp"
-            : confirmState?.type === "deleteQuestion" && confirmState.question.quizUsageCount > 0
-              ? "Chuyển sang Lưu trữ"
-              : "Xóa / Lưu trữ"
+          confirmState?.type === "rejectDraft" ? "Từ chối bản nháp" : "Xóa câu hỏi"
         }
         onCancel={() => {
           if (busyId === null) setConfirmState(null);

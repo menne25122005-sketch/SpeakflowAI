@@ -31,11 +31,21 @@ public interface IQuestionBankService
 {
     Task<List<QuestionItemResponse>> GetQuestionsAsync(
         int? courseId,
+        int? sectionId,
         int? lessonId,
+        bool unassignedOnly,
         string? topic,
         string? status,
         string? sourceType,
         string? search,
+        CancellationToken cancellationToken = default);
+
+    Task<AdminQuestionAllocationResponse> GetAllocationOverviewAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<QuizServiceResult<AdminBulkAssignQuestionsResponse>> BulkAssignQuestionsAsync(
+        AdminBulkAssignQuestionsRequest request,
+        int adminId,
         CancellationToken cancellationToken = default);
 
     Task<QuestionItemResponse?> GetQuestionByIdAsync(
@@ -61,7 +71,9 @@ public interface IQuestionBankService
     Task<List<AIQuestionDraftItemResponse>> GetDraftsAsync(
         string? reviewStatus,
         int? courseId,
+        int? sectionId,
         int? lessonId,
+        bool unassignedOnly,
         string? topic,
         string? search,
         CancellationToken cancellationToken = default);

@@ -26,16 +26,47 @@ public class AdminQuestionsController : ControllerBase
     [ProducesResponseType(typeof(List<QuestionItemResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetQuestions(
         [FromQuery] int? courseId,
+        [FromQuery] int? sectionId,
         [FromQuery] int? lessonId,
-        [FromQuery] string? topic,
-        [FromQuery] string? status,
-        [FromQuery] string? sourceType,
-        [FromQuery] string? search,
-        CancellationToken cancellationToken)
+        [FromQuery] bool unassignedOnly = false,
+        [FromQuery] string? topic = null,
+        [FromQuery] string? status = null,
+        [FromQuery] string? sourceType = null,
+        [FromQuery] string? search = null,
+        CancellationToken cancellationToken = default)
     {
         var items = await _questionBankService.GetQuestionsAsync(
-            courseId, lessonId, topic, status, sourceType, search, cancellationToken);
+            courseId, sectionId, lessonId, unassignedOnly, topic, status, sourceType, search, cancellationToken);
         return Ok(items);
+    }
+
+    [HttpGet("allocation")]
+    [ProducesResponseType(typeof(AdminQuestionAllocationResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAllocationOverview(CancellationToken cancellationToken)
+    {
+        var overview = await _questionBankService.GetAllocationOverviewAsync(cancellationToken);
+        return Ok(overview);
+    }
+
+    [HttpPost("bulk-assign")]
+    [ProducesResponseType(typeof(AdminBulkAssignQuestionsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> BulkAssignQuestions(
+        [FromBody] AdminBulkAssignQuestionsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _questionBankService.BulkAssignQuestionsAsync(
+            request,
+            User.GetRequiredUserId(),
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            return MapError("Không thể phân bổ câu hỏi", result);
+        }
+
+        return Ok(result.Data);
     }
 
     [HttpGet("{id:int}")]
@@ -164,13 +195,15 @@ public class AdminQuestionsController : ControllerBase
     public async Task<IActionResult> GetDrafts(
         [FromQuery] string? reviewStatus,
         [FromQuery] int? courseId,
+        [FromQuery] int? sectionId,
         [FromQuery] int? lessonId,
-        [FromQuery] string? topic,
-        [FromQuery] string? search,
-        CancellationToken cancellationToken)
+        [FromQuery] bool unassignedOnly = false,
+        [FromQuery] string? topic = null,
+        [FromQuery] string? search = null,
+        CancellationToken cancellationToken = default)
     {
         var items = await _questionBankService.GetDraftsAsync(
-            reviewStatus, courseId, lessonId, topic, search, cancellationToken);
+            reviewStatus, courseId, sectionId, lessonId, unassignedOnly, topic, search, cancellationToken);
         return Ok(items);
     }
 

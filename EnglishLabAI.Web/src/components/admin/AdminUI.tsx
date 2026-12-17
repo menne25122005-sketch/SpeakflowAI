@@ -9,6 +9,7 @@ import {
   useState,
   type ButtonHTMLAttributes,
   type ChangeEvent,
+  type ComponentPropsWithRef,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -469,10 +470,12 @@ export function AdminSearchInput({
 
 export function AdminInput({
   className = "",
+  ref,
   ...props
-}: InputHTMLAttributes<HTMLInputElement>) {
+}: ComponentPropsWithRef<"input">) {
   return (
     <input
+      ref={ref}
       className={`h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 disabled:bg-slate-100 disabled:text-slate-500 ${className}`}
       {...props}
     />
@@ -838,6 +841,7 @@ export function AdminConfirmDialog({
   loading = false,
   onConfirm,
   onCancel,
+  children,
 }: {
   open: boolean;
   title: string;
@@ -848,6 +852,7 @@ export function AdminConfirmDialog({
   loading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  children?: ReactNode;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -884,9 +889,10 @@ export function AdminConfirmDialog({
           <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${iconStyle}`}>
             <IconAlertTriangle className="h-5 w-5" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h3 className="font-heading text-base font-semibold text-slate-900">{title}</h3>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-700">{description}</p>
+            {children}
           </div>
         </div>
         <div className="flex items-center justify-end gap-2.5 border-t border-slate-200/70 bg-slate-50/70 px-6 py-3.5">

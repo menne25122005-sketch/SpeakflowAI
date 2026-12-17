@@ -7,3 +7,5 @@ export * from "./quiz";
 export * from "./order";
 export * from "./certificate";
 export * from "./category";
+export * from "./emailTemplate";
+export * from "./notification";

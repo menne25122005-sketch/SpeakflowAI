@@ -23,6 +23,12 @@ public class SimulatePaymentRequest
     public string Outcome { get; set; } = "Success";
 }
 
+public class CancelOrderRequest
+{
+    [MaxLength(500)]
+    public string? Reason { get; set; }
+}
+
 public class AdminConfirmOrderRequest
 {
     [MaxLength(500)]
@@ -42,7 +48,8 @@ public class PaymentTransactionItemResponse
 
 public class SandboxPaymentInstructionResponse
 {
-    public string BankName { get; set; } = "English Lab AI Sandbox Bank (MB / VietQR Demo)";
+    public string BankName { get; set; } = "MB Bank — Ngân hàng Quân Đội (VietQR Sandbox)";
+    public string BankCode { get; set; } = "MB";
     public string AccountNumber { get; set; } = "0988886666";
     public string AccountName { get; set; } = "ENGLISH LAB AI EDUCATION";
     public string TransferContent { get; set; } = string.Empty;
@@ -58,13 +65,26 @@ public class OrderListItemResponse
     public string CourseTitle { get; set; } = string.Empty;
     public string CourseSlug { get; set; } = string.Empty;
     public string? CourseThumbnailUrl { get; set; }
+    public string CourseLevel { get; set; } = string.Empty;
     public decimal TotalAmount { get; set; }
     public string Status { get; set; } = string.Empty;
     public string PaymentMethod { get; set; } = string.Empty;
     public string? Note { get; set; }
     public DateTime CreatedAt { get; set; }
+    public DateTime ExpiresAt { get; set; }
     public DateTime? PaidAt { get; set; }
     public bool IsEnrolled { get; set; }
+}
+
+public class MyOrderListResponse
+{
+    public int TotalOrders { get; set; }
+    public int PaidCount { get; set; }
+    public int PendingCount { get; set; }
+    public int FailedCount { get; set; }
+    public int CancelledCount { get; set; }
+    public decimal TotalSpent { get; set; }
+    public List<OrderListItemResponse> Orders { get; set; } = new();
 }
 
 public class OrderDetailResponse : OrderListItemResponse

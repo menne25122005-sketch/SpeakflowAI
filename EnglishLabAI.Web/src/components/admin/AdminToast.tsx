@@ -17,6 +17,9 @@ interface ToastItem {
   variant: AdminToastVariant;
   title?: string;
   message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  durationMs?: number;
 }
 
 interface AdminToastContextValue {
@@ -70,7 +73,7 @@ export function AdminToastProvider({ children }: { children: ReactNode }) {
       setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((item) => item.id !== id));
-      }, 4500);
+      }, toast.durationMs ?? 4500);
     },
     [],
   );
@@ -92,7 +95,7 @@ export function AdminToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="true"
-        className="pointer-events-none fixed right-4 bottom-4 z-[70] flex w-full max-w-sm flex-col gap-2.5 sm:right-6 sm:bottom-6"
+        className="pointer-events-none fixed inset-x-4 bottom-4 z-[70] flex flex-col gap-2.5 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-[380px]"
       >
         {toasts.map((t) => {
           const style = TOAST_STYLES[t.variant];
@@ -100,7 +103,7 @@ export function AdminToastProvider({ children }: { children: ReactNode }) {
             <div
               key={t.id}
               role="status"
-              className={`pointer-events-auto flex items-start gap-3 rounded-lg border p-3.5 shadow-lg backdrop-blur-md transition-all ${style.container}`}
+              className={`liquid-glass-elevated pointer-events-auto flex items-start gap-3 rounded-lg border p-3.5 transition-all ${style.container}`}
             >
               <span
                 className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${style.iconBg}`}
@@ -114,12 +117,26 @@ export function AdminToastProvider({ children }: { children: ReactNode }) {
               <div className="min-w-0 flex-1 text-xs leading-relaxed">
                 {t.title && <p className={`font-semibold ${style.titleColor}`}>{t.title}</p>}
                 <p className="text-slate-700">{t.message}</p>
+                {t.actionLabel && t.onAction && (
+                  <div className="mt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        dismiss(t.id);
+                        t.onAction?.();
+                      }}
+                      className="inline-flex h-7 items-center rounded-md bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                    >
+                      {t.actionLabel}
+                    </button>
+                  </div>
+                )}
               </div>
               <button
                 type="button"
                 onClick={() => dismiss(t.id)}
                 aria-label="Đóng thông báo"
-                className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
               >
                 <IconClose className="h-3.5 w-3.5" />
               </button>

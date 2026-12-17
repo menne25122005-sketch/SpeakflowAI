@@ -12,7 +12,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
-import { CertificateSheet } from "@/components/CertificateSheet";
+import { CertificateSheet, DEFAULT_CERTIFICATE_TEXT } from "@/components/CertificateSheet";
 import {
   AdminBadge,
   AdminButton,
@@ -28,6 +28,7 @@ import {
   AdminSelect,
   useAdminToast,
 } from "@/components/admin";
+import { AdminEmailTemplatesTab } from "@/components/admin/AdminEmailTemplatesTab";
 import { formatDateTime, getCertificateVerifyUrl, parseApiError } from "@/lib/format";
 import { certificateService, courseService } from "@/services";
 import type {
@@ -39,16 +40,46 @@ import type {
   CertificateItemResponse,
 } from "@/types";
 
-type ActiveTab = "issued" | "eligibility" | "config";
+type ActiveTab = "issued" | "eligibility" | "config" | "email";
+type CertTextFieldKey =
+  | "certificateTitle"
+  | "headingEn"
+  | "headingVi"
+  | "introText"
+  | "completionText"
+  | "signerName"
+  | "signerTitle";
 
 const ISSUED_PAGE_SIZE = 10;
 const ELIGIBILITY_PAGE_SIZE = 10;
-const DEFAULT_SIGNER_NAME = "Giám đốc Đào tạo English Lab AI";
+
+const CERTIFICATE_PLACEHOLDER_KEYS: { key: string; label: string }[] = [
+  { key: "{{StudentName}}", label: "Họ tên học viên" },
+  { key: "{{CourseTitle}}", label: "Tên khóa học" },
+  { key: "{{CertificateTitle}}", label: "Tiêu đề chứng chỉ" },
+  { key: "{{CourseLevel}}", label: "Trình độ khóa học" },
+  { key: "{{CertificateCode}}", label: "Mã chứng chỉ" },
+  { key: "{{IssuedAt}}", label: "Ngày cấp" },
+  { key: "{{SignerName}}", label: "Tên người ký" },
+  { key: "{{SignerTitle}}", label: "Chức danh người ký" },
+  { key: "{{PlatformName}}", label: "Tên nền tảng" },
+];
+
+const CERT_FIELD_LABELS: Record<CertTextFieldKey, string> = {
+  certificateTitle: "Tiêu đề hiển thị trên chứng chỉ",
+  headingEn: "Tiêu đề tiếng Anh",
+  headingVi: "Tiêu đề tiếng Việt",
+  introText: "Lời dẫn học viên",
+  completionText: "Nội dung hoàn thành",
+  signerName: "Tên người ký",
+  signerTitle: "Chức danh người ký",
+};
 
 const TAB_ORDER: { id: ActiveTab; label: string }[] = [
   { id: "issued", label: "Danh sách chứng chỉ đã cấp" },
   { id: "eligibility", label: "Theo dõi hoàn thành & Cấp theo khóa học" },
   { id: "config", label: "Cấu hình phôi & điều kiện theo khóa học" },
+  { id: "email", label: "Cấu hình Email tự động" },
 ];
 
 export default function AdminCertificatesPage() {
@@ -99,16 +130,40 @@ export default function AdminCertificatesPage() {
   );
   const [loadingConfig, setLoadingConfig] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
+  const [resettingConfigText, setResettingConfigText] = useState(false);
+  const [confirmResetCertText, setConfirmResetCertText] = useState(false);
   const [uploadingTemplate, setUploadingTemplate] = useState(false);
 
   const [cfgEnabled, setCfgEnabled] = useState(true);
   const [cfgMinPercent, setCfgMinPercent] = useState(100);
   const [cfgRequireQuiz, setCfgRequireQuiz] = useState(true);
   const [cfgTitle, setCfgTitle] = useState("");
-  const [cfgSigner, setCfgSigner] = useState(DEFAULT_SIGNER_NAME);
   const [cfgTemplateUrl, setCfgTemplateUrl] = useState<string | null>(null);
+  const [cfgHeadingEn, setCfgHeadingEn] = useState<string>(DEFAULT_CERTIFICATE_TEXT.headingEn);
+  const [cfgHeadingVi, setCfgHeadingVi] = useState<string>(DEFAULT_CERTIFICATE_TEXT.headingVi);
+  const [cfgIntroText, setCfgIntroText] = useState<string>(DEFAULT_CERTIFICATE_TEXT.introText);
+  const [cfgCompletionText, setCfgCompletionText] = useState<string>(
+    DEFAULT_CERTIFICATE_TEXT.completionText,
+  );
+  const [cfgSignerName, setCfgSignerName] = useState<string>(DEFAULT_CERTIFICATE_TEXT.signerName);
+  const [cfgSignerTitle, setCfgSignerTitle] = useState<string>(
+    DEFAULT_CERTIFICATE_TEXT.signerTitle,
+  );
+  const [cfgShowQrCode, setCfgShowQrCode] = useState(true);
+  const [activeCertField, setActiveCertField] = useState<CertTextFieldKey>("completionText");
+
+  const [emailRefreshSignal, setEmailRefreshSignal] = useState(0);
 
   const templateFileInputRef = useRef<HTMLInputElement | null>(null);
+  const certFieldRefs = useRef<Record<CertTextFieldKey, HTMLInputElement | null>>({
+    certificateTitle: null,
+    headingEn: null,
+    headingVi: null,
+    introText: null,
+    completionText: null,
+    signerName: null,
+    signerTitle: null,
+  });
 
   // Tải danh sách khóa học lần đầu
   useEffect(() => {
@@ -214,8 +269,16 @@ export default function AdminCertificatesPage() {
       setCfgMinPercent(cfg.minCompletionPercent);
       setCfgRequireQuiz(cfg.requireFinalQuizPass);
       setCfgTitle(cfg.certificateTitle ?? "");
-      setCfgSigner(cfg.certificateSignerName ?? DEFAULT_SIGNER_NAME);
       setCfgTemplateUrl(cfg.certificateTemplateUrl ?? null);
+      setCfgHeadingEn(cfg.headingEn || DEFAULT_CERTIFICATE_TEXT.headingEn);
+      setCfgHeadingVi(cfg.headingVi || DEFAULT_CERTIFICATE_TEXT.headingVi);
+      setCfgIntroText(cfg.introText || DEFAULT_CERTIFICATE_TEXT.introText);
+      setCfgCompletionText(cfg.completionText || DEFAULT_CERTIFICATE_TEXT.completionText);
+      setCfgSignerName(
+        cfg.signerName || cfg.certificateSignerName || DEFAULT_CERTIFICATE_TEXT.signerName,
+      );
+      setCfgSignerTitle(cfg.signerTitle || DEFAULT_CERTIFICATE_TEXT.signerTitle);
+      setCfgShowQrCode(cfg.showQrCode ?? true);
     } catch (err) {
       setError(parseApiError(err, "Không thể tải cấu hình chứng chỉ của khóa học.").message);
     } finally {
@@ -252,6 +315,7 @@ export default function AdminCertificatesPage() {
     void loadIssuedCertificates();
     if (activeTab === "eligibility") void loadEligibility();
     if (activeTab === "config") void loadCourseConfig();
+    if (activeTab === "email") setEmailRefreshSignal((prev) => prev + 1);
   }
 
   async function handleCopyVerifyLink(certCode: string) {
@@ -357,13 +421,28 @@ export default function AdminCertificatesPage() {
         requireFinalQuizPass: cfgRequireQuiz,
         certificateTitle: cfgTitle.trim() || null,
         certificateTemplateUrl: cfgTemplateUrl?.trim() || null,
-        certificateSignerName: cfgSigner.trim() || null,
+        certificateSignerName: cfgSignerName.trim() || null,
+        headingEn: cfgHeadingEn.trim() || DEFAULT_CERTIFICATE_TEXT.headingEn,
+        headingVi: cfgHeadingVi.trim() || DEFAULT_CERTIFICATE_TEXT.headingVi,
+        introText: cfgIntroText.trim() || DEFAULT_CERTIFICATE_TEXT.introText,
+        completionText: cfgCompletionText.trim() || DEFAULT_CERTIFICATE_TEXT.completionText,
+        signerName: cfgSignerName.trim() || DEFAULT_CERTIFICATE_TEXT.signerName,
+        signerTitle: cfgSignerTitle.trim() || DEFAULT_CERTIFICATE_TEXT.signerTitle,
+        showQrCode: cfgShowQrCode,
       });
       setCourseConfig(updated);
       setCfgMinPercent(updated.minCompletionPercent);
       setCfgTitle(updated.certificateTitle ?? "");
-      setCfgSigner(updated.certificateSignerName ?? DEFAULT_SIGNER_NAME);
       setCfgTemplateUrl(updated.certificateTemplateUrl ?? null);
+      setCfgHeadingEn(updated.headingEn || DEFAULT_CERTIFICATE_TEXT.headingEn);
+      setCfgHeadingVi(updated.headingVi || DEFAULT_CERTIFICATE_TEXT.headingVi);
+      setCfgIntroText(updated.introText || DEFAULT_CERTIFICATE_TEXT.introText);
+      setCfgCompletionText(updated.completionText || DEFAULT_CERTIFICATE_TEXT.completionText);
+      setCfgSignerName(
+        updated.signerName || updated.certificateSignerName || DEFAULT_CERTIFICATE_TEXT.signerName,
+      );
+      setCfgSignerTitle(updated.signerTitle || DEFAULT_CERTIFICATE_TEXT.signerTitle);
+      setCfgShowQrCode(updated.showQrCode ?? true);
       toast.success(`Đã lưu cấu hình chứng chỉ cho khóa "${updated.courseTitle}".`);
       void loadIssuedCertificates();
     } catch (err) {
@@ -373,6 +452,66 @@ export default function AdminCertificatesPage() {
     } finally {
       setSavingConfig(false);
     }
+  }
+
+  async function handleConfirmResetCertText() {
+    const cid = Number(configCourseId);
+    if (!cid) return;
+
+    setResettingConfigText(true);
+    setError(null);
+    try {
+      const updated = await courseService.resetCourseCertificateTemplateText(cid);
+      setCourseConfig(updated);
+      setCfgHeadingEn(updated.headingEn || DEFAULT_CERTIFICATE_TEXT.headingEn);
+      setCfgHeadingVi(updated.headingVi || DEFAULT_CERTIFICATE_TEXT.headingVi);
+      setCfgIntroText(updated.introText || DEFAULT_CERTIFICATE_TEXT.introText);
+      setCfgCompletionText(updated.completionText || DEFAULT_CERTIFICATE_TEXT.completionText);
+      setCfgSignerName(updated.signerName || DEFAULT_CERTIFICATE_TEXT.signerName);
+      setCfgSignerTitle(updated.signerTitle || DEFAULT_CERTIFICATE_TEXT.signerTitle);
+      setCfgShowQrCode(updated.showQrCode ?? true);
+      setConfirmResetCertText(false);
+      toast.success(`Đã khôi phục câu chữ phôi chứng chỉ mặc định cho khóa "${updated.courseTitle}".`);
+      void loadIssuedCertificates();
+    } catch (err) {
+      const msg = parseApiError(err, "Không thể khôi phục câu chữ phôi chứng chỉ mặc định.").message;
+      setError(msg);
+      toast.error(msg);
+      setConfirmResetCertText(false);
+    } finally {
+      setResettingConfigText(false);
+    }
+  }
+
+  function handleInsertCertKey(token: string) {
+    const fieldMap: Record<
+      CertTextFieldKey,
+      { value: string; setter: (next: string) => void }
+    > = {
+      certificateTitle: { value: cfgTitle, setter: setCfgTitle },
+      headingEn: { value: cfgHeadingEn, setter: setCfgHeadingEn },
+      headingVi: { value: cfgHeadingVi, setter: setCfgHeadingVi },
+      introText: { value: cfgIntroText, setter: setCfgIntroText },
+      completionText: { value: cfgCompletionText, setter: setCfgCompletionText },
+      signerName: { value: cfgSignerName, setter: setCfgSignerName },
+      signerTitle: { value: cfgSignerTitle, setter: setCfgSignerTitle },
+    };
+
+    const current = fieldMap[activeCertField];
+    const inputEl = certFieldRefs.current[activeCertField];
+    const start = inputEl?.selectionStart ?? current.value.length;
+    const end = inputEl?.selectionEnd ?? current.value.length;
+    const nextValue = current.value.slice(0, start) + token + current.value.slice(end);
+    current.setter(nextValue);
+
+    const nextCaret = start + token.length;
+    window.requestAnimationFrame(() => {
+      const el = certFieldRefs.current[activeCertField];
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextCaret, nextCaret);
+      }
+    });
   }
 
   async function handleUploadTemplateFile(e: ChangeEvent<HTMLInputElement>) {
@@ -404,15 +543,6 @@ export default function AdminCertificatesPage() {
     }
   }
 
-  function handleResetConfigDefaults() {
-    setCfgEnabled(true);
-    setCfgMinPercent(100);
-    setCfgRequireQuiz(true);
-    setCfgTitle("");
-    setCfgSigner(DEFAULT_SIGNER_NAME);
-    setCfgTemplateUrl(null);
-  }
-
   // =========================================================================
   // DERIVED STATE & PAGINATION
   // =========================================================================
@@ -435,13 +565,16 @@ export default function AdminCertificatesPage() {
   const revokedCount = issuedData?.revokedCount ?? Math.max(0, totalIssued - validCount);
   const topCourseTitle = issuedData?.topCourseTitle ?? null;
   const topCourseCount = issuedData?.topCourseCount ?? 0;
+  const [previewIssuedAt] = useState(() => new Date().toISOString());
 
   const isAnyLoading =
     activeTab === "issued"
       ? loadingIssued
       : activeTab === "eligibility"
         ? loadingElig
-        : loadingConfig;
+        : activeTab === "config"
+          ? loadingConfig
+          : false;
 
   return (
     <div className="space-y-5">
@@ -513,7 +646,7 @@ export default function AdminCertificatesPage() {
                   aria-selected={isSelected}
                   onClick={() => setActiveTab(tab.id)}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                  className={`inline-flex min-h-9 items-center gap-2 rounded px-3.5 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${isSelected
+                  className={`inline-flex min-h-10 items-center gap-2 rounded px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:min-h-9 sm:px-3.5 ${isSelected
                     ? "bg-blue-700 text-white"
                     : "text-slate-700 hover:bg-white/80 hover:text-slate-900"
                     }`}
@@ -547,6 +680,9 @@ export default function AdminCertificatesPage() {
             <AdminBadge variant={cfgEnabled ? "emerald" : "neutral"} dot>
               {cfgEnabled ? "Đang bật cấp chứng chỉ" : "Đang tắt cấp chứng chỉ"}
             </AdminBadge>
+          )}
+          {activeTab === "email" && (
+            <AdminBadge variant="indigo">MailKit SMTP · Biểu mẫu động</AdminBadge>
           )}
         </div>
 
@@ -1182,43 +1318,217 @@ export default function AdminCertificatesPage() {
                     </button>
                   </div>
 
-                  {/* Tiêu đề chứng chỉ tùy chỉnh */}
-                  <div>
-                    <label
-                      htmlFor="cfg-cert-title"
-                      className="mb-1.5 block text-xs font-semibold text-slate-800"
+                  {/* Công tắc Hiển thị mã QR xác thực */}
+                  <div className="flex items-center justify-between gap-3 border-b border-slate-200/70 pb-3.5">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">
+                        Hiển thị mã QR xác thực trên phôi
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        Gắn mã QR liên kết trực tiếp tới trang xác thực chứng chỉ công khai.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={cfgShowQrCode}
+                      onClick={() => setCfgShowQrCode((prev) => !prev)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 ${cfgShowQrCode ? "bg-blue-700" : "bg-slate-300"
+                        }`}
                     >
-                      Tiêu đề hiển thị trên chứng chỉ
-                    </label>
-                    <AdminInput
-                      id="cfg-cert-title"
-                      type="text"
-                      maxLength={200}
-                      value={cfgTitle}
-                      onChange={(e) => setCfgTitle(e.target.value)}
-                      placeholder={courseConfig.courseTitle}
-                    />
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      Để trống sẽ tự động lấy tên khóa học: “{courseConfig.courseTitle}”.
-                    </p>
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${cfgShowQrCode ? "translate-x-6" : "translate-x-1"
+                          }`}
+                      />
+                    </button>
                   </div>
 
-                  {/* Người ký xác nhận */}
-                  <div>
-                    <label
-                      htmlFor="cfg-signer-name"
-                      className="mb-1.5 block text-xs font-semibold text-slate-800"
-                    >
-                      Tên / Chức danh người ký xác nhận
-                    </label>
-                    <AdminInput
-                      id="cfg-signer-name"
-                      type="text"
-                      maxLength={120}
-                      value={cfgSigner}
-                      onChange={(e) => setCfgSigner(e.target.value)}
-                      placeholder={DEFAULT_SIGNER_NAME}
-                    />
+                  {/* Khu vực Soạn nội dung & Chèn Key biểu mẫu */}
+                  <div className="space-y-3 border-b border-slate-200/70 pb-4">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <p className="text-xs font-semibold text-slate-900">
+                        Soạn nội dung &amp; Chèn Key biểu mẫu động
+                      </p>
+                      <span className="text-[11px] font-medium text-blue-700">
+                        Đang chọn: {CERT_FIELD_LABELS[activeCertField]}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {CERTIFICATE_PLACEHOLDER_KEYS.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          title={`Chèn ${item.key} (${item.label})`}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleInsertCertKey(item.key)}
+                          className="inline-flex min-h-9 items-center gap-1 rounded border border-blue-200 bg-blue-50/90 px-2.5 py-1 font-mono text-[11px] font-semibold text-blue-800 transition-colors hover:border-blue-400 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:min-h-8"
+                        >
+                          <span aria-hidden="true" className="text-blue-600">
+                            +
+                          </span>
+                          <span>{item.key}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Tiêu đề chứng chỉ tùy chỉnh */}
+                    <div>
+                      <label
+                        htmlFor="cfg-cert-title"
+                        className="mb-1.5 block text-xs font-semibold text-slate-800"
+                      >
+                        Tiêu đề hiển thị trên chứng chỉ
+                      </label>
+                      <AdminInput
+                        ref={(el) => {
+                          certFieldRefs.current.certificateTitle = el;
+                        }}
+                        id="cfg-cert-title"
+                        type="text"
+                        maxLength={200}
+                        value={cfgTitle}
+                        onFocus={() => setActiveCertField("certificateTitle")}
+                        onChange={(e) => setCfgTitle(e.target.value)}
+                        placeholder={courseConfig.courseTitle}
+                      />
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Để trống sẽ tự động lấy tên khóa học: “{courseConfig.courseTitle}”.
+                      </p>
+                    </div>
+
+                    {/* Tiêu đề tiếng Anh & tiếng Việt */}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="cfg-heading-en"
+                          className="mb-1.5 block text-xs font-semibold text-slate-800"
+                        >
+                          Tiêu đề tiếng Anh
+                        </label>
+                        <AdminInput
+                          ref={(el) => {
+                            certFieldRefs.current.headingEn = el;
+                          }}
+                          id="cfg-heading-en"
+                          type="text"
+                          maxLength={150}
+                          value={cfgHeadingEn}
+                          onFocus={() => setActiveCertField("headingEn")}
+                          onChange={(e) => setCfgHeadingEn(e.target.value)}
+                          placeholder={DEFAULT_CERTIFICATE_TEXT.headingEn}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="cfg-heading-vi"
+                          className="mb-1.5 block text-xs font-semibold text-slate-800"
+                        >
+                          Tiêu đề tiếng Việt
+                        </label>
+                        <AdminInput
+                          ref={(el) => {
+                            certFieldRefs.current.headingVi = el;
+                          }}
+                          id="cfg-heading-vi"
+                          type="text"
+                          maxLength={200}
+                          value={cfgHeadingVi}
+                          onFocus={() => setActiveCertField("headingVi")}
+                          onChange={(e) => setCfgHeadingVi(e.target.value)}
+                          placeholder={DEFAULT_CERTIFICATE_TEXT.headingVi}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Lời dẫn học viên */}
+                    <div>
+                      <label
+                        htmlFor="cfg-intro-text"
+                        className="mb-1.5 block text-xs font-semibold text-slate-800"
+                      >
+                        Lời dẫn học viên
+                      </label>
+                      <AdminInput
+                        ref={(el) => {
+                          certFieldRefs.current.introText = el;
+                        }}
+                        id="cfg-intro-text"
+                        type="text"
+                        maxLength={250}
+                        value={cfgIntroText}
+                        onFocus={() => setActiveCertField("introText")}
+                        onChange={(e) => setCfgIntroText(e.target.value)}
+                        placeholder={DEFAULT_CERTIFICATE_TEXT.introText}
+                      />
+                    </div>
+
+                    {/* Nội dung hoàn thành */}
+                    <div>
+                      <label
+                        htmlFor="cfg-completion-text"
+                        className="mb-1.5 block text-xs font-semibold text-slate-800"
+                      >
+                        Nội dung hoàn thành khóa học
+                      </label>
+                      <AdminInput
+                        ref={(el) => {
+                          certFieldRefs.current.completionText = el;
+                        }}
+                        id="cfg-completion-text"
+                        type="text"
+                        maxLength={350}
+                        value={cfgCompletionText}
+                        onFocus={() => setActiveCertField("completionText")}
+                        onChange={(e) => setCfgCompletionText(e.target.value)}
+                        placeholder={DEFAULT_CERTIFICATE_TEXT.completionText}
+                      />
+                    </div>
+
+                    {/* Tách riêng Tên người ký & Chức danh người ký */}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="cfg-signer-name"
+                          className="mb-1.5 block text-xs font-semibold text-slate-800"
+                        >
+                          Tên người ký (dòng trên, in nghiêng)
+                        </label>
+                        <AdminInput
+                          ref={(el) => {
+                            certFieldRefs.current.signerName = el;
+                          }}
+                          id="cfg-signer-name"
+                          type="text"
+                          maxLength={120}
+                          value={cfgSignerName}
+                          onFocus={() => setActiveCertField("signerName")}
+                          onChange={(e) => setCfgSignerName(e.target.value)}
+                          placeholder={DEFAULT_CERTIFICATE_TEXT.signerName}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="cfg-signer-title"
+                          className="mb-1.5 block text-xs font-semibold text-slate-800"
+                        >
+                          Chức danh người ký (dòng dưới, in hoa)
+                        </label>
+                        <AdminInput
+                          ref={(el) => {
+                            certFieldRefs.current.signerTitle = el;
+                          }}
+                          id="cfg-signer-title"
+                          type="text"
+                          maxLength={180}
+                          value={cfgSignerTitle}
+                          onFocus={() => setActiveCertField("signerTitle")}
+                          onChange={(e) => setCfgSignerTitle(e.target.value)}
+                          placeholder={DEFAULT_CERTIFICATE_TEXT.signerTitle}
+                        />
+                      </div>
+                    </div>
                   </div>
 
                   {/* Upload / Xóa ảnh nền phôi chứng chỉ */}
@@ -1262,51 +1572,67 @@ export default function AdminCertificatesPage() {
                   </div>
 
                   {/* Nút chân Form — đúng thứ tự: Secondary trái, Primary ngoài cùng phải */}
-                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200/75 pt-4">
+                  <div className="flex flex-col-reverse gap-2 border-t border-slate-200/75 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
                     <AdminButton
                       type="button"
                       variant="secondary"
                       size="md"
-                      onClick={handleResetConfigDefaults}
+                      className="w-full sm:w-auto"
+                      onClick={() => setConfirmResetCertText(true)}
                     >
-                      Khôi phục mặc định
+                      Khôi phục câu chữ mặc định
                     </AdminButton>
-                    <AdminButton type="submit" variant="primary" size="md" loading={savingConfig}>
+                    <AdminButton
+                      type="submit"
+                      variant="primary"
+                      size="md"
+                      loading={savingConfig}
+                      className="w-full sm:w-auto"
+                    >
                       Lưu cấu hình
                     </AdminButton>
                   </div>
                 </form>
 
-                {/* Cột phải: Live Preview Phôi A4 */}
-                <div className="flex flex-col justify-between gap-3 bg-white/20 p-4 sm:p-5 xl:col-span-7">
+                {/* Cột phải: Live Preview Phôi A4 (Sticky trên màn hình lớn để luôn thấy thay đổi khi gõ) */}
+                <div className="flex flex-col gap-3 bg-white/20 p-4 sm:p-5 xl:sticky xl:top-4 xl:col-span-7 xl:self-start">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="font-heading text-sm font-semibold text-slate-900">
                         Xem trước trực tiếp phôi chứng chỉ A4 ngang
                       </h3>
                       <p className="text-xs text-slate-600">
-                        Cập nhật tức thì theo tiêu đề, người ký và ảnh nền bạn đang chỉnh sửa.
+                        Tự động thay thế các {"{{Key}}"} và cập nhật tức thì khi bạn nhập nội dung.
                       </p>
                     </div>
                     <AdminBadge variant="amber">Live Preview · A4</AdminBadge>
                   </div>
 
-                  <div className="my-auto py-1">
+                  <div className="py-1">
                     <CertificateSheet
                       compact
-                      certificateCode={`SF-${(courseConfig.courseLevel || "COURSE")
+                      certificateCode={`EL-${(courseConfig.courseLevel || "COURSE")
                         .replace(/[^A-Za-z0-9]/g, "")
                         .toUpperCase()
-                        .slice(0, 6) || "CERT"}-202612-8K9P`}
+                        .slice(0, 6) || "CERT"}-202612-YZCX`}
                       studentName="Nguyễn Minh Anh"
                       certificateTitle={cfgTitle.trim() || courseConfig.courseTitle}
                       courseTitle={courseConfig.courseTitle}
                       courseLevel={courseConfig.courseLevel}
                       totalDurationSeconds={courseConfig.totalDurationSeconds}
-                      issuedAt={new Date().toISOString()}
+                      issuedAt={previewIssuedAt}
                       status="Valid"
                       certificateTemplateUrl={cfgTemplateUrl}
-                      certificateSignerName={cfgSigner.trim() || DEFAULT_SIGNER_NAME}
+                      certificateSignerName={
+                        cfgSignerName.trim() || DEFAULT_CERTIFICATE_TEXT.signerName
+                      }
+                      headingEn={cfgHeadingEn}
+                      headingVi={cfgHeadingVi}
+                      introText={cfgIntroText}
+                      completionText={cfgCompletionText}
+                      signerName={cfgSignerName}
+                      signerTitle={cfgSignerTitle}
+                      showQrCode={cfgShowQrCode}
                       platformName="English Lab AI"
                     />
                   </div>
@@ -1314,6 +1640,13 @@ export default function AdminCertificatesPage() {
               </div>
             )}
           </>
+        )}
+
+        {/* ================================================================= */}
+        {/* TAB 4: CẤU HÌNH EMAIL TỰ ĐỘNG (MAILKIT + KEY BIỂU MẪU ĐỘNG)       */}
+        {/* ================================================================= */}
+        {activeTab === "email" && (
+          <AdminEmailTemplatesTab refreshSignal={emailRefreshSignal} />
         )}
       </section>
 
@@ -1359,6 +1692,13 @@ export default function AdminCertificatesPage() {
               certificateTemplateUrl={previewCert.certificateTemplateUrl}
               certificateSignerName={previewCert.certificateSignerName}
               platformName={previewCert.platformName}
+              headingEn={previewCert.headingEn}
+              headingVi={previewCert.headingVi}
+              introText={previewCert.introText}
+              completionText={previewCert.completionText}
+              signerName={previewCert.signerName}
+              signerTitle={previewCert.signerTitle}
+              showQrCode={previewCert.showQrCode ?? true}
             />
           </div>
         )}
@@ -1455,6 +1795,22 @@ export default function AdminCertificatesPage() {
           if (overrideTarget) void handleIssueCertificate(overrideTarget, true);
         }}
         onCancel={() => setOverrideTarget(null)}
+      />
+
+      {/* Confirm Dialog Khôi phục câu chữ mặc định của phôi chứng chỉ */}
+      <AdminConfirmDialog
+        open={confirmResetCertText}
+        title="Khôi phục câu chữ mặc định?"
+        description={
+          courseConfig
+            ? `Toàn bộ câu chữ phôi chứng chỉ (tiêu đề, lời dẫn, nội dung hoàn thành, tên & chức danh người ký) của khóa "${courseConfig.courseTitle}" sẽ được khôi phục về mặc định chuẩn English Lab AI.`
+            : ""
+        }
+        confirmLabel="Khôi phục mặc định"
+        variant="primary"
+        loading={resettingConfigText}
+        onConfirm={() => void handleConfirmResetCertText()}
+        onCancel={() => setConfirmResetCertText(false)}
       />
     </div>
   );

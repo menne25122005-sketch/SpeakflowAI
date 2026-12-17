@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "id": "ann-320e01c45f7147998a0da393f8cb8e7f",
+      "courseId": 5,
+      "title": "test",
+      "message": "anh T\u00F9ng \u0111i l\u00E2u v\u1EC1 th\u1EBF h\u1EA3 anh T\u00F9ng \u01A1i",
+      "audience": "ALL_ACTIVE",
+      "recipientCount": 4,
+      "sentSuccessCount": 4,
+      "sentBy": "Qu\u1EA3n tr\u1ECB vi\u00EAn English Lab AI",
+      "sentAt": "2026-12-17T02:44:10.4439372Z"
+    },
+    {
+      "id": "ann-f0883ee4b25d453fbdd646fa1d59254b",
+      "courseId": 5,
+      "title": "em ch\u00E0o anh T\u00F9ng",
+      "message": "anh T\u00F9ng \u0111i l\u00E2u v\u1EC1 th\u1EBF h\u1EA3 anh T\u00F9ng \u01A1i, l\u00E2u qu\u00E1 ch\u00E1n qu\u00E1 k ai n\u00F3i chuy\u1EC7nn v\u1EDBi em",
+      "audience": "ALL_ACTIVE",
+      "recipientCount": 5,
+      "sentSuccessCount": 5,
+      "sentBy": "Qu\u1EA3n tr\u1ECB vi\u00EAn English Lab AI",
+      "sentAt": "2026-12-17T02:52:03.8475549Z"
+    }
+  ],
+  "updatedAt": "2026-12-17T02:52:03.8496309Z"
+}

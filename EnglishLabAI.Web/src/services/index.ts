@@ -21,3 +21,5 @@ export { quizService } from "./quizService";
 export { orderService } from "./orderService";
 export { certificateService } from "./certificateService";
 export { categoryService } from "./categoryService";
+export { emailTemplateService } from "./emailTemplateService";
+export { notificationService } from "./notificationService";

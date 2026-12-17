@@ -79,3 +79,31 @@ public class ChangePasswordRequest
     [Compare(nameof(NewPassword), ErrorMessage = "Mật khẩu xác nhận không khớp.")]
     public string ConfirmNewPassword { get; set; } = string.Empty;
 }
+
+public class ForgotPasswordRequest
+{
+    [Required(ErrorMessage = "Vui lòng nhập địa chỉ email.")]
+    [EmailAddress(ErrorMessage = "Địa chỉ email không đúng định dạng.")]
+    [StringLength(255, ErrorMessage = "Email không được vượt quá 255 ký tự.")]
+    public string Email { get; set; } = string.Empty;
+}
+
+public class ResetPasswordRequest
+{
+    [Required(ErrorMessage = "Vui lòng nhập địa chỉ email.")]
+    [EmailAddress(ErrorMessage = "Địa chỉ email không đúng định dạng.")]
+    [StringLength(255, ErrorMessage = "Email không được vượt quá 255 ký tự.")]
+    public string Email { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Vui lòng nhập mã xác nhận 6 chữ số đã gửi về email.")]
+    [RegularExpression("^[0-9]{6}$", ErrorMessage = "Mã xác nhận phải gồm đúng 6 chữ số.")]
+    public string OtpCode { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Vui lòng nhập mật khẩu mới.")]
+    [StringLength(100, MinimumLength = 6, ErrorMessage = "Mật khẩu mới phải có ít nhất 6 ký tự.")]
+    public string NewPassword { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Vui lòng xác nhận mật khẩu mới.")]
+    [Compare(nameof(NewPassword), ErrorMessage = "Mật khẩu xác nhận không khớp.")]
+    public string ConfirmNewPassword { get; set; } = string.Empty;
+}
