@@ -19,6 +19,9 @@ export function Footer() {
           <Link href="/courses" className="transition-colors hover:text-blue-700">
             Danh mục khóa học
           </Link>
+          <Link href="/support" className="transition-colors hover:text-blue-700">
+            Trung tâm Trợ giúp
+          </Link>
           <Link href="/login" className="transition-colors hover:text-blue-700">
             Đăng nhập
           </Link>

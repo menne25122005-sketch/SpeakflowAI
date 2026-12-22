@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { useToast } from "@/contexts/ToastContext";
 import { USER_NOTIFICATION_RECEIVED_EVENT } from "@/hooks/useRealtimeNotifications";
 import { formatCurrencyVnd, formatDateTime, parseApiError } from "@/lib/format";
 import { orderService } from "@/services";
@@ -54,10 +55,10 @@ function getStatusBadge(status: string): { label: string; className: string; dot
 }
 
 function MyOrdersContent() {
+  const toast = useToast();
   const [data, setData] = useState<MyOrderListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ variant: "success" | "error"; text: string } | null>(null);
 
   const [statusTab, setStatusTab] = useState<StatusTabKey>("ALL");
   const [searchInput, setSearchInput] = useState("");
@@ -140,22 +141,15 @@ function MyOrdersContent() {
   async function handleConfirmCancel() {
     if (!cancelTarget || cancelling) return;
     setCancelling(true);
-    setFeedback(null);
     try {
       const updated = await orderService.cancelOrder(cancelTarget.orderId, {
         reason: "Học viên hủy từ trang Đơn hàng của tôi",
       });
       setCancelTarget(null);
-      setFeedback({
-        variant: "success",
-        text: `Đã hủy đơn hàng ${updated.orderCode} thành công.`,
-      });
+      toast.success(`Đã hủy đơn hàng ${updated.orderCode} thành công.`);
       await reloadOrders();
     } catch (err) {
-      setFeedback({
-        variant: "error",
-        text: parseApiError(err, "Không thể hủy đơn hàng này.").message,
-      });
+      toast.error(parseApiError(err, "Không thể hủy đơn hàng này.").message);
       setCancelTarget(null);
     } finally {
       setCancelling(false);
@@ -262,13 +256,6 @@ function MyOrdersContent() {
       </section>
 
       {error && <AlertMessage variant="error" message={error} onClose={() => setError(null)} />}
-      {feedback && (
-        <AlertMessage
-          variant={feedback.variant}
-          message={feedback.text}
-          onClose={() => setFeedback(null)}
-        />
-      )}
 
       {/* Orders List Panel (Filter Tabs + Search + Flat Divide-y Rows) */}
       <section className="liquid-glass overflow-hidden rounded-lg">

@@ -4,15 +4,22 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
+import { CourseCertificateStatusBox } from "@/components/CourseCertificateStatusBox";
 import { useAuth } from "@/hooks/useAuth";
 import { USER_NOTIFICATION_RECEIVED_EVENT } from "@/hooks/useRealtimeNotifications";
 import {
+  formatAttemptsSummary,
+  getAssessmentTypeMeta,
+  getSessionStateMeta,
+} from "@/lib/examSession";
+import {
   formatCurrencyVnd,
+  formatDateTime,
   formatDuration,
   getProgressStatusLabel,
   parseApiError,
 } from "@/lib/format";
-import { certificateService, courseService, orderService, quizService } from "@/services";
+import { courseService, orderService, quizService } from "@/services";
 import type {
   OrderListItemResponse,
   PublicCourseDetailResponse,
@@ -33,8 +40,6 @@ export default function CourseDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [creatingOrder, setCreatingOrder] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [certStatusMsg, setCertStatusMsg] = useState<string | null>(null);
-  const [claimingCert, setClaimingCert] = useState(false);
 
   const reloadDetail = useCallback(async () => {
     if (!slugOrId) return;
@@ -193,25 +198,6 @@ export default function CourseDetailPage() {
       setActionError(parseApiError(err, "Không thể tạo đơn đăng ký khóa học.").message);
     } finally {
       setCreatingOrder(false);
-    }
-  }
-
-  async function handleClaimCertificate() {
-    if (!course || claimingCert) return;
-    setClaimingCert(true);
-    setActionError(null);
-    setCertStatusMsg(null);
-    try {
-      const res = await certificateService.claimCertificate(course.courseId);
-      if (res.issued && res.certificate) {
-        router.push(`/certificates/${encodeURIComponent(res.certificate.certificateCode)}`);
-      } else {
-        setCertStatusMsg(res.message);
-      }
-    } catch (err) {
-      setActionError(parseApiError(err, "Không thể kiểm tra điều kiện cấp chứng chỉ.").message);
-    } finally {
-      setClaimingCert(false);
     }
   }
 
@@ -420,52 +406,90 @@ export default function CourseDetailPage() {
                 </span>
               </div>
               <div className="divide-y divide-slate-200/75">
-                {courseQuizzes.map((quiz) => (
-                  <div
-                    key={quiz.quizId}
-                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-semibold text-slate-900">{quiz.title}</h3>
-                        {quiz.hasPassed && (
-                          <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                            Đã đạt
+                {courseQuizzes.map((quiz) => {
+                  const typeMeta = getAssessmentTypeMeta(quiz.assessmentType);
+                  const stateMeta = getSessionStateMeta(quiz.sessionState);
+                  const isLocked = quiz.canStart === false;
+                  return (
+                    <div
+                      key={quiz.quizId}
+                      className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] ${typeMeta.studentClassName}`}
+                          >
+                            {typeMeta.label}
                           </span>
+                          {quiz.sessionState && quiz.sessionState !== "Open" && (
+                            <span
+                              className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] ${stateMeta.studentClassName}`}
+                            >
+                              {stateMeta.label}
+                            </span>
+                          )}
+                          <h3 className="text-sm font-semibold text-slate-900">{quiz.title}</h3>
+                          {quiz.hasPassed && (
+                            <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                              Đã đạt
+                            </span>
+                          )}
+                          {quiz.isRequiredForCertificate && !quiz.hasPassed && (
+                            <span className="rounded border border-amber-200 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                              Bắt buộc xét chứng chỉ
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-600 tabular-nums">
+                          {quiz.questionCount} câu ·{" "}
+                          {quiz.durationMinutes ? `${quiz.durationMinutes} phút` : "Không giới hạn"} ·
+                          Đạt ≥ {quiz.passScore}% ·{" "}
+                          {formatAttemptsSummary(quiz.attemptsUsed ?? quiz.attemptCount, quiz.maxAttempts ?? 0)}
+                          {quiz.bestScorePercent !== null && (
+                            <>
+                              {" · "}Cao nhất:{" "}
+                              <strong className="text-blue-700">{quiz.bestScorePercent}%</strong>
+                            </>
+                          )}
+                        </p>
+                        {(quiz.openAt || quiz.closeAt) && (
+                          <p className="text-[11px] text-slate-500 tabular-nums">
+                            Lịch thi: {quiz.openAt ? formatDateTime(quiz.openAt) : "Mở ngay"} →{" "}
+                            {quiz.closeAt ? formatDateTime(quiz.closeAt) : "Không giới hạn"}
+                          </p>
+                        )}
+                        {isLocked && quiz.blockReason && (
+                          <p className="text-xs font-medium text-amber-800">{quiz.blockReason}</p>
                         )}
                       </div>
-                      <p className="text-xs text-slate-600 tabular-nums">
-                        {quiz.questionCount} câu hỏi ·{" "}
-                        {quiz.durationMinutes ? `${quiz.durationMinutes} phút` : "Không giới hạn"} ·
-                        Điểm đạt ≥ {quiz.passScore}%
-                        {quiz.bestScorePercent !== null && (
-                          <>
-                            {" "}
-                            · Điểm cao nhất:{" "}
-                            <strong className="text-blue-700">{quiz.bestScorePercent}%</strong> (
-                            {quiz.attemptCount} lượt)
-                          </>
+                      <div className="flex flex-wrap gap-2">
+                        {quiz.latestAttemptId && (
+                          <Link
+                            href={`/learn/${course.courseId}/quiz/${quiz.quizId}?attemptId=${quiz.latestAttemptId}`}
+                            className="inline-flex h-9 items-center rounded-md border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                          >
+                            Xem kết quả gần nhất
+                          </Link>
                         )}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {quiz.latestAttemptId && (
                         <Link
-                          href={`/learn/${course.courseId}/quiz/${quiz.quizId}?attemptId=${quiz.latestAttemptId}`}
-                          className="inline-flex h-9 items-center rounded-md border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                          href={`/learn/${course.courseId}/quiz/${quiz.quizId}`}
+                          className={`inline-flex h-9 items-center rounded-md px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                            isLocked
+                              ? "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                              : "bg-blue-700 text-white hover:bg-blue-800"
+                          }`}
                         >
-                          Xem kết quả gần nhất
+                          {isLocked
+                            ? "Xem chi tiết đợt thi"
+                            : quiz.attemptCount > 0
+                              ? "Làm lại bài"
+                              : "Làm bài kiểm tra"}
                         </Link>
-                      )}
-                      <Link
-                        href={`/learn/${course.courseId}/quiz/${quiz.quizId}`}
-                        className="inline-flex h-9 items-center rounded-md bg-blue-700 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
-                      >
-                        {quiz.attemptCount > 0 ? "Làm lại bài" : "Làm bài kiểm tra"}
-                      </Link>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}
@@ -526,20 +550,11 @@ export default function CourseDetailPage() {
                     Vào học ngay
                   </Link>
 
-                  <button
-                    type="button"
-                    disabled={claimingCert}
-                    onClick={() => void handleClaimCertificate()}
-                    className="flex h-10 w-full items-center justify-center rounded-md border border-slate-200 bg-white/85 px-4 text-xs font-semibold text-slate-900 transition-colors hover:border-blue-700/40 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:opacity-50"
-                  >
-                    {claimingCert ? "Đang kiểm tra điều kiện..." : "Nhận / Xem chứng chỉ khóa học"}
-                  </button>
-
-                  {certStatusMsg && (
-                    <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-                      {certStatusMsg}
-                    </p>
-                  )}
+                  <CourseCertificateStatusBox
+                    courseId={course.courseId}
+                    refreshKey={course.courseProgressPercent}
+                    variant="sidebar"
+                  />
                   {actionError && <AlertMessage variant="error" message={actionError} />}
                 </div>
               ) : isAuthenticated ? (

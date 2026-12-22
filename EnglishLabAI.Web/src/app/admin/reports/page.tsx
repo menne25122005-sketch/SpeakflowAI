@@ -192,11 +192,6 @@ export default function AdminReportsPage() {
     [report],
   );
 
-  const maxPeriodOrders = useMemo(
-    () => (report ? Math.max(1, ...report.revenueByPeriod.map((p) => p.paidOrderCount)) : 1),
-    [report],
-  );
-
   const revenueByCourse = useMemo(() => {
     if (!report) return [];
     return [...report.courseReports]
@@ -521,57 +516,39 @@ export default function AdminReportsPage() {
                   ) : (
                     <div className="space-y-4">
                       {report.revenueByPeriod.map((item) => {
-                        const revPct = Math.max(
-                          4,
-                          Math.round((item.revenue / maxPeriodRevenue) * 100),
-                        );
-                        const orderPct = Math.max(
-                          4,
-                          Math.round((item.paidOrderCount / maxPeriodOrders) * 100),
-                        );
+                        const revPct =
+                          item.revenue > 0
+                            ? Math.max(2, Math.round((item.revenue / maxPeriodRevenue) * 100))
+                            : 0;
                         return (
                           <div key={item.periodKey} className="space-y-1.5">
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                               <span className="font-semibold text-slate-800">
                                 {item.periodLabel}
                               </span>
-                              <span className="tabular-nums">
+                              <div className="flex items-center gap-2 tabular-nums">
                                 <strong className="text-emerald-700">
                                   {formatCurrencyVnd(item.revenue)}
                                 </strong>
-                                <span className="mx-1.5 text-slate-300">·</span>
-                                <span className="font-semibold text-blue-700">
+                                <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700">
                                   {item.paidOrderCount} đơn Paid
                                 </span>
-                              </span>
+                              </div>
                             </div>
-                            <div className="space-y-1">
-                              <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
+                              aria-label={`Doanh thu ${item.periodLabel}: ${formatCurrencyVnd(item.revenue)} (${item.paidOrderCount} đơn Paid)`}
+                            >
+                              {revPct > 0 && (
                                 <div
-                                  className="h-full rounded-full bg-blue-700 transition-all"
+                                  className="h-full rounded-full bg-emerald-500 transition-all"
                                   style={{ width: `${revPct}%` }}
                                 />
-                              </div>
-                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                                <div
-                                  className="h-full rounded-full bg-blue-600 transition-all"
-                                  style={{ width: `${orderPct}%` }}
-                                />
-                              </div>
+                              )}
                             </div>
                           </div>
                         );
                       })}
-                      <div className="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2 w-4 rounded-full bg-blue-700" />
-                          Doanh thu (Paid)
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="h-1.5 w-4 rounded-full bg-blue-600" />
-                          Số lượng đơn Paid
-                        </span>
-                      </div>
                     </div>
                   )}
                 </div>

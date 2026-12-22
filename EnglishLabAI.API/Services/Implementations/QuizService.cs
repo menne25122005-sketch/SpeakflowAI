@@ -1,5 +1,8 @@
+using System.Globalization;
+using System.Text;
 using EnglishLabAI.Common;
 using EnglishLabAI.Data;
+using EnglishLabAI.DTOs.Notifications;
 using EnglishLabAI.DTOs.Quizzes;
 using EnglishLabAI.Entities;
 using EnglishLabAI.Services.Interfaces;
@@ -17,6 +20,9 @@ public class QuizService : IQuizService
     private readonly ICertificateService _certificateService;
     private readonly IAuditLogService _auditLogService;
     private readonly ITransactionExecutor _transactionExecutor;
+    private readonly IExamSessionConfigService _examSessionConfigService;
+    private readonly IEmailService _emailService;
+    private readonly IRealtimeNotificationService _realtimeNotificationService;
     private readonly ILogger<QuizService> _logger;
 
     public QuizService(
@@ -25,6 +31,9 @@ public class QuizService : IQuizService
         ICertificateService certificateService,
         IAuditLogService auditLogService,
         ITransactionExecutor transactionExecutor,
+        IExamSessionConfigService examSessionConfigService,
+        IEmailService emailService,
+        IRealtimeNotificationService realtimeNotificationService,
         ILogger<QuizService> logger)
     {
         _dbContext = dbContext;
@@ -32,59 +41,103 @@ public class QuizService : IQuizService
         _certificateService = certificateService;
         _auditLogService = auditLogService;
         _transactionExecutor = transactionExecutor;
+        _examSessionConfigService = examSessionConfigService;
+        _emailService = emailService;
+        _realtimeNotificationService = realtimeNotificationService;
         _logger = logger;
     }
 
     // =========================================================================
-    // ADMIN - QUIZ MANAGEMENT
+    // ADMIN - QUIZ MANAGEMENT (ĐỢT THI & ĐỢT ĐÁNH GIÁ)
     // =========================================================================
 
-    public async Task<List<AdminQuizListItemResponse>> GetQuizzesForAdminAsync(
+    public async Task<AdminExamSessionsListResponse> GetQuizzesForAdminAsync(
         int? courseId,
         int? lessonId,
         string? status,
+        string? assessmentType,
+        string? sessionState,
         string? search,
         CancellationToken cancellationToken = default)
     {
-        var query = _dbContext.Quizzes
+        var allEntities = await _dbContext.Quizzes
             .AsNoTracking()
             .Include(q => q.Course)
             .Include(q => q.Lesson)
             .Include(q => q.QuizQuestions)
             .Include(q => q.QuizAttempts)
-            .AsQueryable();
-
-        if (courseId.HasValue)
-        {
-            query = query.Where(q => q.CourseId == courseId.Value);
-        }
-
-        if (lessonId.HasValue)
-        {
-            query = query.Where(q => q.LessonId == lessonId.Value);
-        }
-
-        if (!string.IsNullOrWhiteSpace(status))
-        {
-            var normalizedStatus = status.Trim();
-            query = query.Where(q => q.Status == normalizedStatus);
-        }
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var pattern = PostgreSqlSearchHelper.ToContainsPattern(search.Trim());
-            query = query.Where(q =>
-                EF.Functions.ILike(q.Title, pattern, PostgreSqlSearchHelper.EscapeChar) ||
-                (q.Description != null && EF.Functions.ILike(q.Description, pattern, PostgreSqlSearchHelper.EscapeChar)) ||
-                EF.Functions.ILike(q.Course.Title, pattern, PostgreSqlSearchHelper.EscapeChar));
-        }
-
-        var entities = await query
             .OrderByDescending(q => q.CreatedAt)
             .ThenByDescending(q => q.QuizId)
             .ToListAsync(cancellationToken);
 
-        return entities.Select(MapQuizListItem).ToList();
+        var configs = await _examSessionConfigService.GetManyAsync(
+            allEntities.Select(q => (q.QuizId, q.IsRequiredForCertificate, q.ShowAnswersAfterSubmit)),
+            cancellationToken);
+
+        var utcNow = DateTime.UtcNow;
+        var allMapped = allEntities.Select(q =>
+        {
+            var cfg = configs.TryGetValue(q.QuizId, out var c)
+                ? c
+                : ExamSessionConfig.CreateDefault(q.IsRequiredForCertificate, q.ShowAnswersAfterSubmit);
+            var state = _examSessionConfigService.ComputeSessionState(q.Status, cfg, utcNow);
+            return MapQuizListItem(q, cfg, state);
+        }).ToList();
+
+        var kpi = new AdminExamSessionsKpiResponse
+        {
+            TotalSessions = allMapped.Count,
+            OpenCount = allMapped.Count(x => x.SessionState == ExamSessionStates.Open),
+            UpcomingCount = allMapped.Count(x => x.SessionState == ExamSessionStates.Upcoming),
+            ClosedCount = allMapped.Count(x => x.SessionState == ExamSessionStates.Closed),
+            DraftCount = allMapped.Count(x => x.SessionState == ExamSessionStates.Draft),
+            TotalAttempts = allMapped.Sum(x => x.AttemptCount)
+        };
+
+        IEnumerable<AdminQuizListItemResponse> filtered = allMapped;
+
+        if (courseId.HasValue)
+        {
+            filtered = filtered.Where(q => q.CourseId == courseId.Value);
+        }
+
+        if (lessonId.HasValue)
+        {
+            filtered = filtered.Where(q => q.LessonId == lessonId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            var s = status.Trim();
+            filtered = filtered.Where(q => string.Equals(q.Status, s, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(assessmentType))
+        {
+            var t = assessmentType.Trim();
+            filtered = filtered.Where(q => string.Equals(q.AssessmentType, t, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(sessionState))
+        {
+            var st = sessionState.Trim();
+            filtered = filtered.Where(q => string.Equals(q.SessionState, st, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var kw = search.Trim();
+            filtered = filtered.Where(q =>
+                q.Title.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                (q.Description != null && q.Description.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
+                q.CourseTitle.Contains(kw, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return new AdminExamSessionsListResponse
+        {
+            Kpi = kpi,
+            Items = filtered.ToList()
+        };
     }
 
     public async Task<AdminQuizOverviewResponse> GetQuizOverviewForAdminAsync(
@@ -405,7 +458,13 @@ public class QuizService : IQuizService
             return null;
         }
 
-        return MapQuizDetail(quiz);
+        var config = await _examSessionConfigService.GetAsync(
+            quiz.QuizId,
+            quiz.IsRequiredForCertificate,
+            quiz.ShowAnswersAfterSubmit,
+            cancellationToken);
+        var state = _examSessionConfigService.ComputeSessionState(quiz.Status, config);
+        return MapQuizDetail(quiz, config, state);
     }
 
     public async Task<QuizServiceResult<AdminQuizDetailResponse>> CreateQuizAsync(
@@ -420,6 +479,8 @@ public class QuizService : IQuizService
         }
 
         var normalizedStatus = NormalizeQuizStatus(request.Status)!;
+        var resolvedPolicy = ResolveDisplayPolicyFromRequest(request);
+        var showAnswers = !string.Equals(resolvedPolicy, ExamResultDisplayPolicies.ScoreOnly, StringComparison.OrdinalIgnoreCase);
 
         var quiz = new Quiz
         {
@@ -430,7 +491,7 @@ public class QuizService : IQuizService
             DurationMinutes = request.DurationMinutes,
             PassScore = Math.Round(request.PassScore, 2),
             IsRequiredForCertificate = request.IsRequiredForCertificate,
-            ShowAnswersAfterSubmit = request.ShowAnswersAfterSubmit,
+            ShowAnswersAfterSubmit = showAnswers,
             Status = normalizedStatus,
             CreatedAt = DateTime.UtcNow
         };
@@ -438,12 +499,36 @@ public class QuizService : IQuizService
         _dbContext.Quizzes.Add(quiz);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
+        var config = new ExamSessionConfig
+        {
+            AssessmentType = ExamAssessmentTypes.Normalize(request.AssessmentType),
+            OpenAt = NormalizeUtcNullable(request.OpenAt),
+            CloseAt = NormalizeUtcNullable(request.CloseAt),
+            MaxAttempts = Math.Clamp(request.MaxAttempts, 0, 100),
+            ShuffleQuestions = request.ShuffleQuestions,
+            IsRequiredForCertificate = request.IsRequiredForCertificate,
+            ResultDisplayPolicy = resolvedPolicy
+        };
+        await _examSessionConfigService.SaveAsync(quiz.QuizId, config, cancellationToken);
+
         await _auditLogService.LogAsync(
             adminId,
-            "CreateQuiz",
+            "CreateExamSession",
             "Quiz",
             quiz.QuizId,
-            new { quiz.CourseId, quiz.LessonId, quiz.Title, quiz.Status },
+            new
+            {
+                quiz.CourseId,
+                quiz.LessonId,
+                quiz.Title,
+                quiz.Status,
+                config.AssessmentType,
+                config.OpenAt,
+                config.CloseAt,
+                config.MaxAttempts,
+                config.ShuffleQuestions,
+                config.ResultDisplayPolicy
+            },
             cancellationToken);
 
         var created = await GetQuizDetailForAdminAsync(quiz.QuizId, cancellationToken);
@@ -461,7 +546,7 @@ public class QuizService : IQuizService
 
         if (quiz is null)
         {
-            return QuizServiceResult<AdminQuizDetailResponse>.NotFound("Không tìm thấy bài kiểm tra.");
+            return QuizServiceResult<AdminQuizDetailResponse>.NotFound("Không tìm thấy đợt đánh giá.");
         }
 
         var validationError = await ValidateQuizUpsertAsync(request, cancellationToken);
@@ -470,27 +555,62 @@ public class QuizService : IQuizService
             return QuizServiceResult<AdminQuizDetailResponse>.BadRequest(validationError);
         }
 
+        var hasAttempts = await HasAnyAttemptsAsync(quizId, cancellationToken);
+        var normalizedPassScore = Math.Round(request.PassScore, 2);
+
+        if (hasAttempts && (quiz.CourseId != request.CourseId || quiz.PassScore != normalizedPassScore))
+        {
+            return QuizServiceResult<AdminQuizDetailResponse>.Conflict(
+                "Đợt đánh giá đã có thí sinh dự thi nên không thể thay đổi khóa học hoặc thang điểm đạt. Vui lòng sử dụng chức năng Nhân bản sang đợt mới.");
+        }
+
         var normalizedStatus = NormalizeQuizStatus(request.Status)!;
+        var resolvedPolicy = ResolveDisplayPolicyFromRequest(request);
+        var showAnswers = !string.Equals(resolvedPolicy, ExamResultDisplayPolicies.ScoreOnly, StringComparison.OrdinalIgnoreCase);
 
         quiz.CourseId = request.CourseId;
         quiz.LessonId = request.LessonId;
         quiz.Title = request.Title.Trim();
         quiz.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
         quiz.DurationMinutes = request.DurationMinutes;
-        quiz.PassScore = Math.Round(request.PassScore, 2);
+        quiz.PassScore = normalizedPassScore;
         quiz.IsRequiredForCertificate = request.IsRequiredForCertificate;
-        quiz.ShowAnswersAfterSubmit = request.ShowAnswersAfterSubmit;
+        quiz.ShowAnswersAfterSubmit = showAnswers;
         quiz.Status = normalizedStatus;
         quiz.UpdatedAt = DateTime.UtcNow;
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
+        var config = new ExamSessionConfig
+        {
+            AssessmentType = ExamAssessmentTypes.Normalize(request.AssessmentType),
+            OpenAt = NormalizeUtcNullable(request.OpenAt),
+            CloseAt = NormalizeUtcNullable(request.CloseAt),
+            MaxAttempts = Math.Clamp(request.MaxAttempts, 0, 100),
+            ShuffleQuestions = request.ShuffleQuestions,
+            IsRequiredForCertificate = request.IsRequiredForCertificate,
+            ResultDisplayPolicy = resolvedPolicy
+        };
+        await _examSessionConfigService.SaveAsync(quiz.QuizId, config, cancellationToken);
+
         await _auditLogService.LogAsync(
             adminId,
-            "UpdateQuiz",
+            "UpdateExamSession",
             "Quiz",
             quiz.QuizId,
-            new { quiz.CourseId, quiz.LessonId, quiz.Title, quiz.Status },
+            new
+            {
+                quiz.CourseId,
+                quiz.LessonId,
+                quiz.Title,
+                quiz.Status,
+                config.AssessmentType,
+                config.OpenAt,
+                config.CloseAt,
+                config.MaxAttempts,
+                config.ShuffleQuestions,
+                config.ResultDisplayPolicy
+            },
             cancellationToken);
 
         var updated = await GetQuizDetailForAdminAsync(quiz.QuizId, cancellationToken);
@@ -554,39 +674,27 @@ public class QuizService : IQuizService
             return QuizServiceResult<string>.NotFound("Không tìm thấy bài kiểm tra.");
         }
 
-        var hasAttempts = await _dbContext.QuizAttempts
-            .AsNoTracking()
-            .AnyAsync(a => a.QuizId == quizId, cancellationToken);
+        var hasAttempts = await HasAnyAttemptsAsync(quizId, cancellationToken);
 
         if (hasAttempts)
         {
-            quiz.Status = "Archived";
-            quiz.UpdatedAt = DateTime.UtcNow;
-            await _dbContext.SaveChangesAsync(cancellationToken);
-
-            await _auditLogService.LogAsync(
-                adminId,
-                "ArchiveQuiz",
-                "Quiz",
-                quizId,
-                new { Reason = "HasAttempts" },
-                cancellationToken);
-
-            return QuizServiceResult<string>.Ok("Bài kiểm tra đã có lượt làm bài của học viên nên được chuyển sang trạng thái Lưu trữ (Archived).");
+            return QuizServiceResult<string>.Conflict(
+                "Đợt đánh giá đã có thí sinh dự thi nên không thể xóa cứng để bảo toàn lịch sử điểm số. Hãy dùng nút Đóng đợt (Lưu trữ) hoặc Nhân bản sang đợt mới.");
         }
 
         _dbContext.Quizzes.Remove(quiz);
         await _dbContext.SaveChangesAsync(cancellationToken);
+        await _examSessionConfigService.RemoveAsync(quizId, cancellationToken);
 
         await _auditLogService.LogAsync(
             adminId,
-            "DeleteQuiz",
+            "DeleteExamSession",
             "Quiz",
             quizId,
             null,
             cancellationToken);
 
-        return QuizServiceResult<string>.Ok("Đã xóa vĩnh viễn bài kiểm tra.");
+        return QuizServiceResult<string>.Ok("Đã xóa vĩnh viễn đợt đánh giá.");
     }
 
     public async Task<QuizServiceResult<AdminQuizDetailResponse>> SyncQuizQuestionsAsync(
@@ -601,7 +709,13 @@ public class QuizService : IQuizService
 
         if (!quizExists)
         {
-            return QuizServiceResult<AdminQuizDetailResponse>.NotFound("Không tìm thấy bài kiểm tra.");
+            return QuizServiceResult<AdminQuizDetailResponse>.NotFound("Không tìm thấy đợt đánh giá.");
+        }
+
+        if (await HasAnyAttemptsAsync(quizId, cancellationToken))
+        {
+            return QuizServiceResult<AdminQuizDetailResponse>.Conflict(
+                "Đợt đánh giá đã có thí sinh nộp bài nên không thể thêm, xóa hoặc thay đổi câu hỏi và điểm số. Vui lòng dùng chức năng Nhân bản sang đợt mới.");
         }
 
         var distinctItems = request.Questions
@@ -679,7 +793,13 @@ public class QuizService : IQuizService
 
         if (quiz is null)
         {
-            return QuizServiceResult<AdminQuizDetailResponse>.NotFound("Không tìm thấy bài kiểm tra.");
+            return QuizServiceResult<AdminQuizDetailResponse>.NotFound("Không tìm thấy đợt đánh giá.");
+        }
+
+        if (await HasAnyAttemptsAsync(quizId, cancellationToken))
+        {
+            return QuizServiceResult<AdminQuizDetailResponse>.Conflict(
+                "Đợt đánh giá đã có thí sinh dự thi nên không thể thêm câu hỏi. Vui lòng dùng chức năng Nhân bản sang đợt mới.");
         }
 
         if (request.Questions.Count == 0)
@@ -752,7 +872,13 @@ public class QuizService : IQuizService
 
         if (link is null)
         {
-            return QuizServiceResult<AdminQuizDetailResponse>.NotFound("Câu hỏi không nằm trong bài kiểm tra này.");
+            return QuizServiceResult<AdminQuizDetailResponse>.NotFound("Câu hỏi không nằm trong đợt đánh giá này.");
+        }
+
+        if (await HasAnyAttemptsAsync(quizId, cancellationToken))
+        {
+            return QuizServiceResult<AdminQuizDetailResponse>.Conflict(
+                "Đợt đánh giá đã có thí sinh dự thi nên không thể gỡ câu hỏi. Vui lòng dùng chức năng Nhân bản sang đợt mới.");
         }
 
         _dbContext.QuizQuestions.Remove(link);
@@ -771,6 +897,617 @@ public class QuizService : IQuizService
 
         var updated = await GetQuizDetailForAdminAsync(quizId, cancellationToken);
         return QuizServiceResult<AdminQuizDetailResponse>.Ok(updated!);
+    }
+
+    public async Task<QuizServiceResult<AdminQuizDetailResponse>> AutoPickQuestionsAsync(
+        int quizId,
+        AdminAutoPickQuestionsRequest request,
+        int adminId,
+        CancellationToken cancellationToken = default)
+    {
+        var quiz = await _dbContext.Quizzes
+            .Include(q => q.QuizQuestions)
+            .FirstOrDefaultAsync(q => q.QuizId == quizId, cancellationToken);
+
+        if (quiz is null)
+        {
+            return QuizServiceResult<AdminQuizDetailResponse>.NotFound("Không tìm thấy đợt đánh giá.");
+        }
+
+        if (await HasAnyAttemptsAsync(quizId, cancellationToken))
+        {
+            return QuizServiceResult<AdminQuizDetailResponse>.Conflict(
+                "Đợt đánh giá đã có thí sinh dự thi nên không thể bốc đề lại. Vui lòng dùng chức năng Nhân bản sang đợt mới.");
+        }
+
+        var totalRequested = request.VocabularyCount + request.GrammarCount + request.ReadingCount;
+        if (totalRequested <= 0)
+        {
+            return QuizServiceResult<AdminQuizDetailResponse>.BadRequest(
+                "Vui lòng nhập ít nhất 1 câu hỏi cho một trong các chủ đề (Từ vựng, Ngữ pháp hoặc Đọc hiểu).");
+        }
+
+        // Chỉ lọc câu hỏi đã duyệt chính thức (BR-10: loại bỏ Pending / Rejected / Inactive / Archived)
+        var bankQuery = _dbContext.Questions
+            .AsNoTracking()
+            .Where(q => q.Status == "Active" || q.Status == "Approved");
+
+        if (request.CourseId.HasValue && request.CourseId.Value > 0)
+        {
+            var cid = request.CourseId.Value;
+            bankQuery = bankQuery.Where(q =>
+                q.SourceLesson != null && q.SourceLesson.Section.CourseId == cid);
+        }
+
+        var candidates = await bankQuery
+            .Select(q => new { q.QuestionId, q.Topic })
+            .ToListAsync(cancellationToken);
+
+        var existingIds = request.ReplaceExisting
+            ? new HashSet<int>()
+            : quiz.QuizQuestions.Select(qq => qq.QuestionId).ToHashSet();
+
+        var availableCandidates = candidates
+            .Where(c => !existingIds.Contains(c.QuestionId))
+            .ToList();
+
+        var pickedIds = new List<int>(totalRequested);
+        var matrix = new (string TopicKey, string Label, int Count)[]
+        {
+            ("Vocabulary", "Từ vựng (Vocabulary)", request.VocabularyCount),
+            ("Grammar", "Ngữ pháp (Grammar)", request.GrammarCount),
+            ("Reading", "Đọc hiểu (Reading)", request.ReadingCount)
+        };
+
+        var shortages = new List<string>();
+        foreach (var (topicKey, label, count) in matrix)
+        {
+            if (count <= 0) continue;
+
+            var pool = availableCandidates
+                .Where(c => string.Equals(c.Topic?.Trim(), topicKey, StringComparison.OrdinalIgnoreCase))
+                .Select(c => c.QuestionId)
+                .ToList();
+
+            if (pool.Count < count)
+            {
+                shortages.Add($"{label}: cần {count} câu nhưng kho đã duyệt chỉ còn {pool.Count} câu");
+                continue;
+            }
+
+            for (var i = pool.Count - 1; i > 0; i--)
+            {
+                var j = Random.Shared.Next(i + 1);
+                (pool[i], pool[j]) = (pool[j], pool[i]);
+            }
+
+            pickedIds.AddRange(pool.Take(count));
+        }
+
+        if (shortages.Count > 0)
+        {
+            return QuizServiceResult<AdminQuizDetailResponse>.BadRequest(
+                $"Kho câu hỏi đã duyệt chưa đủ số lượng yêu cầu — {string.Join("; ", shortages)}.");
+        }
+
+        await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
+        {
+            var existingLinks = await _dbContext.QuizQuestions
+                .Where(qq => qq.QuizId == quizId)
+                .ToListAsync(ct);
+
+            var nextSortOrder = 1;
+            if (request.ReplaceExisting)
+            {
+                if (existingLinks.Count > 0)
+                {
+                    _dbContext.QuizQuestions.RemoveRange(existingLinks);
+                }
+            }
+            else if (existingLinks.Count > 0)
+            {
+                nextSortOrder = existingLinks.Max(qq => qq.SortOrder) + 1;
+            }
+
+            foreach (var qId in pickedIds)
+            {
+                _dbContext.QuizQuestions.Add(new QuizQuestion
+                {
+                    QuizId = quizId,
+                    QuestionId = qId,
+                    Score = 1.00m,
+                    SortOrder = nextSortOrder++
+                });
+            }
+
+            var targetQuiz = await _dbContext.Quizzes.FirstAsync(q => q.QuizId == quizId, ct);
+            targetQuiz.UpdatedAt = DateTime.UtcNow;
+            await _dbContext.SaveChangesAsync(ct);
+        }, cancellationToken: cancellationToken);
+
+        await _auditLogService.LogAsync(
+            adminId,
+            "AutoPickQuizQuestions",
+            "Quiz",
+            quizId,
+            new
+            {
+                request.CourseId,
+                request.VocabularyCount,
+                request.GrammarCount,
+                request.ReadingCount,
+                request.ReplaceExisting,
+                PickedCount = pickedIds.Count
+            },
+            cancellationToken);
+
+        var updated = await GetQuizDetailForAdminAsync(quizId, cancellationToken);
+        return QuizServiceResult<AdminQuizDetailResponse>.Ok(updated!);
+    }
+
+    public async Task<QuizServiceResult<AdminQuizDetailResponse>> CloneQuizAsync(
+        int quizId,
+        AdminCloneQuizRequest? request,
+        int adminId,
+        CancellationToken cancellationToken = default)
+    {
+        var source = await _dbContext.Quizzes
+            .AsNoTracking()
+            .Include(q => q.QuizQuestions)
+            .FirstOrDefaultAsync(q => q.QuizId == quizId, cancellationToken);
+
+        if (source is null)
+        {
+            return QuizServiceResult<AdminQuizDetailResponse>.NotFound("Không tìm thấy đợt đánh giá nguồn để nhân bản.");
+        }
+
+        var newOpenAt = NormalizeUtcNullable(request?.OpenAt);
+        var newCloseAt = NormalizeUtcNullable(request?.CloseAt);
+        if (newOpenAt.HasValue && newCloseAt.HasValue && newCloseAt.Value <= newOpenAt.Value)
+        {
+            return QuizServiceResult<AdminQuizDetailResponse>.BadRequest(
+                "Thời điểm đóng đợt thi mới phải lớn hơn thời điểm mở đợt thi.");
+        }
+
+        var sourceConfig = await _examSessionConfigService.GetAsync(
+            source.QuizId,
+            source.IsRequiredForCertificate,
+            source.ShowAnswersAfterSubmit,
+            cancellationToken);
+
+        var rawTitle = string.IsNullOrWhiteSpace(request?.Title)
+            ? $"{source.Title} - Đợt mới"
+            : request.Title.Trim();
+        var clonedTitle = rawTitle.Length > 200 ? rawTitle[..200] : rawTitle;
+
+        var newQuizId = await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
+        {
+            var cloned = new Quiz
+            {
+                CourseId = source.CourseId,
+                LessonId = source.LessonId,
+                Title = clonedTitle,
+                Description = source.Description,
+                DurationMinutes = source.DurationMinutes,
+                PassScore = source.PassScore,
+                IsRequiredForCertificate = source.IsRequiredForCertificate,
+                ShowAnswersAfterSubmit = source.ShowAnswersAfterSubmit,
+                Status = "Draft",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _dbContext.Quizzes.Add(cloned);
+            await _dbContext.SaveChangesAsync(ct);
+
+            foreach (var qq in source.QuizQuestions.OrderBy(x => x.SortOrder).ThenBy(x => x.QuestionId))
+            {
+                _dbContext.QuizQuestions.Add(new QuizQuestion
+                {
+                    QuizId = cloned.QuizId,
+                    QuestionId = qq.QuestionId,
+                    Score = qq.Score,
+                    SortOrder = qq.SortOrder
+                });
+            }
+
+            await _dbContext.SaveChangesAsync(ct);
+            return cloned.QuizId;
+        }, cancellationToken: cancellationToken);
+
+        var clonedConfig = new ExamSessionConfig
+        {
+            AssessmentType = sourceConfig.AssessmentType,
+            OpenAt = newOpenAt,
+            CloseAt = newCloseAt,
+            MaxAttempts = sourceConfig.MaxAttempts,
+            ShuffleQuestions = sourceConfig.ShuffleQuestions,
+            IsRequiredForCertificate = source.IsRequiredForCertificate,
+            ResultDisplayPolicy = sourceConfig.ResultDisplayPolicy
+        };
+        await _examSessionConfigService.SaveAsync(newQuizId, clonedConfig, cancellationToken);
+
+        await _auditLogService.LogAsync(
+            adminId,
+            "CloneExamSession",
+            "Quiz",
+            newQuizId,
+            new { SourceQuizId = source.QuizId, ClonedTitle = clonedTitle, CopiedQuestionCount = source.QuizQuestions.Count },
+            cancellationToken);
+
+        var created = await GetQuizDetailForAdminAsync(newQuizId, cancellationToken);
+        return QuizServiceResult<AdminQuizDetailResponse>.Ok(created!);
+    }
+
+    public async Task<QuizServiceResult<AdminExamSessionResultsResponse>> GetExamSessionResultsAsync(
+        int quizId,
+        string? status,
+        string? search,
+        CancellationToken cancellationToken = default)
+    {
+        var quiz = await _dbContext.Quizzes
+            .AsNoTracking()
+            .Include(q => q.Course)
+            .FirstOrDefaultAsync(q => q.QuizId == quizId, cancellationToken);
+
+        if (quiz is null)
+        {
+            return QuizServiceResult<AdminExamSessionResultsResponse>.NotFound("Không tìm thấy đợt đánh giá.");
+        }
+
+        var config = await _examSessionConfigService.GetAsync(
+            quiz.QuizId,
+            quiz.IsRequiredForCertificate,
+            quiz.ShowAnswersAfterSubmit,
+            cancellationToken);
+        var sessionState = _examSessionConfigService.ComputeSessionState(quiz.Status, config);
+
+        var utcNow = DateTime.UtcNow;
+        var activeEnrollments = await _dbContext.Enrollments
+            .AsNoTracking()
+            .Include(e => e.User)
+            .Where(e => e.CourseId == quiz.CourseId &&
+                        e.Status == "Active" &&
+                        (e.ExpiresAt == null || e.ExpiresAt > utcNow))
+            .OrderByDescending(e => e.ActivatedAt ?? e.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        var submittedAttempts = await _dbContext.QuizAttempts
+            .AsNoTracking()
+            .Include(a => a.User)
+            .Include(a => a.AttemptAnswers)
+            .Where(a => a.QuizId == quizId && a.Status == "Submitted")
+            .OrderByDescending(a => a.SubmittedAt ?? a.StartedAt)
+            .ThenByDescending(a => a.AttemptId)
+            .ToListAsync(cancellationToken);
+
+        var allParticipants = submittedAttempts
+            .GroupBy(a => a.UserId)
+            .Select(g =>
+            {
+                var ordered = g.OrderByDescending(a => a.SubmittedAt ?? a.StartedAt).ThenByDescending(a => a.AttemptId).ToList();
+                var latest = ordered[0];
+                var bestScore = ordered.Max(a => a.ScorePercent);
+                var isPassed = ordered.Any(a => string.Equals(a.ResultStatus, "Passed", StringComparison.OrdinalIgnoreCase));
+
+                return new AdminExamSessionParticipantItem
+                {
+                    UserId = g.Key,
+                    StudentName = latest.User.FullName,
+                    StudentEmail = latest.User.Email,
+                    AttemptsUsed = ordered.Count,
+                    BestScorePercent = bestScore,
+                    LatestAttemptId = latest.AttemptId,
+                    LatestSubmittedAt = latest.SubmittedAt,
+                    IsPassed = isPassed
+                };
+            })
+            .OrderByDescending(p => p.BestScorePercent)
+            .ThenByDescending(p => p.LatestSubmittedAt)
+            .ToList();
+
+        var participatedUserIds = allParticipants.Select(p => p.UserId).ToHashSet();
+
+        var allNonParticipants = activeEnrollments
+            .Where(e => !participatedUserIds.Contains(e.UserId))
+            .GroupBy(e => e.UserId)
+            .Select(g =>
+            {
+                var e = g.First();
+                return new AdminExamSessionNonParticipantItem
+                {
+                    UserId = e.UserId,
+                    StudentName = e.User.FullName,
+                    StudentEmail = e.User.Email,
+                    EnrolledAt = e.ActivatedAt ?? e.CreatedAt
+                };
+            })
+            .ToList();
+
+        var allAnswers = submittedAttempts.SelectMany(a => a.AttemptAnswers).ToList();
+        var answeredQuestionIds = allAnswers.Select(a => a.QuestionId).Distinct().ToList();
+        var topicByQuestionId = answeredQuestionIds.Count == 0
+            ? new Dictionary<int, string>()
+            : await _dbContext.Questions
+                .AsNoTracking()
+                .Where(q => answeredQuestionIds.Contains(q.QuestionId))
+                .ToDictionaryAsync(q => q.QuestionId, q => q.Topic, cancellationToken);
+
+        var hardestQuestions = allAnswers
+            .GroupBy(a => a.QuestionId)
+            .Select(g =>
+            {
+                var total = g.Count();
+                var wrong = g.Count(a => !a.IsCorrect);
+                var wrongRate = total > 0 ? Math.Round((decimal)wrong * 100m / total, 1) : 0m;
+                var first = g.First();
+                return new AdminExamSessionHardestQuestionItem
+                {
+                    QuestionId = g.Key,
+                    Content = first.QuestionContentSnapshot,
+                    Topic = topicByQuestionId.GetValueOrDefault(g.Key, "Khác"),
+                    TotalAnswered = total,
+                    WrongCount = wrong,
+                    WrongRatePercent = wrongRate
+                };
+            })
+            .Where(x => x.WrongCount > 0)
+            .OrderByDescending(x => x.WrongRatePercent)
+            .ThenByDescending(x => x.WrongCount)
+            .Take(5)
+            .ToList();
+
+        var participatedCount = allParticipants.Count;
+        var enrolledCount = activeEnrollments.Select(e => e.UserId).Distinct().Count();
+        var passedStudentCount = allParticipants.Count(p => p.IsPassed);
+        var passRate = participatedCount > 0
+            ? Math.Round((decimal)passedStudentCount * 100m / participatedCount, 1)
+            : 0m;
+        var avgScore = participatedCount > 0
+            ? Math.Round(allParticipants.Average(p => p.BestScorePercent), 1)
+            : 0m;
+        decimal? highestScore = participatedCount > 0 ? allParticipants.Max(p => p.BestScorePercent) : null;
+        decimal? lowestScore = participatedCount > 0 ? allParticipants.Min(p => p.BestScorePercent) : null;
+
+        IEnumerable<AdminExamSessionParticipantItem> filteredParticipants = allParticipants;
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            if (string.Equals(status.Trim(), "Passed", StringComparison.OrdinalIgnoreCase))
+            {
+                filteredParticipants = filteredParticipants.Where(p => p.IsPassed);
+            }
+            else if (string.Equals(status.Trim(), "Failed", StringComparison.OrdinalIgnoreCase))
+            {
+                filteredParticipants = filteredParticipants.Where(p => !p.IsPassed);
+            }
+        }
+
+        IEnumerable<AdminExamSessionNonParticipantItem> filteredNonParticipants = allNonParticipants;
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var kw = search.Trim();
+            filteredParticipants = filteredParticipants.Where(p =>
+                p.StudentName.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                p.StudentEmail.Contains(kw, StringComparison.OrdinalIgnoreCase));
+            filteredNonParticipants = filteredNonParticipants.Where(p =>
+                p.StudentName.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                p.StudentEmail.Contains(kw, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return QuizServiceResult<AdminExamSessionResultsResponse>.Ok(new AdminExamSessionResultsResponse
+        {
+            QuizId = quiz.QuizId,
+            CourseId = quiz.CourseId,
+            CourseTitle = quiz.Course.Title,
+            Title = quiz.Title,
+            AssessmentType = config.AssessmentType,
+            SessionState = sessionState,
+            OpenAt = config.OpenAt,
+            CloseAt = config.CloseAt,
+            DurationMinutes = quiz.DurationMinutes,
+            PassScore = quiz.PassScore,
+            MaxAttempts = config.MaxAttempts,
+            IsRequiredForCertificate = quiz.IsRequiredForCertificate,
+            ResultDisplayPolicy = config.ResultDisplayPolicy,
+            ParticipatedCount = participatedCount,
+            EnrolledCount = enrolledCount,
+            NotParticipatedCount = allNonParticipants.Count,
+            TotalAttempts = submittedAttempts.Count,
+            PassedStudentCount = passedStudentCount,
+            PassRatePercent = passRate,
+            AverageScorePercent = avgScore,
+            HighestScorePercent = highestScore,
+            LowestScorePercent = lowestScore,
+            Participants = filteredParticipants.ToList(),
+            NonParticipants = filteredNonParticipants.ToList(),
+            HardestQuestions = hardestQuestions
+        });
+    }
+
+    public async Task<QuizServiceResult<(byte[] Content, string FileName)>> ExportExamSessionResultsCsvAsync(
+        int quizId,
+        CancellationToken cancellationToken = default)
+    {
+        var resultsRes = await GetExamSessionResultsAsync(quizId, null, null, cancellationToken);
+        if (!resultsRes.Succeeded || resultsRes.Data is null)
+        {
+            return QuizServiceResult<(byte[] Content, string FileName)>.NotFound(
+                resultsRes.ErrorMessage ?? "Không tìm thấy đợt đánh giá.");
+        }
+
+        var data = resultsRes.Data;
+        var sb = new StringBuilder();
+        sb.AppendLine("STT,Họ tên,Email,Số lượt thi,Điểm cao nhất (%),Trạng thái,Thời điểm nộp gần nhất");
+
+        for (var i = 0; i < data.Participants.Count; i++)
+        {
+            var p = data.Participants[i];
+            var submittedVn = p.LatestSubmittedAt.HasValue
+                ? DateTime.SpecifyKind(p.LatestSubmittedAt.Value, DateTimeKind.Utc)
+                    .AddHours(7)
+                    .ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
+                : "";
+
+            sb.AppendLine(string.Join(",",
+                i + 1,
+                EscapeCsvField(p.StudentName),
+                EscapeCsvField(p.StudentEmail),
+                p.AttemptsUsed,
+                p.BestScorePercent.ToString("0.##", CultureInfo.InvariantCulture),
+                EscapeCsvField(p.IsPassed ? "Đạt" : "Chưa đạt"),
+                EscapeCsvField(submittedVn)));
+        }
+
+        var preamble = Encoding.UTF8.GetPreamble();
+        var bodyBytes = Encoding.UTF8.GetBytes(sb.ToString());
+        var finalBytes = new byte[preamble.Length + bodyBytes.Length];
+        Buffer.BlockCopy(preamble, 0, finalBytes, 0, preamble.Length);
+        Buffer.BlockCopy(bodyBytes, 0, finalBytes, preamble.Length, bodyBytes.Length);
+
+        var fileName = $"bang-diem-dot-thi-{quizId}-{DateTime.UtcNow.AddHours(7):yyyyMMdd-HHmm}.csv";
+        return QuizServiceResult<(byte[] Content, string FileName)>.Ok((finalBytes, fileName));
+    }
+
+    public async Task<QuizServiceResult<AdminRemindStudentsResponse>> RemindStudentsAsync(
+        int quizId,
+        AdminRemindStudentsRequest request,
+        int adminId,
+        CancellationToken cancellationToken = default)
+    {
+        var quiz = await _dbContext.Quizzes
+            .AsNoTracking()
+            .Include(q => q.Course)
+            .FirstOrDefaultAsync(q => q.QuizId == quizId, cancellationToken);
+
+        if (quiz is null)
+        {
+            return QuizServiceResult<AdminRemindStudentsResponse>.NotFound("Không tìm thấy đợt đánh giá.");
+        }
+
+        var config = await _examSessionConfigService.GetAsync(
+            quiz.QuizId,
+            quiz.IsRequiredForCertificate,
+            quiz.ShowAnswersAfterSubmit,
+            cancellationToken);
+
+        var utcNow = DateTime.UtcNow;
+        var participatedUserIds = await _dbContext.QuizAttempts
+            .AsNoTracking()
+            .Where(a => a.QuizId == quizId && a.Status == "Submitted")
+            .Select(a => a.UserId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        var participatedSet = participatedUserIds.ToHashSet();
+
+        var enrolledStudents = await _dbContext.Enrollments
+            .AsNoTracking()
+            .Include(e => e.User)
+            .Where(e => e.CourseId == quiz.CourseId &&
+                        e.Status == "Active" &&
+                        (e.ExpiresAt == null || e.ExpiresAt > utcNow))
+            .Select(e => e.User)
+            .ToListAsync(cancellationToken);
+
+        var targets = enrolledStudents
+            .GroupBy(u => u.UserId)
+            .Select(g => g.First())
+            .Where(u => !participatedSet.Contains(u.UserId))
+            .ToList();
+
+        if (request.UserIds is { Count: > 0 })
+        {
+            var wanted = request.UserIds.ToHashSet();
+            targets = targets.Where(u => wanted.Contains(u.UserId)).ToList();
+        }
+
+        if (targets.Count == 0)
+        {
+            return QuizServiceResult<AdminRemindStudentsResponse>.BadRequest(
+                "Không có học viên nào trong danh sách chưa dự thi cần gửi nhắc lịch.");
+        }
+
+        var adminUser = await _dbContext.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.UserId == adminId, cancellationToken);
+        var senderName = adminUser?.FullName ?? "Ban Đào tạo English Lab AI";
+
+        var closeText = config.CloseAt.HasValue
+            ? $" Hạn chót hoàn thành: {DateTime.SpecifyKind(config.CloseAt.Value, DateTimeKind.Utc).AddHours(7):dd/MM/yyyy HH:mm} (GMT+7)."
+            : string.Empty;
+
+        var announcementTitle = $"Nhắc lịch thi: {quiz.Title}";
+        var announcementMessage = string.IsNullOrWhiteSpace(request.CustomMessage)
+            ? $"Bạn có đợt đánh giá \"{quiz.Title}\" thuộc khóa học \"{quiz.Course.Title}\" chưa hoàn thành.{closeText} Vui lòng đăng nhập vào English Lab AI để tham gia đúng hạn."
+            : request.CustomMessage.Trim();
+
+        var emailSentCount = 0;
+        foreach (var student in targets)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(student.Email))
+                {
+                    var emailRes = await _emailService.SendCourseAnnouncementEmailAsync(
+                        new CourseAnnouncementEmailData(
+                            StudentEmail: student.Email,
+                            StudentName: student.FullName,
+                            CourseId: quiz.CourseId,
+                            CourseTitle: quiz.Course.Title,
+                            AnnouncementTitle: announcementTitle,
+                            AnnouncementMessage: announcementMessage,
+                            SenderName: senderName),
+                        cancellationToken);
+
+                    if (emailRes.Succeeded)
+                    {
+                        emailSentCount++;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Bỏ qua lỗi gửi email nhắc lịch thi cho UserId={UserId}, QuizId={QuizId}", student.UserId, quizId);
+            }
+        }
+
+        var realtimeSentCount = 0;
+        try
+        {
+            await _realtimeNotificationService.NotifyUsersAsync(
+                targets.Select(t => t.UserId),
+                new RealtimeNotificationDto
+                {
+                    Id = $"exam-remind-{quizId}-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+                    Type = AdminNotificationTypes.ExamReminder,
+                    Title = announcementTitle,
+                    Description = announcementMessage,
+                    CourseId = quiz.CourseId,
+                    CourseTitle = quiz.Course.Title,
+                    CreatedAt = DateTime.UtcNow,
+                    TargetUrl = $"/learn/{quiz.CourseId}/quiz/{quiz.QuizId}"
+                },
+                cancellationToken);
+            realtimeSentCount = targets.Count;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Bỏ qua lỗi phát SignalR nhắc lịch thi cho QuizId={QuizId}", quizId);
+        }
+
+        await _auditLogService.LogAsync(
+            adminId,
+            "RemindExamStudents",
+            "Quiz",
+            quizId,
+            new { TargetCount = targets.Count, EmailSentCount = emailSentCount, RealtimeSentCount = realtimeSentCount },
+            cancellationToken);
+
+        return QuizServiceResult<AdminRemindStudentsResponse>.Ok(new AdminRemindStudentsResponse
+        {
+            TargetCount = targets.Count,
+            EmailSentCount = emailSentCount,
+            RealtimeSentCount = realtimeSentCount,
+            Message = $"Đã gửi thông báo nhắc lịch thi tới {targets.Count} học viên (Real-time: {realtimeSentCount}, Email: {emailSentCount})."
+        });
     }
 
     // =========================================================================
@@ -820,6 +1557,11 @@ public class QuizService : IQuizService
             .GroupBy(a => a.QuizId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        var configs = await _examSessionConfigService.GetManyAsync(
+            quizzes.Select(q => (q.QuizId, q.IsRequiredForCertificate, q.ShowAnswersAfterSubmit)),
+            cancellationToken);
+        var utcNow = DateTime.UtcNow;
+
         var items = quizzes.Select(q =>
         {
             attemptsByQuiz.TryGetValue(q.QuizId, out var qAttempts);
@@ -831,6 +1573,20 @@ public class QuizService : IQuizService
                 .Where(a => a.Status == "InProgress")
                 .OrderByDescending(a => a.StartedAt)
                 .FirstOrDefault();
+
+            var cfg = configs.TryGetValue(q.QuizId, out var c)
+                ? c
+                : ExamSessionConfig.CreateDefault(q.IsRequiredForCertificate, q.ShowAnswersAfterSubmit);
+            var sessionState = _examSessionConfigService.ComputeSessionState(q.Status, cfg, utcNow);
+            var (canStart, blockReason, remainingAttempts) = EvaluateStudentStartEligibility(
+                q.Status,
+                q.QuizQuestions.Count,
+                cfg,
+                sessionState,
+                submitted.Count,
+                inProgress is not null,
+                isAdmin,
+                utcNow);
 
             return new StudentCourseQuizItemResponse
             {
@@ -849,7 +1605,18 @@ public class QuizService : IQuizService
                 HasPassed = submitted.Any(a => string.Equals(a.ResultStatus, "Passed", StringComparison.OrdinalIgnoreCase)),
                 LatestAttemptId = latestSubmitted?.AttemptId,
                 LatestSubmittedAt = latestSubmitted?.SubmittedAt,
-                InProgressAttemptId = inProgress?.AttemptId
+                InProgressAttemptId = inProgress?.AttemptId,
+                AssessmentType = cfg.AssessmentType,
+                OpenAt = cfg.OpenAt,
+                CloseAt = cfg.CloseAt,
+                SessionState = sessionState,
+                MaxAttempts = cfg.MaxAttempts,
+                AttemptsUsed = submitted.Count,
+                RemainingAttempts = remainingAttempts,
+                ShuffleQuestions = cfg.ShuffleQuestions,
+                ResultDisplayPolicy = cfg.ResultDisplayPolicy,
+                CanStart = canStart,
+                BlockReason = blockReason
             };
         }).ToList();
 
@@ -869,9 +1636,17 @@ public class QuizService : IQuizService
                 .ThenInclude(qq => qq.Question)
             .FirstOrDefaultAsync(q => q.QuizId == quizId, cancellationToken);
 
-        if (quiz is null || (!isAdmin && quiz.Status != "Published"))
+        if (quiz is null)
         {
-            return QuizServiceResult<StartQuizAttemptResponse>.NotFound("Không tìm thấy bài kiểm tra khả dụng.");
+            return QuizServiceResult<StartQuizAttemptResponse>.NotFound("Không tìm thấy đợt đánh giá.");
+        }
+
+        if (!isAdmin && quiz.Status != "Published")
+        {
+            return QuizServiceResult<StartQuizAttemptResponse>.BadRequest(
+                quiz.Status == "Draft"
+                    ? "Đợt đánh giá đang ở trạng thái Bản nháp và chưa được mở thi."
+                    : "Đợt đánh giá này đã kết thúc và không còn nhận bài dự thi.");
         }
 
         if (!await HasCourseAccessAsync(quiz.CourseId, userId, isAdmin, cancellationToken))
@@ -891,9 +1666,18 @@ public class QuizService : IQuizService
                 "Bài kiểm tra này chưa có câu hỏi nào. Vui lòng liên hệ quản trị viên.");
         }
 
+        var config = await _examSessionConfigService.GetAsync(
+            quiz.QuizId,
+            quiz.IsRequiredForCertificate,
+            quiz.ShowAnswersAfterSubmit,
+            cancellationToken);
         var utcNow = DateTime.UtcNow;
+        var sessionState = _examSessionConfigService.ComputeSessionState(quiz.Status, config, utcNow);
 
-        // Kiểm tra xem có lượt đang làm dở (InProgress) còn hiệu lực không
+        var topicByQuestionId = quiz.QuizQuestions
+            .ToDictionary(qq => qq.QuestionId, qq => qq.Question.Topic);
+
+        // Kiểm tra phiên InProgress trước để học viên có thể tiếp tục phiên hợp lệ
         var existingInProgress = await _dbContext.QuizAttempts
             .Include(a => a.AttemptAnswers)
             .Where(a => a.UserId == userId && a.QuizId == quizId && a.Status == "InProgress")
@@ -904,20 +1688,83 @@ public class QuizService : IQuizService
         {
             var isExpired = existingInProgress.DurationMinutesSnapshot.HasValue &&
                             existingInProgress.StartedAt.AddMinutes(existingInProgress.DurationMinutesSnapshot.Value) <= utcNow;
+            var isPastClose = config.CloseAt.HasValue && utcNow > config.CloseAt.Value;
 
-            if (!isExpired && existingInProgress.AttemptAnswers.Count > 0)
+            if (!isExpired && !isPastClose && existingInProgress.AttemptAnswers.Count > 0)
             {
+                var missingTopicQuestionIds = existingInProgress.AttemptAnswers
+                    .Select(a => a.QuestionId)
+                    .Where(id => !topicByQuestionId.ContainsKey(id))
+                    .Distinct()
+                    .ToList();
+
+                if (missingTopicQuestionIds.Count > 0)
+                {
+                    var extraTopics = await _dbContext.Questions
+                        .AsNoTracking()
+                        .Where(q => missingTopicQuestionIds.Contains(q.QuestionId))
+                        .Select(q => new { q.QuestionId, q.Topic })
+                        .ToListAsync(cancellationToken);
+
+                    foreach (var item in extraTopics)
+                    {
+                        topicByQuestionId[item.QuestionId] = item.Topic;
+                    }
+                }
+
                 return QuizServiceResult<StartQuizAttemptResponse>.Ok(
-                    MapStartAttemptResponse(existingInProgress, quiz.CourseId, quiz.Course.Title, quiz.Description));
+                    MapStartAttemptResponse(
+                        existingInProgress,
+                        quiz.CourseId,
+                        quiz.LessonId,
+                        quiz.Course.Title,
+                        quiz.Description,
+                        topicByQuestionId));
             }
 
-            // Nếu phiên cũ đã quá thời gian làm bài -> tự chốt Submitted để tạo phiên mới sạch
-            if (isExpired)
+            if (isExpired || isPastClose)
             {
                 GradeAttemptInMemory(existingInProgress, new Dictionary<int, string?>(), utcNow);
                 await _dbContext.SaveChangesAsync(cancellationToken);
             }
         }
+
+        // Kiểm tra quy chế mở/đóng và giới hạn số lượt thi (phía Server)
+        var submittedCount = await _dbContext.QuizAttempts
+            .AsNoTracking()
+            .CountAsync(a => a.UserId == userId && a.QuizId == quizId && a.Status == "Submitted", cancellationToken);
+
+        var (canStart, blockReason, _) = EvaluateStudentStartEligibility(
+            quiz.Status,
+            orderedQuestions.Count,
+            config,
+            sessionState,
+            submittedCount,
+            hasInProgress: false,
+            isAdmin,
+            utcNow);
+
+        if (!canStart)
+        {
+            return QuizServiceResult<StartQuizAttemptResponse>.BadRequest(
+                blockReason ?? "Bạn hiện không thể bắt đầu đợt đánh giá này.");
+        }
+
+        // Đảo thứ tự câu hỏi nếu bật ShuffleQuestions (BR-09 vẫn ẩn hoàn toàn đáp án & giải thích)
+        var sessionQuestions = orderedQuestions.ToList();
+        if (config.ShuffleQuestions && sessionQuestions.Count > 1)
+        {
+            for (var i = sessionQuestions.Count - 1; i > 0; i--)
+            {
+                var j = Random.Shared.Next(i + 1);
+                (sessionQuestions[i], sessionQuestions[j]) = (sessionQuestions[j], sessionQuestions[i]);
+            }
+        }
+
+        var showAnswersSnapshot = !string.Equals(
+            config.ResultDisplayPolicy,
+            ExamResultDisplayPolicies.ScoreOnly,
+            StringComparison.OrdinalIgnoreCase);
 
         var createdAttempt = await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
         {
@@ -928,11 +1775,11 @@ public class QuizService : IQuizService
                 QuizTitleSnapshot = quiz.Title,
                 DurationMinutesSnapshot = quiz.DurationMinutes,
                 PassScoreSnapshot = quiz.PassScore,
-                ShowAnswersAfterSubmitSnapshot = quiz.ShowAnswersAfterSubmit,
+                ShowAnswersAfterSubmitSnapshot = showAnswersSnapshot,
                 Status = "InProgress",
                 StartedAt = utcNow,
                 TotalScore = 0m,
-                MaxScore = orderedQuestions.Sum(qq => qq.Score),
+                MaxScore = sessionQuestions.Sum(qq => qq.Score),
                 ScorePercent = 0m
             };
 
@@ -940,7 +1787,7 @@ public class QuizService : IQuizService
             await _dbContext.SaveChangesAsync(ct);
 
             var sortIdx = 1;
-            foreach (var qq in orderedQuestions)
+            foreach (var qq in sessionQuestions)
             {
                 var answerSnapshot = new AttemptAnswer
                 {
@@ -967,7 +1814,13 @@ public class QuizService : IQuizService
         }, cancellationToken: cancellationToken);
 
         return QuizServiceResult<StartQuizAttemptResponse>.Ok(
-            MapStartAttemptResponse(createdAttempt, quiz.CourseId, quiz.Course.Title, quiz.Description));
+            MapStartAttemptResponse(
+                createdAttempt,
+                quiz.CourseId,
+                quiz.LessonId,
+                quiz.Course.Title,
+                quiz.Description,
+                topicByQuestionId));
     }
 
     public async Task<QuizServiceResult<QuizAttemptDetailResponse>> SubmitQuizAttemptAsync(
@@ -1041,6 +1894,21 @@ public class QuizService : IQuizService
             return QuizServiceResult<QuizAttemptDetailResponse>.BadRequest("Lượt làm bài này đã được nộp trước đó.");
         }
 
+        var config = await _examSessionConfigService.GetAsync(
+            quiz.QuizId,
+            quiz.IsRequiredForCertificate,
+            quiz.ShowAnswersAfterSubmit,
+            cancellationToken);
+
+        var utcNow = DateTime.UtcNow;
+
+        // Cho phép ân hạn 60 giây sau CloseAt nếu học viên đã bắt đầu hợp lệ trước khi đóng đợt
+        if (!isAdmin && config.CloseAt.HasValue && utcNow > config.CloseAt.Value.AddSeconds(60))
+        {
+            return QuizServiceResult<QuizAttemptDetailResponse>.BadRequest(
+                "Đợt đánh giá đã kết thúc quá thời gian ân hạn nộp bài (60 giây).");
+        }
+
         var selectedByQuestion = new Dictionary<int, string?>();
         if (request.Answers is not null)
         {
@@ -1050,99 +1918,73 @@ public class QuizService : IQuizService
             }
         }
 
-        var utcNow = DateTime.UtcNow;
-
-        // 1. Chấm điểm trên Server và lưu ngay vào SQL Server (đảm bảo bài nộp KHÔNG BAO GIỜ mất dù AI lỗi)
+        // 1. Chấm điểm trên Server và lưu ngay vào CSDL (đảm bảo bài nộp KHÔNG BAO GIỜ mất dù AI lỗi)
         GradeAttemptInMemory(attempt, selectedByQuestion, utcNow);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        // Tự động xét cấp chứng chỉ nếu học viên đạt bài kiểm tra (M6.2)
+        // 2. Tự động xét cấp chứng chỉ idempotent nếu học viên đạt bài kiểm tra (BR-12)
+        var existingCertCode = await GetValidCertificateCodeAsync(userId, quiz.CourseId, cancellationToken);
+        string? courseCertificateCode = existingCertCode;
+        string? newlyIssuedCertificateCode = null;
+
         if (string.Equals(attempt.ResultStatus, "Passed", StringComparison.OrdinalIgnoreCase))
         {
-            await _certificateService.TryAutoIssueCertificateAsync(userId, quiz.CourseId, cancellationToken);
+            try
+            {
+                var issuedCert = await _certificateService.TryAutoIssueCertificateAsync(userId, quiz.CourseId, cancellationToken);
+                if (issuedCert is not null && !string.IsNullOrWhiteSpace(issuedCert.CertificateCode))
+                {
+                    courseCertificateCode = issuedCert.CertificateCode;
+                    if (string.IsNullOrWhiteSpace(existingCertCode))
+                    {
+                        newlyIssuedCertificateCode = issuedCert.CertificateCode;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Không thể tự động xét cấp chứng chỉ sau khi nộp bài AttemptId={AttemptId}, CourseId={CourseId}",
+                    attempt.AttemptId,
+                    quiz.CourseId);
+            }
         }
 
-        // 2. Gọi Google Gemini AI giải thích các câu làm sai (bắt buộc try/catch fallback)
+        // 3. Gọi Google Gemini AI giải thích các câu làm sai (chỉ chạy khi chính sách cho phép FullWithAI)
         var wrongAnswers = attempt.AttemptAnswers
             .Where(a => !a.IsCorrect)
             .OrderBy(a => a.SortOrderSnapshot)
             .ToList();
 
+        var allowAiForPolicy = string.Equals(
+            config.ResultDisplayPolicy,
+            ExamResultDisplayPolicies.FullWithAI,
+            StringComparison.OrdinalIgnoreCase);
+
         string aiSummaryStatus = "NotRequired";
         string? aiNotice = null;
-
-        if (wrongAnswers.Count > 0)
+        if (allowAiForPolicy && wrongAnswers.Count > 0)
         {
-            try
-            {
-                var aiInput = new GeminiExplainWrongAnswersInput
-                {
-                    AttemptId = attempt.AttemptId,
-                    StudentUserId = userId,
-                    WrongAnswers = wrongAnswers.Select(w => new WrongAnswerForAIInput
-                    {
-                        QuestionId = w.QuestionId,
-                        QuestionContent = w.QuestionContentSnapshot,
-                        Options = QuestionOptionsHelper.ParseOptions(w.OptionsJsonSnapshot),
-                        SelectedAnswer = w.SelectedAnswer,
-                        CorrectAnswer = w.CorrectAnswerSnapshot,
-                        ReferenceExplanation = w.ExplanationSnapshot
-                    }).ToList()
-                };
-
-                var aiResult = await _geminiAIService.ExplainWrongAnswersAsync(aiInput, cancellationToken);
-                aiSummaryStatus = aiResult.Status;
-                aiNotice = aiResult.Notice;
-
-                if (aiResult.Succeeded && aiResult.ExplanationsByQuestionId.Count > 0)
-                {
-                    foreach (var wrong in wrongAnswers)
-                    {
-                        if (aiResult.ExplanationsByQuestionId.TryGetValue(wrong.QuestionId, out var aiText) &&
-                            !string.IsNullOrWhiteSpace(aiText))
-                        {
-                            wrong.AIExplanation = aiText.Trim();
-                            wrong.AIExplanationStatus = "Success";
-                        }
-                        else
-                        {
-                            wrong.AIExplanationStatus = "Unavailable";
-                        }
-                    }
-                }
-                else
-                {
-                    var fallbackStatus = string.IsNullOrWhiteSpace(aiResult.Status) ? "Unavailable" : aiResult.Status;
-                    foreach (var wrong in wrongAnswers)
-                    {
-                        wrong.AIExplanationStatus = fallbackStatus;
-                    }
-                }
-
-                await _dbContext.SaveChangesAsync(cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Fallback an toàn khi gọi Gemini giải thích lỗi sai cho AttemptId={AttemptId}", attempt.AttemptId);
-                aiSummaryStatus = "Unavailable";
-                aiNotice = "Giải thích lỗi sai từ English Lab AI tạm thời chưa khả dụng. Điểm số và đáp án của bạn đã được lưu thành công.";
-                foreach (var wrong in wrongAnswers)
-                {
-                    wrong.AIExplanationStatus = "Unavailable";
-                }
-
-                try
-                {
-                    await _dbContext.SaveChangesAsync(CancellationToken.None);
-                }
-                catch
-                {
-                    // Không làm lỗi response nộp bài
-                }
-            }
+            (aiSummaryStatus, aiNotice) = await PopulateAiExplanationsAsync(
+                attempt,
+                wrongAnswers,
+                userId,
+                cancellationToken);
         }
 
-        var response = MapAttemptDetailResponse(attempt, quiz.CourseId, quiz.Course.Title, isAdmin, aiSummaryStatus, aiNotice);
+        var response = MapAttemptDetailResponse(
+            attempt,
+            quiz.CourseId,
+            quiz.LessonId,
+            quiz.Course.Title,
+            isAdmin,
+            config.ResultDisplayPolicy,
+            aiSummaryStatus,
+            aiNotice,
+            courseCertificateCode,
+            newlyIssuedCertificateCode);
+
         return QuizServiceResult<QuizAttemptDetailResponse>.Ok(response);
     }
 
@@ -1169,36 +2011,237 @@ public class QuizService : IQuizService
             return QuizServiceResult<QuizAttemptDetailResponse>.Forbidden("Bạn không có quyền xem kết quả lượt làm bài này.");
         }
 
+        if (!await HasCourseAccessAsync(attempt.Quiz.CourseId, userId, isAdmin, cancellationToken))
+        {
+            return QuizServiceResult<QuizAttemptDetailResponse>.Forbidden(
+                "Bạn không có quyền truy cập bài kiểm tra của khóa học này.");
+        }
+
         if (!string.Equals(attempt.Status, "Submitted", StringComparison.OrdinalIgnoreCase))
         {
             return QuizServiceResult<QuizAttemptDetailResponse>.BadRequest(
                 "Lượt làm bài này chưa được nộp nên chưa có bảng kết quả chi tiết.");
         }
 
-        var wrongAnswers = attempt.AttemptAnswers.Where(a => !a.IsCorrect).ToList();
-        string aiSummaryStatus;
-        string? aiNotice = null;
-        if (wrongAnswers.Count == 0)
-        {
-            aiSummaryStatus = "NotRequired";
-        }
-        else if (wrongAnswers.Any(w => w.AIExplanationStatus == "Success"))
-        {
-            aiSummaryStatus = "Success";
-        }
-        else
-        {
-            aiSummaryStatus = wrongAnswers.First().AIExplanationStatus;
-            aiNotice = "Giải thích lỗi sai từ English Lab AI chưa khả dụng cho lượt làm bài này.";
-        }
+        var config = await _examSessionConfigService.GetAsync(
+            attempt.QuizId,
+            attempt.Quiz.IsRequiredForCertificate,
+            attempt.Quiz.ShowAnswersAfterSubmit,
+            cancellationToken);
+
+        var (aiSummaryStatus, aiNotice) = EvaluateAiSummary(attempt.AttemptAnswers);
+        var courseCertificateCode = await GetValidCertificateCodeAsync(attempt.UserId, attempt.Quiz.CourseId, cancellationToken);
 
         var detail = MapAttemptDetailResponse(
             attempt,
             attempt.Quiz.CourseId,
+            attempt.Quiz.LessonId,
             attempt.Quiz.Course.Title,
             isAdmin,
+            config.ResultDisplayPolicy,
             aiSummaryStatus,
-            aiNotice);
+            aiNotice,
+            courseCertificateCode,
+            newlyIssuedCertificateCode: null);
+
+        return QuizServiceResult<QuizAttemptDetailResponse>.Ok(detail);
+    }
+
+    public async Task<QuizServiceResult<StudentQuizAttemptsOverviewResponse>> GetMyQuizAttemptsAsync(
+        int quizId,
+        int userId,
+        bool isAdmin,
+        CancellationToken cancellationToken = default)
+    {
+        var quiz = await _dbContext.Quizzes
+            .AsNoTracking()
+            .Include(q => q.Course)
+            .Include(q => q.Lesson)
+            .Include(q => q.QuizQuestions)
+            .FirstOrDefaultAsync(q => q.QuizId == quizId, cancellationToken);
+
+        if (quiz is null)
+        {
+            return QuizServiceResult<StudentQuizAttemptsOverviewResponse>.NotFound("Không tìm thấy đợt đánh giá.");
+        }
+
+        if (!await HasCourseAccessAsync(quiz.CourseId, userId, isAdmin, cancellationToken))
+        {
+            return QuizServiceResult<StudentQuizAttemptsOverviewResponse>.Forbidden(
+                "Bạn cần đăng ký khóa học để xem thông tin và lịch sử đợt đánh giá này.");
+        }
+
+        var allUserAttempts = await _dbContext.QuizAttempts
+            .AsNoTracking()
+            .Include(a => a.AttemptAnswers)
+            .Where(a => a.UserId == userId && a.QuizId == quizId)
+            .OrderByDescending(a => a.SubmittedAt ?? a.StartedAt)
+            .ToListAsync(cancellationToken);
+
+        var submittedAttempts = allUserAttempts
+            .Where(a => a.Status == "Submitted")
+            .ToList();
+        var hasInProgress = allUserAttempts.Any(a => a.Status == "InProgress");
+
+        var config = await _examSessionConfigService.GetAsync(
+            quiz.QuizId,
+            quiz.IsRequiredForCertificate,
+            quiz.ShowAnswersAfterSubmit,
+            cancellationToken);
+        var utcNow = DateTime.UtcNow;
+        var sessionState = _examSessionConfigService.ComputeSessionState(quiz.Status, config, utcNow);
+        var (canStart, blockReason, remainingAttempts) = EvaluateStudentStartEligibility(
+            quiz.Status,
+            quiz.QuizQuestions.Count,
+            config,
+            sessionState,
+            submittedAttempts.Count,
+            hasInProgress,
+            isAdmin,
+            utcNow);
+
+        var courseCertificateCode = await GetValidCertificateCodeAsync(userId, quiz.CourseId, cancellationToken);
+
+        var attemptItems = submittedAttempts.Select(a =>
+        {
+            var answers = a.AttemptAnswers;
+            var correctCount = answers.Count(x => x.IsCorrect);
+            var wrongCount = answers.Count(x => !x.IsCorrect);
+            var isPassed = string.Equals(a.ResultStatus, "Passed", StringComparison.OrdinalIgnoreCase);
+
+            return new StudentQuizAttemptSummaryItemResponse
+            {
+                AttemptId = a.AttemptId,
+                StartedAt = a.StartedAt,
+                SubmittedAt = a.SubmittedAt,
+                Score = a.TotalScore,
+                MaxScore = a.MaxScore,
+                ScorePercent = a.ScorePercent,
+                IsPassed = isPassed,
+                ResultStatus = a.ResultStatus ?? (isPassed ? "Passed" : "Failed"),
+                CorrectCount = correctCount,
+                TotalQuestions = answers.Count,
+                WrongCount = wrongCount,
+                HasMissingAiExplanations =
+                    string.Equals(config.ResultDisplayPolicy, ExamResultDisplayPolicies.FullWithAI, StringComparison.OrdinalIgnoreCase) &&
+                    answers.Any(x => !x.IsCorrect && string.IsNullOrWhiteSpace(x.AIExplanation))
+            };
+        }).ToList();
+
+        var overview = new StudentQuizAttemptsOverviewResponse
+        {
+            QuizId = quiz.QuizId,
+            CourseId = quiz.CourseId,
+            CourseTitle = quiz.Course.Title,
+            LessonId = quiz.LessonId,
+            LessonTitle = quiz.Lesson?.Title,
+            Title = quiz.Title,
+            Description = quiz.Description,
+            DurationMinutes = quiz.DurationMinutes,
+            PassScore = quiz.PassScore,
+            TotalQuestions = quiz.QuizQuestions.Count,
+            IsRequiredForCertificate = quiz.IsRequiredForCertificate,
+            BestScorePercent = attemptItems.Count > 0 ? attemptItems.Max(a => a.ScorePercent) : null,
+            HasPassed = attemptItems.Any(a => a.IsPassed),
+            CourseCertificateCode = courseCertificateCode,
+            AssessmentType = config.AssessmentType,
+            OpenAt = config.OpenAt,
+            CloseAt = config.CloseAt,
+            SessionState = sessionState,
+            MaxAttempts = config.MaxAttempts,
+            AttemptsUsed = submittedAttempts.Count,
+            RemainingAttempts = remainingAttempts,
+            ShuffleQuestions = config.ShuffleQuestions,
+            ResultDisplayPolicy = config.ResultDisplayPolicy,
+            CanStart = canStart,
+            BlockReason = blockReason,
+            Attempts = attemptItems
+        };
+
+        return QuizServiceResult<StudentQuizAttemptsOverviewResponse>.Ok(overview);
+    }
+
+    public async Task<QuizServiceResult<QuizAttemptDetailResponse>> RetryAttemptAiExplanationAsync(
+        int attemptId,
+        int userId,
+        bool isAdmin,
+        CancellationToken cancellationToken = default)
+    {
+        var attempt = await _dbContext.QuizAttempts
+            .Include(a => a.Quiz)
+                .ThenInclude(q => q.Course)
+            .Include(a => a.AttemptAnswers)
+            .FirstOrDefaultAsync(a => a.AttemptId == attemptId, cancellationToken);
+
+        if (attempt is null)
+        {
+            return QuizServiceResult<QuizAttemptDetailResponse>.NotFound("Không tìm thấy lượt làm bài.");
+        }
+
+        if (!isAdmin && attempt.UserId != userId)
+        {
+            return QuizServiceResult<QuizAttemptDetailResponse>.Forbidden(
+                "Bạn không có quyền tạo lại giải thích AI cho lượt làm bài của người khác.");
+        }
+
+        if (!await HasCourseAccessAsync(attempt.Quiz.CourseId, userId, isAdmin, cancellationToken))
+        {
+            return QuizServiceResult<QuizAttemptDetailResponse>.Forbidden(
+                "Bạn không có quyền truy cập bài kiểm tra của khóa học này.");
+        }
+
+        if (!string.Equals(attempt.Status, "Submitted", StringComparison.OrdinalIgnoreCase))
+        {
+            return QuizServiceResult<QuizAttemptDetailResponse>.BadRequest(
+                "Chỉ có thể tạo giải thích AI sau khi lượt làm bài đã được nộp.");
+        }
+
+        var config = await _examSessionConfigService.GetAsync(
+            attempt.QuizId,
+            attempt.Quiz.IsRequiredForCertificate,
+            attempt.Quiz.ShowAnswersAfterSubmit,
+            cancellationToken);
+
+        if (!isAdmin && !string.Equals(config.ResultDisplayPolicy, ExamResultDisplayPolicies.FullWithAI, StringComparison.OrdinalIgnoreCase))
+        {
+            return QuizServiceResult<QuizAttemptDetailResponse>.BadRequest(
+                "Đợt đánh giá này hiện không bật chế độ hiển thị giải thích AI sau khi nộp bài.");
+        }
+
+        var missingWrongAnswers = attempt.AttemptAnswers
+            .Where(a => !a.IsCorrect && string.IsNullOrWhiteSpace(a.AIExplanation))
+            .OrderBy(a => a.SortOrderSnapshot)
+            .ToList();
+
+        string? retryNotice = null;
+        if (missingWrongAnswers.Count > 0)
+        {
+            var (_, notice) = await PopulateAiExplanationsAsync(
+                attempt,
+                missingWrongAnswers,
+                userId,
+                cancellationToken);
+            retryNotice = notice;
+        }
+
+        var (aiSummaryStatus, defaultNotice) = EvaluateAiSummary(attempt.AttemptAnswers);
+        var finalNotice = aiSummaryStatus == "Unavailable"
+            ? (retryNotice ?? defaultNotice)
+            : null;
+
+        var courseCertificateCode = await GetValidCertificateCodeAsync(attempt.UserId, attempt.Quiz.CourseId, cancellationToken);
+
+        var detail = MapAttemptDetailResponse(
+            attempt,
+            attempt.Quiz.CourseId,
+            attempt.Quiz.LessonId,
+            attempt.Quiz.Course.Title,
+            isAdmin,
+            config.ResultDisplayPolicy,
+            aiSummaryStatus,
+            finalNotice,
+            courseCertificateCode,
+            newlyIssuedCertificateCode: null);
 
         return QuizServiceResult<QuizAttemptDetailResponse>.Ok(detail);
     }
@@ -1219,6 +2262,23 @@ public class QuizService : IQuizService
         if (NormalizeQuizStatus(request.Status) is null)
         {
             return "Trạng thái bài kiểm tra không hợp lệ (Draft, Published, Archived).";
+        }
+
+        if (!ExamAssessmentTypes.IsValid(request.AssessmentType))
+        {
+            return "Loại đợt đánh giá không hợp lệ (Placement, Midterm, Final, Practice).";
+        }
+
+        if (!ExamResultDisplayPolicies.IsValid(request.ResultDisplayPolicy))
+        {
+            return "Chính sách hiển thị kết quả không hợp lệ (FullWithAI, ScoreAndAnswers, ScoreOnly).";
+        }
+
+        var openAt = NormalizeUtcNullable(request.OpenAt);
+        var closeAt = NormalizeUtcNullable(request.CloseAt);
+        if (openAt.HasValue && closeAt.HasValue && closeAt.Value <= openAt.Value)
+        {
+            return "Thời điểm đóng đợt thi phải lớn hơn thời điểm mở đợt thi.";
         }
 
         var courseExists = await _dbContext.Courses
@@ -1315,8 +2375,115 @@ public class QuizService : IQuizService
         return ValidQuizStatuses.FirstOrDefault(s => string.Equals(s, status.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
-    private static AdminQuizListItemResponse MapQuizListItem(Quiz q)
+    private async Task<bool> HasAnyAttemptsAsync(int quizId, CancellationToken cancellationToken)
     {
+        return await _dbContext.QuizAttempts
+            .AsNoTracking()
+            .AnyAsync(a => a.QuizId == quizId, cancellationToken);
+    }
+
+    private static DateTime? NormalizeUtcNullable(DateTime? value)
+    {
+        if (!value.HasValue) return null;
+        return value.Value.Kind switch
+        {
+            DateTimeKind.Utc => value.Value,
+            DateTimeKind.Local => value.Value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(value.Value, DateTimeKind.Utc)
+        };
+    }
+
+    private static string ResolveDisplayPolicyFromRequest(AdminUpsertQuizRequest request)
+    {
+        if (!string.IsNullOrWhiteSpace(request.ResultDisplayPolicy))
+        {
+            return ExamResultDisplayPolicies.Normalize(request.ResultDisplayPolicy);
+        }
+
+        return request.ShowAnswersAfterSubmit
+            ? ExamResultDisplayPolicies.FullWithAI
+            : ExamResultDisplayPolicies.ScoreOnly;
+    }
+
+    private static string EscapeCsvField(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        var escaped = value.Replace("\"", "\"\"");
+        return escaped.IndexOfAny([',', '"', '\r', '\n']) >= 0 ? $"\"{escaped}\"" : escaped;
+    }
+
+    private static (bool CanStart, string? BlockReason, int? RemainingAttempts) EvaluateStudentStartEligibility(
+        string quizStatus,
+        int questionCount,
+        ExamSessionConfig config,
+        string sessionState,
+        int attemptsUsed,
+        bool hasInProgress,
+        bool isAdmin,
+        DateTime utcNow)
+    {
+        int? remaining = config.MaxAttempts > 0
+            ? Math.Max(0, config.MaxAttempts - attemptsUsed)
+            : null;
+
+        if (questionCount <= 0)
+        {
+            return (false, "Đợt đánh giá này chưa có câu hỏi nào.", remaining);
+        }
+
+        if (isAdmin)
+        {
+            return (true, null, remaining);
+        }
+
+        if (string.Equals(quizStatus, "Draft", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, "Đợt đánh giá đang ở trạng thái Bản nháp và chưa được mở thi.", remaining);
+        }
+
+        if (string.Equals(quizStatus, "Archived", StringComparison.OrdinalIgnoreCase) ||
+            sessionState == ExamSessionStates.Closed)
+        {
+            var closedNote = config.CloseAt.HasValue
+                ? $" (đã đóng lúc {DateTime.SpecifyKind(config.CloseAt.Value, DateTimeKind.Utc).AddHours(7):dd/MM/yyyy HH:mm})"
+                : string.Empty;
+            return (false, $"Đợt đánh giá đã kết thúc{closedNote}. Bạn vẫn có thể xem lại các lượt đã nộp.", remaining);
+        }
+
+        if (sessionState == ExamSessionStates.Upcoming ||
+            (config.OpenAt.HasValue && utcNow < config.OpenAt.Value))
+        {
+            var openText = config.OpenAt.HasValue
+                ? DateTime.SpecifyKind(config.OpenAt.Value, DateTimeKind.Utc).AddHours(7).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
+                : "";
+            return (false, $"Đợt đánh giá chưa tới thời gian mở thi (mở lúc {openText}).", remaining);
+        }
+
+        if (!hasInProgress && config.MaxAttempts > 0 && attemptsUsed >= config.MaxAttempts)
+        {
+            return (false, $"Bạn đã sử dụng hết {attemptsUsed}/{config.MaxAttempts} lượt dự thi cho đợt đánh giá này.", 0);
+        }
+
+        return (true, null, remaining);
+    }
+
+    private static AdminQuizListItemResponse MapQuizListItem(
+        Quiz q,
+        ExamSessionConfig config,
+        string sessionState)
+    {
+        var submitted = q.QuizAttempts.Where(a => a.Status == "Submitted").ToList();
+        var groupedStudents = submitted.GroupBy(a => a.UserId).ToList();
+        var participatedCount = groupedStudents.Count;
+        var passedStudentCount = groupedStudents.Count(g =>
+            g.Any(a => string.Equals(a.ResultStatus, "Passed", StringComparison.OrdinalIgnoreCase)));
+        var passRate = participatedCount > 0
+            ? Math.Round((decimal)passedStudentCount * 100m / participatedCount, 1)
+            : 0m;
+        decimal? avgScore = participatedCount > 0
+            ? Math.Round(groupedStudents.Average(g => g.Max(a => a.ScorePercent)), 1)
+            : null;
+
         return new AdminQuizListItemResponse
         {
             QuizId = q.QuizId,
@@ -1333,33 +2500,59 @@ public class QuizService : IQuizService
             Status = q.Status,
             QuestionCount = q.QuizQuestions.Count,
             TotalScore = q.QuizQuestions.Sum(qq => qq.Score),
-            AttemptCount = q.QuizAttempts.Count(a => a.Status == "Submitted"),
+            AttemptCount = submitted.Count,
+            ParticipatedStudentCount = participatedCount,
+            PassedStudentCount = passedStudentCount,
+            PassRatePercent = passRate,
+            AverageScorePercent = avgScore,
+            AssessmentType = config.AssessmentType,
+            OpenAt = config.OpenAt,
+            CloseAt = config.CloseAt,
+            MaxAttempts = config.MaxAttempts,
+            ShuffleQuestions = config.ShuffleQuestions,
+            ResultDisplayPolicy = config.ResultDisplayPolicy,
+            SessionState = sessionState,
             CreatedAt = q.CreatedAt,
             UpdatedAt = q.UpdatedAt
         };
     }
 
-    private static AdminQuizDetailResponse MapQuizDetail(Quiz q)
+    private static AdminQuizDetailResponse MapQuizDetail(
+        Quiz q,
+        ExamSessionConfig config,
+        string sessionState)
     {
+        var summary = MapQuizListItem(q, config, sessionState);
         return new AdminQuizDetailResponse
         {
-            QuizId = q.QuizId,
-            CourseId = q.CourseId,
-            CourseTitle = q.Course?.Title ?? string.Empty,
-            LessonId = q.LessonId,
-            LessonTitle = q.Lesson?.Title,
-            Title = q.Title,
-            Description = q.Description,
-            DurationMinutes = q.DurationMinutes,
-            PassScore = q.PassScore,
-            IsRequiredForCertificate = q.IsRequiredForCertificate,
-            ShowAnswersAfterSubmit = q.ShowAnswersAfterSubmit,
-            Status = q.Status,
-            QuestionCount = q.QuizQuestions.Count,
-            TotalScore = q.QuizQuestions.Sum(qq => qq.Score),
-            AttemptCount = q.QuizAttempts.Count(a => a.Status == "Submitted"),
-            CreatedAt = q.CreatedAt,
-            UpdatedAt = q.UpdatedAt,
+            QuizId = summary.QuizId,
+            CourseId = summary.CourseId,
+            CourseTitle = summary.CourseTitle,
+            LessonId = summary.LessonId,
+            LessonTitle = summary.LessonTitle,
+            Title = summary.Title,
+            Description = summary.Description,
+            DurationMinutes = summary.DurationMinutes,
+            PassScore = summary.PassScore,
+            IsRequiredForCertificate = summary.IsRequiredForCertificate,
+            ShowAnswersAfterSubmit = summary.ShowAnswersAfterSubmit,
+            Status = summary.Status,
+            QuestionCount = summary.QuestionCount,
+            TotalScore = summary.TotalScore,
+            AttemptCount = summary.AttemptCount,
+            ParticipatedStudentCount = summary.ParticipatedStudentCount,
+            PassedStudentCount = summary.PassedStudentCount,
+            PassRatePercent = summary.PassRatePercent,
+            AverageScorePercent = summary.AverageScorePercent,
+            AssessmentType = summary.AssessmentType,
+            OpenAt = summary.OpenAt,
+            CloseAt = summary.CloseAt,
+            MaxAttempts = summary.MaxAttempts,
+            ShuffleQuestions = summary.ShuffleQuestions,
+            ResultDisplayPolicy = summary.ResultDisplayPolicy,
+            SessionState = summary.SessionState,
+            CreatedAt = summary.CreatedAt,
+            UpdatedAt = summary.UpdatedAt,
             Questions = q.QuizQuestions
                 .OrderBy(qq => qq.SortOrder)
                 .ThenBy(qq => qq.QuestionId)
@@ -1380,95 +2573,264 @@ public class QuizService : IQuizService
         };
     }
 
+    private async Task<string?> GetValidCertificateCodeAsync(
+        int userId,
+        int courseId,
+        CancellationToken cancellationToken)
+    {
+        return await _dbContext.Certificates
+            .AsNoTracking()
+            .Where(c => c.UserId == userId && c.CourseId == courseId && c.Status == "Valid")
+            .OrderByDescending(c => c.IssuedAt)
+            .Select(c => c.CertificateCode)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    private async Task<(string SummaryStatus, string? Notice)> PopulateAiExplanationsAsync(
+        QuizAttempt attempt,
+        List<AttemptAnswer> targetWrongAnswers,
+        int userId,
+        CancellationToken cancellationToken)
+    {
+        if (targetWrongAnswers.Count == 0)
+        {
+            return ("NotRequired", null);
+        }
+
+        string aiSummaryStatus = "Unavailable";
+        string? aiNotice = null;
+
+        try
+        {
+            var aiInput = new GeminiExplainWrongAnswersInput
+            {
+                AttemptId = attempt.AttemptId,
+                StudentUserId = userId,
+                WrongAnswers = targetWrongAnswers.Select(w => new WrongAnswerForAIInput
+                {
+                    QuestionId = w.QuestionId,
+                    QuestionContent = w.QuestionContentSnapshot,
+                    Options = QuestionOptionsHelper.ParseOptions(w.OptionsJsonSnapshot),
+                    SelectedAnswer = w.SelectedAnswer,
+                    CorrectAnswer = w.CorrectAnswerSnapshot,
+                    ReferenceExplanation = w.ExplanationSnapshot
+                }).ToList()
+            };
+
+            var aiResult = await _geminiAIService.ExplainWrongAnswersAsync(aiInput, cancellationToken);
+
+            if (aiResult.Succeeded && aiResult.ExplanationsByQuestionId.Count > 0)
+            {
+                var explainedCount = 0;
+                foreach (var wrong in targetWrongAnswers)
+                {
+                    if (aiResult.ExplanationsByQuestionId.TryGetValue(wrong.QuestionId, out var aiText) &&
+                        !string.IsNullOrWhiteSpace(aiText))
+                    {
+                        wrong.AIExplanation = aiText.Trim();
+                        wrong.AIExplanationStatus = "Success";
+                        explainedCount++;
+                    }
+                    else
+                    {
+                        wrong.AIExplanationStatus = "Unavailable";
+                    }
+                }
+
+                if (explainedCount == targetWrongAnswers.Count)
+                {
+                    aiSummaryStatus = "Success";
+                    aiNotice = null;
+                }
+                else
+                {
+                    aiSummaryStatus = "Unavailable";
+                    aiNotice = aiResult.Notice ?? "Một số câu làm sai chưa nhận được lời giải thích từ English Lab AI. Bạn có thể bấm Tạo lại giải thích AI.";
+                }
+            }
+            else
+            {
+                aiSummaryStatus = "Unavailable";
+                aiNotice = string.IsNullOrWhiteSpace(aiResult.Notice)
+                    ? "Điểm bài kiểm tra của bạn đã được lưu an toàn. Phần giải thích AI tạm thời chưa khả dụng."
+                    : aiResult.Notice;
+
+                foreach (var wrong in targetWrongAnswers)
+                {
+                    wrong.AIExplanationStatus = "Unavailable";
+                }
+            }
+
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Fallback an toàn khi gọi Gemini giải thích lỗi sai cho AttemptId={AttemptId}", attempt.AttemptId);
+            aiSummaryStatus = "Unavailable";
+            aiNotice = "Điểm bài kiểm tra của bạn đã được lưu an toàn. Phần giải thích AI tạm thời chưa khả dụng.";
+
+            foreach (var wrong in targetWrongAnswers)
+            {
+                wrong.AIExplanationStatus = "Unavailable";
+            }
+
+            try
+            {
+                await _dbContext.SaveChangesAsync(CancellationToken.None);
+            }
+            catch
+            {
+                // Không làm lỗi response chấm điểm/truy vấn
+            }
+        }
+
+        return (aiSummaryStatus, aiNotice);
+    }
+
+    private static (string SummaryStatus, string? Notice) EvaluateAiSummary(
+        IEnumerable<AttemptAnswer> answers)
+    {
+        var wrongAnswers = answers.Where(a => !a.IsCorrect).ToList();
+        if (wrongAnswers.Count == 0)
+        {
+            return ("NotRequired", null);
+        }
+
+        var missingCount = wrongAnswers.Count(w => string.IsNullOrWhiteSpace(w.AIExplanation));
+        if (missingCount == 0)
+        {
+            return ("Success", null);
+        }
+
+        return (
+            "Unavailable",
+            "Điểm bài kiểm tra của bạn đã được lưu an toàn. Phần giải thích AI tạm thời chưa khả dụng.");
+    }
+
     private static StartQuizAttemptResponse MapStartAttemptResponse(
         QuizAttempt attempt,
         int courseId,
+        int? lessonId,
         string courseTitle,
-        string? description)
+        string? description,
+        IReadOnlyDictionary<int, string> topicByQuestionId)
     {
+        var orderedQuestions = attempt.AttemptAnswers
+            .OrderBy(a => a.SortOrderSnapshot)
+            .ThenBy(a => a.AnswerId)
+            .Select(a => new StartQuizQuestionItemResponse
+            {
+                QuestionId = a.QuestionId,
+                SortOrder = a.SortOrderSnapshot,
+                Score = a.QuestionScoreSnapshot,
+                Topic = topicByQuestionId.TryGetValue(a.QuestionId, out var topic) ? topic : string.Empty,
+                Content = a.QuestionContentSnapshot,
+                Options = QuestionOptionsHelper.ParseOptions(a.OptionsJsonSnapshot),
+                SelectedAnswer = a.SelectedAnswer
+            })
+            .ToList();
+
         return new StartQuizAttemptResponse
         {
             AttemptId = attempt.AttemptId,
             QuizId = attempt.QuizId,
             CourseId = courseId,
+            LessonId = lessonId,
             CourseTitle = courseTitle,
             QuizTitle = attempt.QuizTitleSnapshot,
             Description = description,
             DurationMinutes = attempt.DurationMinutesSnapshot,
             PassScore = attempt.PassScoreSnapshot,
+            TotalQuestions = orderedQuestions.Count,
             StartedAt = attempt.StartedAt,
             ExpiresAt = attempt.DurationMinutesSnapshot.HasValue
                 ? attempt.StartedAt.AddMinutes(attempt.DurationMinutesSnapshot.Value)
                 : null,
             // TUYỆT ĐỐI KHÔNG gửi CorrectAnswerSnapshot hoặc ExplanationSnapshot về Client
-            Questions = attempt.AttemptAnswers
-                .OrderBy(a => a.SortOrderSnapshot)
-                .ThenBy(a => a.AnswerId)
-                .Select(a => new StartQuizQuestionItemResponse
-                {
-                    QuestionId = a.QuestionId,
-                    SortOrder = a.SortOrderSnapshot,
-                    Score = a.QuestionScoreSnapshot,
-                    Content = a.QuestionContentSnapshot,
-                    Options = QuestionOptionsHelper.ParseOptions(a.OptionsJsonSnapshot),
-                    SelectedAnswer = a.SelectedAnswer
-                })
-                .ToList()
+            Questions = orderedQuestions
         };
     }
 
     private static QuizAttemptDetailResponse MapAttemptDetailResponse(
         QuizAttempt attempt,
         int courseId,
+        int? lessonId,
         string courseTitle,
         bool isAdmin,
+        string resultDisplayPolicy,
         string aiSummaryStatus,
-        string? aiNotice)
+        string? aiNotice,
+        string? courseCertificateCode,
+        string? newlyIssuedCertificateCode)
     {
-        var revealAnswers = attempt.ShowAnswersAfterSubmitSnapshot || isAdmin;
+        var normalizedPolicy = ExamResultDisplayPolicies.Normalize(resultDisplayPolicy);
+        var isScoreOnly = !isAdmin &&
+                          (string.Equals(normalizedPolicy, ExamResultDisplayPolicies.ScoreOnly, StringComparison.OrdinalIgnoreCase) ||
+                           !attempt.ShowAnswersAfterSubmitSnapshot);
+        var includeAi = isAdmin ||
+                        string.Equals(normalizedPolicy, ExamResultDisplayPolicies.FullWithAI, StringComparison.OrdinalIgnoreCase);
+
         var orderedAnswers = attempt.AttemptAnswers
             .OrderBy(a => a.SortOrderSnapshot)
             .ThenBy(a => a.AnswerId)
             .ToList();
+
+        var isPassed = string.Equals(attempt.ResultStatus, "Passed", StringComparison.OrdinalIgnoreCase);
+        var correctCount = orderedAnswers.Count(a => a.IsCorrect);
+        var wrongCount = orderedAnswers.Count(a => !a.IsCorrect);
+        var unansweredCount = orderedAnswers.Count(a => string.IsNullOrWhiteSpace(a.SelectedAnswer));
+        var hasMissingAiExplanations = includeAi && orderedAnswers.Any(a => !a.IsCorrect && string.IsNullOrWhiteSpace(a.AIExplanation));
+
+        var effectiveAiStatus = includeAi ? aiSummaryStatus : "NotRequired";
+        var effectiveAiNotice = includeAi ? aiNotice : null;
 
         return new QuizAttemptDetailResponse
         {
             AttemptId = attempt.AttemptId,
             QuizId = attempt.QuizId,
             CourseId = courseId,
+            LessonId = lessonId,
             CourseTitle = courseTitle,
             QuizTitle = attempt.QuizTitleSnapshot,
             DurationMinutes = attempt.DurationMinutesSnapshot,
             PassScore = attempt.PassScoreSnapshot,
-            ShowAnswersAfterSubmit = attempt.ShowAnswersAfterSubmitSnapshot,
+            ShowAnswersAfterSubmit = !isScoreOnly,
+            ResultDisplayPolicy = isAdmin ? ExamResultDisplayPolicies.FullWithAI : normalizedPolicy,
             Status = attempt.Status,
             StartedAt = attempt.StartedAt,
             SubmittedAt = attempt.SubmittedAt,
             TotalScore = attempt.TotalScore,
             MaxScore = attempt.MaxScore,
             ScorePercent = attempt.ScorePercent,
-            ResultStatus = attempt.ResultStatus ?? "Failed",
-            CorrectCount = orderedAnswers.Count(a => a.IsCorrect),
-            WrongCount = orderedAnswers.Count(a => !a.IsCorrect),
+            IsPassed = isPassed,
+            ResultStatus = attempt.ResultStatus ?? (isPassed ? "Passed" : "Failed"),
+            CorrectCount = correctCount,
+            WrongCount = wrongCount,
+            UnansweredCount = unansweredCount,
             TotalQuestions = orderedAnswers.Count,
-            AIExplanationSummaryStatus = aiSummaryStatus,
-            AINotice = aiNotice,
-            Answers = orderedAnswers.Select(a => new AttemptAnswerDetailResponse
-            {
-                AnswerId = a.AnswerId,
-                QuestionId = a.QuestionId,
-                SortOrder = a.SortOrderSnapshot,
-                QuestionScore = a.QuestionScoreSnapshot,
-                Content = a.QuestionContentSnapshot,
-                Options = QuestionOptionsHelper.ParseOptions(a.OptionsJsonSnapshot),
-                SelectedAnswer = a.SelectedAnswer,
-                IsCorrect = a.IsCorrect,
-                AwardedScore = a.AwardedScore,
-                CorrectAnswer = revealAnswers ? a.CorrectAnswerSnapshot : null,
-                ReferenceExplanation = revealAnswers ? a.ExplanationSnapshot : null,
-                AIExplanation = revealAnswers ? a.AIExplanation : null,
-                AIExplanationStatus = a.AIExplanationStatus
-            }).ToList()
+            AIExplanationSummaryStatus = effectiveAiStatus,
+            HasMissingAiExplanations = hasMissingAiExplanations,
+            AINotice = effectiveAiNotice,
+            CourseCertificateCode = courseCertificateCode,
+            NewlyIssuedCertificateCode = newlyIssuedCertificateCode,
+            Answers = isScoreOnly
+                ? new List<AttemptAnswerDetailResponse>()
+                : orderedAnswers.Select(a => new AttemptAnswerDetailResponse
+                {
+                    AnswerId = a.AnswerId,
+                    QuestionId = a.QuestionId,
+                    SortOrder = a.SortOrderSnapshot,
+                    QuestionScore = a.QuestionScoreSnapshot,
+                    Content = a.QuestionContentSnapshot,
+                    Options = QuestionOptionsHelper.ParseOptions(a.OptionsJsonSnapshot),
+                    SelectedAnswer = a.SelectedAnswer,
+                    IsCorrect = a.IsCorrect,
+                    AwardedScore = a.AwardedScore,
+                    CorrectAnswer = a.CorrectAnswerSnapshot,
+                    ReferenceExplanation = a.ExplanationSnapshot,
+                    AIExplanation = includeAi ? a.AIExplanation : null,
+                    AIExplanationStatus = includeAi ? a.AIExplanationStatus : "NotRequired"
+                }).ToList()
         };
     }
 }

@@ -97,11 +97,17 @@ export function Navbar() {
                 <Link href="/my-courses" className={navLinkClass("/my-courses")}>
                   Khóa học của tôi
                 </Link>
+                <Link href="/my-exams" className={navLinkClass("/my-exams")}>
+                  Thi &amp; Ôn luyện
+                </Link>
                 <Link href="/learning-history" className={navLinkClass("/learning-history")}>
                   Lịch sử học tập
                 </Link>
               </>
             )}
+            <Link href="/support" className={navLinkClass("/support")}>
+              Trợ giúp
+            </Link>
             {isAdmin && (
               <Link href="/admin" className={navLinkClass("/admin")}>
                 Quản trị
@@ -166,6 +172,14 @@ export function Navbar() {
                         Khóa học của tôi
                       </Link>
                       <Link
+                        href="/my-exams"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="block rounded-md px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                      >
+                        Thi &amp; Ôn luyện
+                      </Link>
+                      <Link
                         href="/my-orders"
                         role="menuitem"
                         onClick={() => setMenuOpen(false)}
@@ -180,6 +194,14 @@ export function Navbar() {
                         className="block rounded-md px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
                       >
                         Chứng chỉ của tôi
+                      </Link>
+                      <Link
+                        href="/support?tab=tickets"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="block rounded-md px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                      >
+                        Phiếu hỗ trợ của tôi
                       </Link>
                     </>
                   )}
@@ -256,6 +278,9 @@ export function Navbar() {
                 <Link href="/my-courses" onClick={() => setMobileOpen(false)} className={navLinkClass("/my-courses")}>
                   Khóa học của tôi
                 </Link>
+                <Link href="/my-exams" onClick={() => setMobileOpen(false)} className={navLinkClass("/my-exams")}>
+                  Thi &amp; Ôn luyện
+                </Link>
                 <Link
                   href="/learning-history"
                   onClick={() => setMobileOpen(false)}
@@ -279,6 +304,9 @@ export function Navbar() {
                 </Link>
               </>
             )}
+            <Link href="/support" onClick={() => setMobileOpen(false)} className={navLinkClass("/support")}>
+              Trợ giúp &amp; Hỗ trợ
+            </Link>
             {isAdmin && (
               <Link href="/admin" onClick={() => setMobileOpen(false)} className={navLinkClass("/admin")}>
                 Quản trị hệ thống

@@ -1,6 +1,7 @@
 using System.Globalization;
 using EnglishLabAI.Data;
 using EnglishLabAI.DTOs.Notifications;
+using EnglishLabAI.DTOs.Support;
 using EnglishLabAI.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,13 +13,16 @@ public sealed class AdminNotificationService : IAdminNotificationService
 
     private readonly ApplicationDbContext _dbContext;
     private readonly IAdminNotificationReadStore _readStore;
+    private readonly ISupportTicketStore _supportTicketStore;
 
     public AdminNotificationService(
         ApplicationDbContext dbContext,
-        IAdminNotificationReadStore readStore)
+        IAdminNotificationReadStore readStore,
+        ISupportTicketStore supportTicketStore)
     {
         _dbContext = dbContext;
         _readStore = readStore;
+        _supportTicketStore = supportTicketStore;
     }
 
     public async Task<AdminNotificationListResponse> GetNotificationsAsync(
@@ -70,7 +74,34 @@ public sealed class AdminNotificationService : IAdminNotificationService
             })
             .ToListAsync(cancellationToken);
 
-        var allEvents = new List<AdminNotificationItemResponse>(enrollments.Count + orders.Count);
+        var supportTickets = await _supportTicketStore.GetAllAsync(cancellationToken);
+        var recentTickets = supportTickets
+            .OrderByDescending(t => t.CreatedAt)
+            .Take(40)
+            .ToList();
+
+        var allEvents = new List<AdminNotificationItemResponse>(enrollments.Count + orders.Count + recentTickets.Count);
+
+        foreach (var ticket in recentTickets)
+        {
+            var createdAtUtc = EnsureUtc(ticket.CreatedAt);
+            allEvents.Add(new AdminNotificationItemResponse
+            {
+                Id = $"sup-new-{ticket.Id}",
+                Type = AdminNotificationTypes.SupportTicketCreated,
+                Title = $"Phiếu hỗ trợ mới {ticket.TicketCode}",
+                Description = $"{ticket.StudentName} ({SupportTicketCategories.GetLabel(ticket.Category)}): {ticket.Subject}",
+                CourseId = ticket.CourseId ?? 0,
+                CourseTitle = ticket.CourseTitle ?? SupportTicketCategories.GetLabel(ticket.Category),
+                StudentName = ticket.StudentName,
+                StudentEmail = ticket.StudentEmail,
+                OrderCode = ticket.OrderCode,
+                Amount = null,
+                CreatedAt = createdAtUtc,
+                IsRead = lastReadAtUtc.HasValue && createdAtUtc <= lastReadAtUtc.Value,
+                TargetUrl = $"/admin/support?ticketId={ticket.Id}"
+            });
+        }
 
         foreach (var item in enrollments)
         {
@@ -196,6 +227,8 @@ public sealed class AdminNotificationService : IAdminNotificationService
             AdminNotificationTypes.EnrollmentActivated => AdminNotificationTypes.EnrollmentActivated,
             AdminNotificationTypes.OrderCreated => AdminNotificationTypes.OrderCreated,
             AdminNotificationTypes.OrderPaid => AdminNotificationTypes.OrderPaid,
+            AdminNotificationTypes.SupportTicketCreated => AdminNotificationTypes.SupportTicketCreated,
+            AdminNotificationTypes.SupportTicketReplied => AdminNotificationTypes.SupportTicketReplied,
             _ => null
         };
     }

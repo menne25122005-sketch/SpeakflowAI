@@ -4,6 +4,8 @@ import type {
   AdminIssueCertificateRequest,
   CertificateItemResponse,
   ClaimCertificateResponse,
+  MyCertificatesDashboardResponse,
+  StudentCourseCertificateEligibilityResponse,
 } from "@/types";
 import { apiClient, buildQueryString } from "./apiClient";
 
@@ -18,8 +20,14 @@ export interface AdminCertificatesFilterParams {
 }
 
 export const certificateService = {
-  getMyCertificates(): Promise<CertificateItemResponse[]> {
-    return apiClient.get<CertificateItemResponse[]>("/api/v1/certificates/my");
+  getMyCertificates(): Promise<MyCertificatesDashboardResponse> {
+    return apiClient.get<MyCertificatesDashboardResponse>("/api/v1/certificates/my");
+  },
+
+  getMyCourseEligibility(courseId: number): Promise<StudentCourseCertificateEligibilityResponse> {
+    return apiClient.get<StudentCourseCertificateEligibilityResponse>(
+      `/api/v1/certificates/eligibility/${courseId}`,
+    );
   },
 
   getCertificateByCode(certificateCode: string): Promise<CertificateItemResponse> {

@@ -23,3 +23,4 @@ export { certificateService } from "./certificateService";
 export { categoryService } from "./categoryService";
 export { emailTemplateService } from "./emailTemplateService";
 export { notificationService } from "./notificationService";
+export { supportService } from "./supportService";

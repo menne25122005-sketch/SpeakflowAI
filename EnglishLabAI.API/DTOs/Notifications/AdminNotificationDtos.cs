@@ -7,6 +7,10 @@ public static class AdminNotificationTypes
     public const string OrderPaid = "ORDER_PAID";
     public const string CertificateIssued = "CERTIFICATE_ISSUED";
     public const string CourseAnnouncement = "COURSE_ANNOUNCEMENT";
+    public const string ExamReminder = "EXAM_REMINDER";
+    public const string SupportTicketCreated = "SUPPORT_TICKET_CREATED";
+    public const string SupportTicketReplied = "SUPPORT_TICKET_REPLIED";
+    public const string SupportTicketStatusUpdated = "SUPPORT_TICKET_STATUS_UPDATED";
 }
 
 public class RealtimeNotificationDto

@@ -33,6 +33,16 @@ public sealed record CourseAnnouncementEmailData(
     string AnnouncementMessage,
     string SenderName);
 
+public sealed record SupportTicketReplyEmailData(
+    string StudentEmail,
+    string StudentName,
+    string TicketId,
+    string TicketCode,
+    string TicketSubject,
+    string ReplyContent,
+    string AdminName,
+    string TicketStatusLabel);
+
 public interface IEmailService
 {
     string GetFrontendBaseUrl();
@@ -61,6 +71,10 @@ public interface IEmailService
 
     Task<EmailSendResult> SendCourseAnnouncementEmailAsync(
         CourseAnnouncementEmailData data,
+        CancellationToken cancellationToken = default);
+
+    Task<EmailSendResult> SendSupportTicketReplyEmailAsync(
+        SupportTicketReplyEmailData data,
         CancellationToken cancellationToken = default);
 
     Task<AdminTestSendEmailResponse> SendTestTemplateEmailAsync(

@@ -9,3 +9,4 @@ export * from "./certificate";
 export * from "./category";
 export * from "./emailTemplate";
 export * from "./notification";
+export * from "./support";

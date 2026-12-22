@@ -1,0 +1,221 @@
+{
+  "tickets": [
+    {
+      "id": "fd2b45342a414c0197d346a6e923c78b",
+      "ticketCode": "SUP-202612-ZT3A",
+      "userId": 12,
+      "studentName": "Mến Nguyễn",
+      "studentEmail": "ntmen2512@gmail.com",
+      "category": "Payment",
+      "subject": "đã thanh toán QR nhưng chưa mở khóa học",
+      "courseId": null,
+      "courseTitle": null,
+      "orderCode": null,
+      "status": "InProgress",
+      "createdAt": "2026-12-21T04:28:36.7477988Z",
+      "updatedAt": "2026-12-21T04:33:57.5790938Z",
+      "messages": [
+        {
+          "id": "601b8de27e054d59a85a79106238fe83",
+          "senderRole": "Student",
+          "senderName": "Mến Nguyễn",
+          "content": "Mình mất gốc nên học khóa nào?",
+          "createdAt": "2026-12-21T04:28:36.7477988Z"
+        },
+        {
+          "id": "5f60cece5b044b8ea27cc00fa86adf45",
+          "senderRole": "Admin",
+          "senderName": "Quản trị viên English Lab AI",
+          "content": "chào bạn ạ",
+          "createdAt": "2026-12-21T04:33:57.5790938Z"
+        }
+      ]
+    },
+    {
+      "id": "supdemo0001pay5a91c4e82100000001",
+      "ticketCode": "SUP-202612-PAY1",
+      "userId": 12,
+      "studentName": "Mến Nguyễn",
+      "studentEmail": "ntmen2512@gmail.com",
+      "category": "Payment",
+      "subject": "Cần hỗ trợ xuất biên lai thanh toán cho khóa Giao Tiếp Tiếng Anh Phản Xạ",
+      "courseId": 5,
+      "courseTitle": "Giao Tiếp Tiếng Anh Phản Xạ Hằng Ngày",
+      "orderCode": "SF-20261217024058-49F04D8F",
+      "status": "Open",
+      "createdAt": "2026-12-21T03:15:00Z",
+      "updatedAt": "2026-12-21T03:15:00Z",
+      "messages": [
+        {
+          "id": "msgdemo0001a",
+          "senderRole": "Student",
+          "senderName": "Mến Nguyễn",
+          "content": "Chào Admin, mình đã hoàn tất thanh toán đơn hàng SF-20261217024058-49F04D8F cho khóa Giao Tiếp Tiếng Anh Phản Xạ Hằng Ngày. Nhờ Admin gửi giúp mình bản xác nhận biên lai qua email để mình nộp hỗ trợ học phí tại công ty nhé.",
+          "createdAt": "2026-12-21T03:15:00Z"
+        }
+      ]
+    },
+    {
+      "id": "supdemo0002vid2b72d5f93200000002",
+      "ticketCode": "SUP-202612-VID2",
+      "userId": 6,
+      "studentName": "Hoàng Đức Minh",
+      "studentEmail": "hoangducminh@gmail.com",
+      "category": "CourseVideo",
+      "subject": "Video Bài 2 bị đứng hình ở phút 04:15 khi xem trên điện thoại",
+      "courseId": 2,
+      "courseTitle": "TOEIC 650+ Listening & Reading Cấp Tốc",
+      "orderCode": "SF-20261215043925-038C05C4",
+      "status": "Open",
+      "createdAt": "2026-12-21T02:40:00Z",
+      "updatedAt": "2026-12-21T02:40:00Z",
+      "messages": [
+        {
+          "id": "msgdemo0002a",
+          "senderRole": "Student",
+          "senderName": "Hoàng Đức Minh",
+          "content": "Admin ơi, khi mình học Bài 2 trên điện thoại bằng 4G thì video dừng ở mốc 04:15 dù các bài khác vẫn chạy bình thường. Nhờ kỹ thuật kiểm tra giúp mình nhé!",
+          "createdAt": "2026-12-21T02:40:00Z"
+        }
+      ]
+    },
+    {
+      "id": "supdemo0003cer3c83e6a04300000003",
+      "ticketCode": "SUP-202612-CER3",
+      "userId": 3,
+      "studentName": "Trần Thị Bình",
+      "studentEmail": "tranthibinh@gmail.com",
+      "category": "ExamCertificate",
+      "subject": "Nhờ kiểm tra điều kiện cấp chứng chỉ PDF khóa TOEIC 800+",
+      "courseId": 3,
+      "courseTitle": "TOEIC 800+ Chinh Phục Part 5–7",
+      "orderCode": "SF-20261215043929-52A16F97",
+      "status": "InProgress",
+      "createdAt": "2026-12-20T09:10:00Z",
+      "updatedAt": "2026-12-21T01:20:00Z",
+      "messages": [
+        {
+          "id": "msgdemo0003a",
+          "senderRole": "Student",
+          "senderName": "Trần Thị Bình",
+          "content": "Mình đã đạt bài kiểm tra cuối khóa TOEIC 800+ nhưng vào mục Chứng chỉ của tôi vẫn chưa thấy nút nhận bằng. Nhờ Admin kiểm tra giúp mình còn thiếu điều kiện gì ạ.",
+          "createdAt": "2026-12-20T09:10:00Z"
+        },
+        {
+          "id": "msgdemo0003b",
+          "senderRole": "Admin",
+          "senderName": "Quản trị viên English Lab AI",
+          "content": "Chào Bình, hệ thống ghi nhận tiến độ video của bạn đang ở mức 66.7% (2/3 bài). Bạn cần xem hoàn thành nốt bài giảng cuối (đạt từ 85% thời lượng trở lên) để đủ 100% điều kiện cấp chứng chỉ nhé.",
+          "createdAt": "2026-12-20T10:05:00Z"
+        },
+        {
+          "id": "msgdemo0003c",
+          "senderRole": "Student",
+          "senderName": "Trần Thị Bình",
+          "content": "Cảm ơn Admin, tối nay mình sẽ học nốt bài cuối rồi kiểm tra lại ạ!",
+          "createdAt": "2026-12-21T01:20:00Z"
+        }
+      ]
+    },
+    {
+      "id": "supdemo0004exm4d94f7b15400000004",
+      "ticketCode": "SUP-202612-EXM4",
+      "userId": 12,
+      "studentName": "Mến Nguyễn",
+      "studentEmail": "ntmen2512@gmail.com",
+      "category": "ExamCertificate",
+      "subject": "Hỏi về số lượt thi và cách ôn lại các câu từng làm sai",
+      "courseId": 6,
+      "courseTitle": "Tiếng Anh Nền Tảng: Phát Âm IPA & 6 Thì Cốt Lõi",
+      "orderCode": "SF-20261216075732-65A05FF4",
+      "status": "Resolved",
+      "createdAt": "2026-12-19T14:20:00Z",
+      "updatedAt": "2026-12-20T03:45:00Z",
+      "messages": [
+        {
+          "id": "msgdemo0004a",
+          "senderRole": "Student",
+          "senderName": "Mến Nguyễn",
+          "content": "Cho mình hỏi nếu làm bài ôn luyện theo chủ đề nhiều lần thì có bị trừ số lượt của đợt thi cuối khóa không ạ?",
+          "createdAt": "2026-12-19T14:20:00Z"
+        },
+        {
+          "id": "msgdemo0004b",
+          "senderRole": "Admin",
+          "senderName": "Quản trị viên English Lab AI",
+          "content": "Chào Mến, các phiên Ôn luyện theo chủ đề và Ôn lại câu từng làm sai trong mục Thi & Ôn luyện hoàn toàn độc lập, không bao giờ trừ lượt hay ảnh hưởng điểm của các đợt thi chính thức (Giữa khóa / Cuối khóa). Bạn cứ thoải mái ôn tập nhé!",
+          "createdAt": "2026-12-19T15:00:00Z"
+        },
+        {
+          "id": "msgdemo0004c",
+          "senderRole": "Student",
+          "senderName": "Mến Nguyễn",
+          "content": "Dạ rõ rồi ạ, cảm ơn Admin nhiều!",
+          "createdAt": "2026-12-20T03:45:00Z"
+        }
+      ]
+    },
+    {
+      "id": "supdemo0005acc5e05a8c26500000005",
+      "ticketCode": "SUP-202612-ACC5",
+      "userId": 4,
+      "studentName": "Lê Minh Cường",
+      "studentEmail": "leminhcuong@gmail.com",
+      "category": "Account",
+      "subject": "Hướng dẫn cập nhật họ tên hiển thị trên phôi chứng chỉ PDF",
+      "courseId": 4,
+      "courseTitle": "IELTS 6.5+ Writing & Speaking Toàn Diện",
+      "orderCode": "SF-20261215043933-0152DE54",
+      "status": "Resolved",
+      "createdAt": "2026-12-18T08:00:00Z",
+      "updatedAt": "2026-12-18T09:15:00Z",
+      "messages": [
+        {
+          "id": "msgdemo0005a",
+          "senderRole": "Student",
+          "senderName": "Lê Minh Cường",
+          "content": "Mình muốn bổ sung tên đệm đầy đủ có dấu để khi nhận chứng chỉ IELTS hiển thị đúng tên trên CCCD thì sửa ở đâu ạ?",
+          "createdAt": "2026-12-18T08:00:00Z"
+        },
+        {
+          "id": "msgdemo0005b",
+          "senderRole": "Admin",
+          "senderName": "Quản trị viên English Lab AI",
+          "content": "Chào Cường, bạn vào mục Hồ sơ cá nhân (/profile) → cập nhật ô Họ và tên rồi bấm Lưu thay đổi. Tên trên phôi chứng chỉ sẽ tự động lấy theo họ tên mới nhất của bạn nhé.",
+          "createdAt": "2026-12-18T09:15:00Z"
+        }
+      ]
+    },
+    {
+      "id": "supdemo0006oth6f16b9d37600000006",
+      "ticketCode": "SUP-202612-OTH6",
+      "userId": 8,
+      "studentName": "Đặng Quốc Khánh",
+      "studentEmail": "dangquockhanh@gmail.com",
+      "category": "Other",
+      "subject": "Đề xuất bổ sung thêm bài đọc hiểu tình huống cho khóa Giao Tiếp",
+      "courseId": 5,
+      "courseTitle": "Giao Tiếp Tiếng Anh Phản Xạ Hằng Ngày",
+      "orderCode": "SF-20261215043936-B31860F3",
+      "status": "Closed",
+      "createdAt": "2026-12-17T11:00:00Z",
+      "updatedAt": "2026-12-17T14:30:00Z",
+      "messages": [
+        {
+          "id": "msgdemo0006a",
+          "senderRole": "Student",
+          "senderName": "Đặng Quốc Khánh",
+          "content": "Khóa học rất hữu ích, mình đề xuất thêm một số câu hỏi đọc hiểu tình huống sân bay, khách sạn để luyện tập thêm trước kỳ thi cuối khóa.",
+          "createdAt": "2026-12-17T11:00:00Z"
+        },
+        {
+          "id": "msgdemo0006b",
+          "senderRole": "Admin",
+          "senderName": "Quản trị viên English Lab AI",
+          "content": "Cảm ơn góp ý rất hay của Khánh! Đội ngũ học thuật đã bổ sung thêm bộ câu hỏi Reading và bộ đề Ôn luyện Tự do mới cho khóa Giao Tiếp Tiếng Anh Phản Xạ Hằng Ngày rồi nhé.",
+          "createdAt": "2026-12-17T14:30:00Z"
+        }
+      ]
+    }
+  ]
+}

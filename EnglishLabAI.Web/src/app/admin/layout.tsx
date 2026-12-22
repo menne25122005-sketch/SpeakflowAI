@@ -26,11 +26,13 @@ import {
   IconQuiz,
   IconShield,
   IconSparkles,
+  IconSupport,
   IconUser,
   IconUsers,
 } from "@/components/admin";
 import { useAuth } from "@/hooks/useAuth";
-import { adminService } from "@/services";
+import { ADMIN_NOTIFICATION_RECEIVED_EVENT } from "@/hooks/useRealtimeNotifications";
+import { adminService, supportService } from "@/services";
 import type { AdminDashboardResponse } from "@/types";
 
 interface NavItem {
@@ -38,7 +40,7 @@ interface NavItem {
   label: string;
   exact?: boolean;
   icon: (props: { className?: string }) => ReactNode;
-  badgeKey?: "pendingAiDrafts";
+  badgeKey?: "pendingAiDrafts" | "openSupportTickets";
 }
 
 interface NavGroup {
@@ -111,6 +113,12 @@ const NAV_GROUPS: NavGroup[] = [
         href: "/admin/certificates",
         label: "Quản lý chứng chỉ",
         icon: (p) => <IconAward {...p} />,
+      },
+      {
+        href: "/admin/support",
+        label: "Hỗ trợ học viên",
+        icon: (p) => <IconSupport {...p} />,
+        badgeKey: "openSupportTickets",
       },
       {
         href: "/admin/reports",
@@ -194,6 +202,9 @@ function buildBreadcrumbs(pathname: string): { title: string; crumbs: Breadcrumb
   if (pathname.startsWith("/admin/certificates")) {
     return { title: "Quản lý chứng chỉ", crumbs: [base, { label: "Chứng chỉ" }] };
   }
+  if (pathname.startsWith("/admin/support")) {
+    return { title: "Hỗ trợ học viên", crumbs: [base, { label: "Hỗ trợ học viên" }] };
+  }
   if (pathname.startsWith("/admin/reports")) {
     return { title: "Báo cáo và thống kê", crumbs: [base, { label: "Báo cáo & Thống kê" }] };
   }
@@ -212,10 +223,12 @@ function AdminShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [summary, setSummary] = useState<AdminDashboardResponse | null>(null);
+  const [openSupportTickets, setOpenSupportTickets] = useState(0);
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);
   const contentScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    window.scrollTo({ top: 0, left: 0 });
     contentScrollRef.current?.scrollTo({ top: 0 });
   }, [pathname]);
 
@@ -250,16 +263,36 @@ function AdminShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
-    adminService
-      .getDashboardSummary()
-      .then((data) => {
-        if (mounted) setSummary(data);
-      })
-      .catch(() => {
-        // Không ảnh hưởng điều hướng nếu tải thông báo nền lỗi
-      });
+    const loadCounts = () => {
+      adminService
+        .getDashboardSummary()
+        .then((data) => {
+          if (mounted) setSummary(data);
+        })
+        .catch(() => {
+          // Không ảnh hưởng điều hướng nếu tải thông báo nền lỗi
+        });
+      supportService
+        .getAdminTickets()
+        .then((res) => {
+          if (mounted) setOpenSupportTickets(res.kpi.openCount);
+        })
+        .catch(() => {
+          // Bỏ qua lỗi nền
+        });
+    };
+
+    loadCounts();
+
+    const handleRealtime = () => {
+      loadCounts();
+    };
+    window.addEventListener(ADMIN_NOTIFICATION_RECEIVED_EVENT, handleRealtime);
+    window.addEventListener("admin:support-tickets-changed", handleRealtime);
     return () => {
       mounted = false;
+      window.removeEventListener(ADMIN_NOTIFICATION_RECEIVED_EVENT, handleRealtime);
+      window.removeEventListener("admin:support-tickets-changed", handleRealtime);
     };
   }, [pathname]);
 
@@ -351,7 +384,12 @@ function AdminShell({ children }: { children: ReactNode }) {
 
             {group.items.map((item) => {
               const active = isActive(item.href, item.exact);
-              const badgeCount = item.badgeKey === "pendingAiDrafts" ? pendingAiDrafts : 0;
+              const badgeCount =
+                item.badgeKey === "pendingAiDrafts"
+                  ? pendingAiDrafts
+                  : item.badgeKey === "openSupportTickets"
+                    ? openSupportTickets
+                    : 0;
 
               return (
                 <Link
@@ -415,7 +453,7 @@ function AdminShell({ children }: { children: ReactNode }) {
 
   return (
     <AdminToastProvider>
-      <div className="bg-app-canvas flex h-dvh overflow-hidden text-slate-900 print:h-auto print:overflow-visible">
+      <div className="bg-app-canvas fixed inset-0 flex overflow-clip text-slate-900 print:static print:h-auto print:overflow-visible">
         {/* Desktop Sidebar — Liquid Glass Transparent (cố định bên trái) */}
         <aside
           className={`liquid-glass-transparent hidden h-full shrink-0 flex-col border-y-0 border-l-0 border-r border-slate-200/70 text-slate-900 transition-all duration-200 lg:flex ${
@@ -443,7 +481,7 @@ function AdminShell({ children }: { children: ReactNode }) {
         )}
 
         {/* Main Workspace — Header cố định, chỉ vùng nội dung bên dưới cuộn độc lập */}
-        <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden print:h-auto print:overflow-visible">
+        <div className="flex h-full min-w-0 flex-1 flex-col overflow-clip print:h-auto print:overflow-visible">
           {/* Top Header — Liquid Glass cố định không đổ bóng đè xuống nội dung */}
           <header className="liquid-glass-transparent relative z-30 flex h-[76px] shrink-0 items-center justify-between gap-4 border-x-0 border-t-0 border-b border-slate-200/75 px-4 sm:px-6 lg:px-8 print:hidden">
             <div className="flex min-w-0 items-center gap-3">

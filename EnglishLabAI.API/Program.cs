@@ -62,10 +62,13 @@ builder.Services.AddSingleton<ICertificateTemplateStore, JsonCertificateTemplate
 builder.Services.AddSingleton<IEmailTemplateStore, JsonEmailTemplateStore>();
 builder.Services.AddSingleton<IAdminNotificationReadStore, JsonAdminNotificationReadStore>();
 builder.Services.AddSingleton<ICourseAnnouncementStore, JsonCourseAnnouncementStore>();
+builder.Services.AddSingleton<ISupportTicketStore, JsonSupportTicketStore>();
 builder.Services.AddSingleton<IRealtimeNotificationService, SignalRNotificationService>();
 builder.Services.AddScoped<IEmailService, MailKitEmailService>();
 builder.Services.AddScoped<IAdminNotificationService, AdminNotificationService>();
 builder.Services.AddScoped<IAdminCourseEnrollmentService, AdminCourseEnrollmentService>();
+builder.Services.AddScoped<ISupportAssistantService, SupportAssistantService>();
+builder.Services.AddScoped<ISupportTicketService, SupportTicketService>();
 builder.Services.AddScoped<ITransactionExecutor, TransactionExecutor>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
@@ -78,9 +81,11 @@ builder.Services.AddScoped<ILearningProgressService, LearningProgressService>();
 // Cấu hình Google Gemini API & Phân hệ Ngân hàng câu hỏi / Bài kiểm tra (M6.1)
 builder.Services.Configure<GeminiAIOptions>(builder.Configuration.GetSection(GeminiAIOptions.SectionName));
 builder.Services.AddHttpClient(GeminiAIService.HttpClientName);
+builder.Services.AddSingleton<IExamSessionConfigService, ExamSessionConfigService>();
 builder.Services.AddScoped<IGeminiAIService, GeminiAIService>();
 builder.Services.AddScoped<IQuestionBankService, QuestionBankService>();
 builder.Services.AddScoped<IQuizService, QuizService>();
+builder.Services.AddScoped<IStudentExamService, StudentExamService>();
 
 // Phân hệ Đơn hàng, Thanh toán Sandbox & Cấp chứng chỉ hoàn thành (M6.2)
 builder.Services.AddScoped<IOrderService, OrderService>();

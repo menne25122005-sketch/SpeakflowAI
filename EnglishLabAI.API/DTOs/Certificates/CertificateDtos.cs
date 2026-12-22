@@ -41,6 +41,7 @@ public class CertificateItemResponse
     public string? RevokeReason { get; set; }
     public string? CertificateTemplateUrl { get; set; }
     public string CertificateSignerName { get; set; } = "TS. Lê Quang Huy";
+    public string VerifyUrl { get; set; } = string.Empty;
     public string PlatformName { get; set; } = "English Lab AI";
 
     // Cấu hình câu chữ động của phôi chứng chỉ (từ App_Data/certificate-templates.json)
@@ -64,7 +65,67 @@ public class ClaimCertificateResponse
     public int MinCompletionPercent { get; set; } = 100;
     public int PassedRequiredQuizzes { get; set; }
     public int TotalRequiredQuizzes { get; set; }
+    public List<string> MissingRequirements { get; set; } = new();
     public CertificateItemResponse? Certificate { get; set; }
+}
+
+public class RequiredQuizEligibilityItemResponse
+{
+    public int QuizId { get; set; }
+    public string QuizTitle { get; set; } = string.Empty;
+    public decimal PassScore { get; set; }
+    public decimal? BestScorePercent { get; set; }
+    public bool IsPassed { get; set; }
+}
+
+public class StudentCourseCertificateEligibilityResponse
+{
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public string CourseSlug { get; set; } = string.Empty;
+    public string CourseLevel { get; set; } = string.Empty;
+    public bool IsCertificateEnabled { get; set; }
+    public int CompletedLessons { get; set; }
+    public int TotalLessons { get; set; }
+    public int LessonProgressPercent { get; set; }
+    public int MinCompletionPercent { get; set; } = 100;
+    public bool IsLessonsCompleted { get; set; }
+    public List<RequiredQuizEligibilityItemResponse> RequiredQuizzes { get; set; } = new();
+    public int PassedQuizzes { get; set; }
+    public int TotalRequiredQuizzes { get; set; }
+    public bool IsAllQuizzesPassed { get; set; }
+    public bool IsEligible { get; set; }
+    public List<string> MissingRequirements { get; set; } = new();
+    public string? ExistingCertificateCode { get; set; }
+    public string? ExistingCertificateStatus { get; set; }
+    public int? ContinueLessonId { get; set; }
+}
+
+public class StudentEnrolledCertificateProgressItem
+{
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public string CourseSlug { get; set; } = string.Empty;
+    public string? CourseThumbnail { get; set; }
+    public string CourseLevel { get; set; } = string.Empty;
+    public bool IsCertificateEnabled { get; set; }
+    public int CompletedLessons { get; set; }
+    public int TotalLessons { get; set; }
+    public int LessonProgressPercent { get; set; }
+    public int MinCompletionPercent { get; set; } = 100;
+    public int PassedQuizzes { get; set; }
+    public int TotalRequiredQuizzes { get; set; }
+    public bool IsEligible { get; set; }
+    public List<string> MissingRequirements { get; set; } = new();
+}
+
+public class MyCertificatesDashboardResponse
+{
+    public int ValidCertificateCount { get; set; }
+    public int EligibleCourseCount { get; set; }
+    public int InProgressCourseCount { get; set; }
+    public List<CertificateItemResponse> Certificates { get; set; } = new();
+    public List<StudentEnrolledCertificateProgressItem> EnrolledProgress { get; set; } = new();
 }
 
 public class AdminCertificateListResponse

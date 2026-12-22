@@ -2,27 +2,43 @@ import type {
   AIQuestionDraftItemResponse,
   AdminApproveDraftRequest,
   AdminApproveDraftResponse,
+  AdminAutoPickQuestionsRequest,
   AdminBulkAssignQuestionsRequest,
   AdminBulkAssignQuestionsResponse,
+  AdminCloneQuizRequest,
+  AdminExamSessionResultsResponse,
+  AdminExamSessionsListResponse,
   AdminGenerateAIQuestionsRequest,
   AdminGenerateAIQuestionsResponse,
   AdminGeminiConfigStatusResponse,
   AdminGeminiConnectionTestResponse,
   AdminQuestionAllocationResponse,
   AdminQuizDetailResponse,
-  AdminQuizListItemResponse,
   AdminQuizOverviewResponse,
+  AdminRemindStudentsRequest,
+  AdminRemindStudentsResponse,
   AdminSyncQuizQuestionsRequest,
   AdminUpsertQuestionRequest,
   AdminUpsertQuizRequest,
+  ExplainPracticeWrongRequest,
+  ExplainPracticeWrongResponse,
+  GeneratePracticeRequest,
+  GeneratePracticeResponse,
   MessageResponse,
   QuestionItemResponse,
   QuizAttemptDetailResponse,
   StartQuizAttemptResponse,
+  StudentCourseAttemptHistoryItemResponse,
+  StudentCourseExamHubResponse,
   StudentCourseQuizItemResponse,
+  StudentExamCourseItemResponse,
+  StudentQuizAttemptsOverviewResponse,
+  SubmitPracticeRequest,
+  SubmitPracticeResponse,
   SubmitQuizAttemptRequest,
 } from "@/types";
 import { apiClient, buildQueryString } from "./apiClient";
+import { tokenStorage } from "./tokenStorage";
 
 export interface AdminQuestionsFilterParams {
   courseId?: number;
@@ -48,6 +64,13 @@ export interface AdminDraftsFilterParams {
 export interface AdminQuizzesFilterParams {
   courseId?: number;
   lessonId?: number;
+  status?: string;
+  assessmentType?: string;
+  sessionState?: string;
+  search?: string;
+}
+
+export interface AdminExamSessionResultsFilterParams {
   status?: string;
   search?: string;
 }
@@ -141,9 +164,9 @@ export const quizService = {
     return apiClient.get<AdminQuizOverviewResponse>("/api/v1/admin/quizzes/overview");
   },
 
-  getAdminQuizzes(params?: AdminQuizzesFilterParams): Promise<AdminQuizListItemResponse[]> {
+  getAdminQuizzes(params?: AdminQuizzesFilterParams): Promise<AdminExamSessionsListResponse> {
     const qs = buildQueryString(params ? { ...params } : undefined);
-    return apiClient.get<AdminQuizListItemResponse[]>(`/api/v1/admin/quizzes${qs}`);
+    return apiClient.get<AdminExamSessionsListResponse>(`/api/v1/admin/quizzes${qs}`);
   },
 
   getAdminQuizDetail(quizId: number): Promise<AdminQuizDetailResponse> {
@@ -194,12 +217,111 @@ export const quizService = {
     );
   },
 
+  autoPickAdminQuizQuestions(
+    quizId: number,
+    request: AdminAutoPickQuestionsRequest,
+  ): Promise<AdminQuizDetailResponse> {
+    return apiClient.post<AdminQuizDetailResponse>(
+      `/api/v1/admin/quizzes/${quizId}/auto-pick-questions`,
+      request,
+    );
+  },
+
+  cloneAdminQuiz(
+    quizId: number,
+    request?: AdminCloneQuizRequest,
+  ): Promise<AdminQuizDetailResponse> {
+    return apiClient.post<AdminQuizDetailResponse>(
+      `/api/v1/admin/quizzes/${quizId}/clone`,
+      request ?? {},
+    );
+  },
+
+  getAdminExamSessionResults(
+    quizId: number,
+    params?: AdminExamSessionResultsFilterParams,
+  ): Promise<AdminExamSessionResultsResponse> {
+    const qs = buildQueryString(params ? { ...params } : undefined);
+    return apiClient.get<AdminExamSessionResultsResponse>(
+      `/api/v1/admin/quizzes/${quizId}/results${qs}`,
+    );
+  },
+
+  getAdminAttemptDetail(attemptId: number): Promise<QuizAttemptDetailResponse> {
+    return apiClient.get<QuizAttemptDetailResponse>(
+      `/api/v1/admin/quizzes/attempts/${attemptId}`,
+    );
+  },
+
+  async exportAdminExamSessionResultsCsv(quizId: number): Promise<void> {
+    const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+    const relativePath = `/api/v1/admin/quizzes/${quizId}/results/export-csv`;
+    const url =
+      apiBase &&
+      !(
+        typeof window !== "undefined" &&
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(apiBase) &&
+        window.location.hostname !== "localhost" &&
+        window.location.hostname !== "127.0.0.1"
+      )
+        ? `${apiBase}${relativePath}`
+        : relativePath;
+
+    const headers = new Headers();
+    const token = tokenStorage.getAccessToken();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+
+    const res = await fetch(url, {
+      method: "GET",
+      headers,
+      credentials: "include",
+    });
+
+    if (!res.ok) {
+      throw new Error(`Không thể xuất file CSV (HTTP ${res.status}).`);
+    }
+
+    const blob = await res.blob();
+    const disposition = res.headers.get("content-disposition") ?? "";
+    const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";\n]+)/i);
+    const fileName = match?.[1]
+      ? decodeURIComponent(match[1].replace(/"/g, "").trim())
+      : `bang-diem-dot-thi-${quizId}.csv`;
+
+    const objectUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(objectUrl);
+  },
+
+  remindAdminExamStudents(
+    quizId: number,
+    request?: AdminRemindStudentsRequest,
+  ): Promise<AdminRemindStudentsResponse> {
+    return apiClient.post<AdminRemindStudentsResponse>(
+      `/api/v1/admin/quizzes/${quizId}/remind-students`,
+      request ?? {},
+    );
+  },
+
   // =========================================================================
   // STUDENT - QUIZZES & ATTEMPTS
   // =========================================================================
 
   getCourseQuizzes(courseId: number): Promise<StudentCourseQuizItemResponse[]> {
     return apiClient.get<StudentCourseQuizItemResponse[]>(`/api/v1/quizzes/course/${courseId}`);
+  },
+
+  getMyQuizAttempts(quizId: number): Promise<StudentQuizAttemptsOverviewResponse> {
+    return apiClient.get<StudentQuizAttemptsOverviewResponse>(
+      `/api/v1/quizzes/${quizId}/my-attempts`,
+    );
   },
 
   startQuiz(quizId: number): Promise<StartQuizAttemptResponse> {
@@ -215,5 +337,66 @@ export const quizService = {
 
   getAttemptDetail(attemptId: number): Promise<QuizAttemptDetailResponse> {
     return apiClient.get<QuizAttemptDetailResponse>(`/api/v1/quizzes/attempts/${attemptId}`);
+  },
+
+  retryAttemptAiExplanation(attemptId: number): Promise<QuizAttemptDetailResponse> {
+    return apiClient.post<QuizAttemptDetailResponse>(
+      `/api/v1/quizzes/attempts/${attemptId}/retry-ai-explanation`,
+      {},
+    );
+  },
+
+  // =========================================================================
+  // STUDENT - EXAM HUB & STATELESS PRACTICE (/my-exams)
+  // =========================================================================
+
+  getStudentExamCourses(): Promise<StudentExamCourseItemResponse[]> {
+    return apiClient.get<StudentExamCourseItemResponse[]>("/api/v1/student/exams/courses");
+  },
+
+  getStudentCourseExamHub(courseId: number): Promise<StudentCourseExamHubResponse> {
+    return apiClient.get<StudentCourseExamHubResponse>(
+      `/api/v1/student/exams/courses/${courseId}/hub`,
+    );
+  },
+
+  getStudentCourseAttempts(
+    courseId: number,
+    params?: { quizId?: number; status?: string },
+  ): Promise<StudentCourseAttemptHistoryItemResponse[]> {
+    const qs = buildQueryString(params ? { ...params } : undefined);
+    return apiClient.get<StudentCourseAttemptHistoryItemResponse[]>(
+      `/api/v1/student/exams/courses/${courseId}/attempts${qs}`,
+    );
+  },
+
+  generateStudentPractice(
+    courseId: number,
+    request: GeneratePracticeRequest,
+  ): Promise<GeneratePracticeResponse> {
+    return apiClient.post<GeneratePracticeResponse>(
+      `/api/v1/student/practice/courses/${courseId}/generate`,
+      request,
+    );
+  },
+
+  submitStudentPractice(
+    courseId: number,
+    request: SubmitPracticeRequest,
+  ): Promise<SubmitPracticeResponse> {
+    return apiClient.post<SubmitPracticeResponse>(
+      `/api/v1/student/practice/courses/${courseId}/submit`,
+      request,
+    );
+  },
+
+  explainStudentPracticeWrong(
+    courseId: number,
+    request: ExplainPracticeWrongRequest,
+  ): Promise<ExplainPracticeWrongResponse> {
+    return apiClient.post<ExplainPracticeWrongResponse>(
+      `/api/v1/student/practice/courses/${courseId}/explain-wrong`,
+      request,
+    );
   },
 };

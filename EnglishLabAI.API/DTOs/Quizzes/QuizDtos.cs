@@ -19,8 +19,38 @@ public class AdminQuizListItemResponse
     public int QuestionCount { get; set; }
     public decimal TotalScore { get; set; }
     public int AttemptCount { get; set; }
+    public int ParticipatedStudentCount { get; set; }
+    public int PassedStudentCount { get; set; }
+    public decimal PassRatePercent { get; set; }
+    public decimal? AverageScorePercent { get; set; }
+
+    // Cấu hình quy chế Đợt đánh giá (App_Data/exam-sessions-config.json)
+    public string AssessmentType { get; set; } = "Practice";
+    public DateTime? OpenAt { get; set; }
+    public DateTime? CloseAt { get; set; }
+    public int MaxAttempts { get; set; } = 0;
+    public bool ShuffleQuestions { get; set; } = false;
+    public string ResultDisplayPolicy { get; set; } = "FullWithAI";
+    public string SessionState { get; set; } = "Draft";
+
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+}
+
+public class AdminExamSessionsKpiResponse
+{
+    public int TotalSessions { get; set; }
+    public int OpenCount { get; set; }
+    public int UpcomingCount { get; set; }
+    public int ClosedCount { get; set; }
+    public int DraftCount { get; set; }
+    public int TotalAttempts { get; set; }
+}
+
+public class AdminExamSessionsListResponse
+{
+    public AdminExamSessionsKpiResponse Kpi { get; set; } = new();
+    public List<AdminQuizListItemResponse> Items { get; set; } = new();
 }
 
 public class AdminQuizQuestionItemResponse
@@ -67,6 +97,126 @@ public class AdminUpsertQuizRequest
 
     [MaxLength(20)]
     public string Status { get; set; } = "Draft";
+
+    // Cấu hình quy chế Đợt đánh giá
+    [MaxLength(30)]
+    public string? AssessmentType { get; set; }
+
+    public DateTime? OpenAt { get; set; }
+
+    public DateTime? CloseAt { get; set; }
+
+    [Range(0, 100, ErrorMessage = "Giới hạn lượt làm bài phải từ 0 (không giới hạn) đến 100.")]
+    public int MaxAttempts { get; set; } = 0;
+
+    public bool ShuffleQuestions { get; set; } = false;
+
+    [MaxLength(30)]
+    public string? ResultDisplayPolicy { get; set; }
+}
+
+public class AdminAutoPickQuestionsRequest
+{
+    public int? CourseId { get; set; }
+
+    [Range(0, 100, ErrorMessage = "Số câu Từ vựng không hợp lệ.")]
+    public int VocabularyCount { get; set; } = 0;
+
+    [Range(0, 100, ErrorMessage = "Số câu Ngữ pháp không hợp lệ.")]
+    public int GrammarCount { get; set; } = 0;
+
+    [Range(0, 100, ErrorMessage = "Số câu Đọc hiểu không hợp lệ.")]
+    public int ReadingCount { get; set; } = 0;
+
+    public bool ReplaceExisting { get; set; } = true;
+}
+
+public class AdminCloneQuizRequest
+{
+    [MaxLength(200)]
+    public string? Title { get; set; }
+
+    public DateTime? OpenAt { get; set; }
+
+    public DateTime? CloseAt { get; set; }
+}
+
+public class AdminExamSessionParticipantItem
+{
+    public int UserId { get; set; }
+    public string StudentName { get; set; } = string.Empty;
+    public string StudentEmail { get; set; } = string.Empty;
+    public int AttemptsUsed { get; set; }
+    public decimal BestScorePercent { get; set; }
+    public int LatestAttemptId { get; set; }
+    public DateTime? LatestSubmittedAt { get; set; }
+    public bool IsPassed { get; set; }
+}
+
+public class AdminExamSessionNonParticipantItem
+{
+    public int UserId { get; set; }
+    public string StudentName { get; set; } = string.Empty;
+    public string StudentEmail { get; set; } = string.Empty;
+    public DateTime EnrolledAt { get; set; }
+}
+
+public class AdminExamSessionHardestQuestionItem
+{
+    public int QuestionId { get; set; }
+    public string Content { get; set; } = string.Empty;
+    public string Topic { get; set; } = string.Empty;
+    public int TotalAnswered { get; set; }
+    public int WrongCount { get; set; }
+    public decimal WrongRatePercent { get; set; }
+}
+
+public class AdminExamSessionResultsResponse
+{
+    public int QuizId { get; set; }
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string AssessmentType { get; set; } = "Practice";
+    public string SessionState { get; set; } = "Draft";
+    public DateTime? OpenAt { get; set; }
+    public DateTime? CloseAt { get; set; }
+    public int? DurationMinutes { get; set; }
+    public decimal PassScore { get; set; }
+    public int MaxAttempts { get; set; }
+    public bool IsRequiredForCertificate { get; set; }
+    public string ResultDisplayPolicy { get; set; } = "FullWithAI";
+
+    // KPI của đợt đánh giá
+    public int ParticipatedCount { get; set; }
+    public int EnrolledCount { get; set; }
+    public int NotParticipatedCount { get; set; }
+    public int TotalAttempts { get; set; }
+    public int PassedStudentCount { get; set; }
+    public decimal PassRatePercent { get; set; }
+    public decimal AverageScorePercent { get; set; }
+    public decimal? HighestScorePercent { get; set; }
+    public decimal? LowestScorePercent { get; set; }
+
+    public List<AdminExamSessionParticipantItem> Participants { get; set; } = new();
+    public List<AdminExamSessionNonParticipantItem> NonParticipants { get; set; } = new();
+    public List<AdminExamSessionHardestQuestionItem> HardestQuestions { get; set; } = new();
+}
+
+public class AdminRemindStudentsRequest
+{
+    public List<int>? UserIds { get; set; }
+
+    [MaxLength(1000)]
+    public string? CustomMessage { get; set; }
+}
+
+public class AdminRemindStudentsResponse
+{
+    public int TargetCount { get; set; }
+    public int EmailSentCount { get; set; }
+    public int RealtimeSentCount { get; set; }
+    public string Message { get; set; } = string.Empty;
 }
 
 public class AdminChangeQuizStatusRequest
@@ -116,6 +266,19 @@ public class StudentCourseQuizItemResponse
     public int? LatestAttemptId { get; set; }
     public DateTime? LatestSubmittedAt { get; set; }
     public int? InProgressAttemptId { get; set; }
+
+    // Quy chế đợt đánh giá đồng bộ từ Admin
+    public string AssessmentType { get; set; } = "Practice";
+    public DateTime? OpenAt { get; set; }
+    public DateTime? CloseAt { get; set; }
+    public string SessionState { get; set; } = "Open";
+    public int MaxAttempts { get; set; } = 0;
+    public int AttemptsUsed { get; set; } = 0;
+    public int? RemainingAttempts { get; set; }
+    public bool ShuffleQuestions { get; set; } = false;
+    public string ResultDisplayPolicy { get; set; } = "FullWithAI";
+    public bool CanStart { get; set; } = true;
+    public string? BlockReason { get; set; }
 }
 
 /// <summary>
@@ -127,6 +290,7 @@ public class StartQuizQuestionItemResponse
     public int QuestionId { get; set; }
     public int SortOrder { get; set; }
     public decimal Score { get; set; }
+    public string Topic { get; set; } = string.Empty;
     public string Content { get; set; } = string.Empty;
     public Dictionary<string, string> Options { get; set; } = new();
     public string? SelectedAnswer { get; set; }
@@ -137,14 +301,65 @@ public class StartQuizAttemptResponse
     public int AttemptId { get; set; }
     public int QuizId { get; set; }
     public int CourseId { get; set; }
+    public int? LessonId { get; set; }
     public string CourseTitle { get; set; } = string.Empty;
     public string QuizTitle { get; set; } = string.Empty;
     public string? Description { get; set; }
     public int? DurationMinutes { get; set; }
     public decimal PassScore { get; set; }
+    public int TotalQuestions { get; set; }
     public DateTime StartedAt { get; set; }
     public DateTime? ExpiresAt { get; set; }
     public List<StartQuizQuestionItemResponse> Questions { get; set; } = new();
+}
+
+public class StudentQuizAttemptSummaryItemResponse
+{
+    public int AttemptId { get; set; }
+    public DateTime StartedAt { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+    public decimal Score { get; set; }
+    public decimal MaxScore { get; set; }
+    public decimal ScorePercent { get; set; }
+    public bool IsPassed { get; set; }
+    public string ResultStatus { get; set; } = "Failed";
+    public int CorrectCount { get; set; }
+    public int TotalQuestions { get; set; }
+    public int WrongCount { get; set; }
+    public bool HasMissingAiExplanations { get; set; }
+}
+
+public class StudentQuizAttemptsOverviewResponse
+{
+    public int QuizId { get; set; }
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public int? LessonId { get; set; }
+    public string? LessonTitle { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public int? DurationMinutes { get; set; }
+    public decimal PassScore { get; set; }
+    public int TotalQuestions { get; set; }
+    public bool IsRequiredForCertificate { get; set; }
+    public decimal? BestScorePercent { get; set; }
+    public bool HasPassed { get; set; }
+    public string? CourseCertificateCode { get; set; }
+
+    // Quy chế đợt đánh giá
+    public string AssessmentType { get; set; } = "Practice";
+    public DateTime? OpenAt { get; set; }
+    public DateTime? CloseAt { get; set; }
+    public string SessionState { get; set; } = "Open";
+    public int MaxAttempts { get; set; } = 0;
+    public int AttemptsUsed { get; set; } = 0;
+    public int? RemainingAttempts { get; set; }
+    public bool ShuffleQuestions { get; set; } = false;
+    public string ResultDisplayPolicy { get; set; } = "FullWithAI";
+    public bool CanStart { get; set; } = true;
+    public string? BlockReason { get; set; }
+
+    public List<StudentQuizAttemptSummaryItemResponse> Attempts { get; set; } = new();
 }
 
 public class SubmitQuizAnswerItemRequest
@@ -184,23 +399,30 @@ public class QuizAttemptDetailResponse
     public int AttemptId { get; set; }
     public int QuizId { get; set; }
     public int CourseId { get; set; }
+    public int? LessonId { get; set; }
     public string CourseTitle { get; set; } = string.Empty;
     public string QuizTitle { get; set; } = string.Empty;
     public int? DurationMinutes { get; set; }
     public decimal PassScore { get; set; }
     public bool ShowAnswersAfterSubmit { get; set; }
+    public string ResultDisplayPolicy { get; set; } = "FullWithAI";
     public string Status { get; set; } = string.Empty;
     public DateTime StartedAt { get; set; }
     public DateTime? SubmittedAt { get; set; }
     public decimal TotalScore { get; set; }
     public decimal MaxScore { get; set; }
     public decimal ScorePercent { get; set; }
+    public bool IsPassed { get; set; }
     public string ResultStatus { get; set; } = string.Empty;
     public int CorrectCount { get; set; }
     public int WrongCount { get; set; }
+    public int UnansweredCount { get; set; }
     public int TotalQuestions { get; set; }
     public string AIExplanationSummaryStatus { get; set; } = "NotRequired";
+    public bool HasMissingAiExplanations { get; set; }
     public string? AINotice { get; set; }
+    public string? CourseCertificateCode { get; set; }
+    public string? NewlyIssuedCertificateCode { get; set; }
     public List<AttemptAnswerDetailResponse> Answers { get; set; } = new();
 }
 

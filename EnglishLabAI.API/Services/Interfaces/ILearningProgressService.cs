@@ -37,6 +37,7 @@ public interface ILearningProgressService
         int lessonId,
         int? currentUserId,
         bool isAdmin,
+        int? expectedCourseId = null,
         CancellationToken cancellationToken = default);
 
     Task<UpdateProgressResponse> UpdateVideoProgressAsync(
@@ -44,7 +45,11 @@ public interface ILearningProgressService
         UpdateProgressRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<List<LearningHistoryItemResponse>> GetLearningHistoryAsync(
+    Task<LearningHistoryPageResponse> GetLearningHistoryAsync(
         int userId,
+        int? courseId = null,
+        string? status = null,
+        int page = 1,
+        int pageSize = 20,
         CancellationToken cancellationToken = default);
 }

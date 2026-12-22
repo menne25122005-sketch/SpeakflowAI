@@ -20,6 +20,10 @@ const ACCENT_BORDER_CLASS: Record<AdminNotificationEventType, string> = {
   ORDER_CREATED: "border-l-amber-700",
   CERTIFICATE_ISSUED: "border-l-amber-700",
   COURSE_ANNOUNCEMENT: "border-l-blue-700",
+  EXAM_REMINDER: "border-l-amber-700",
+  SUPPORT_TICKET_CREATED: "border-l-blue-700",
+  SUPPORT_TICKET_REPLIED: "border-l-blue-700",
+  SUPPORT_TICKET_STATUS_UPDATED: "border-l-emerald-500",
 };
 
 const TAG_LABEL: Record<AdminNotificationEventType, { text: string; className: string }> = {
@@ -42,6 +46,22 @@ const TAG_LABEL: Record<AdminNotificationEventType, { text: string; className: s
   COURSE_ANNOUNCEMENT: {
     text: "Thông báo khóa học",
     className: "bg-blue-50 text-blue-700 border-blue-200",
+  },
+  EXAM_REMINDER: {
+    text: "Nhắc lịch thi",
+    className: "bg-amber-100 text-amber-800 border-amber-200",
+  },
+  SUPPORT_TICKET_CREATED: {
+    text: "Hỗ trợ",
+    className: "bg-blue-50 text-blue-700 border-blue-200",
+  },
+  SUPPORT_TICKET_REPLIED: {
+    text: "Phản hồi hỗ trợ",
+    className: "bg-blue-50 text-blue-700 border-blue-200",
+  },
+  SUPPORT_TICKET_STATUS_UPDATED: {
+    text: "Cập nhật phiếu hỗ trợ",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
   },
 };
 
@@ -99,7 +119,7 @@ export function StudentRealtimeToaster() {
     <div
       aria-live="polite"
       aria-atomic="true"
-      className="pointer-events-none fixed inset-x-4 bottom-4 z-[70] flex flex-col gap-2.5 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-[380px] print:hidden"
+      className="pointer-events-none fixed inset-x-4 bottom-20 z-[70] flex flex-col gap-2.5 sm:inset-x-auto sm:right-6 sm:bottom-22 sm:w-[380px] print:hidden"
     >
       {items.map(({ key, payload }) => {
         const borderAccent = ACCENT_BORDER_CLASS[payload.type] ?? "border-l-blue-700";

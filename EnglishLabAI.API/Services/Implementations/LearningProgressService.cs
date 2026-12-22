@@ -12,15 +12,18 @@ public class LearningProgressService : ILearningProgressService
     private readonly ApplicationDbContext _dbContext;
     private readonly IFileStorageService _fileStorage;
     private readonly ICertificateService _certificateService;
+    private readonly IExamSessionConfigService _examSessionConfigService;
 
     public LearningProgressService(
         ApplicationDbContext dbContext,
         IFileStorageService fileStorage,
-        ICertificateService certificateService)
+        ICertificateService certificateService,
+        IExamSessionConfigService examSessionConfigService)
     {
         _dbContext = dbContext;
         _fileStorage = fileStorage;
         _certificateService = certificateService;
+        _examSessionConfigService = examSessionConfigService;
     }
 
     public async Task<CourseCatalogResponse> GetPublishedCatalogAsync(
@@ -265,6 +268,8 @@ public class LearningProgressService : ILearningProgressService
         int userId,
         CancellationToken cancellationToken = default)
     {
+        var utcNow = DateTime.UtcNow;
+
         // Học viên cũ vẫn truy cập được khóa học dù Course.Status == 'Hidden'
         var enrollments = await _dbContext.Enrollments
             .AsNoTracking()
@@ -273,7 +278,9 @@ public class LearningProgressService : ILearningProgressService
             .Include(e => e.Course)
                 .ThenInclude(c => c.Sections)
                     .ThenInclude(s => s.Lessons)
-            .Where(e => e.UserId == userId && e.Status == "Active")
+            .Where(e => e.UserId == userId &&
+                        e.Status == "Active" &&
+                        (e.ExpiresAt == null || e.ExpiresAt > utcNow))
             .OrderByDescending(e => e.ActivatedAt ?? e.CreatedAt)
             .ToListAsync(cancellationToken);
 
@@ -282,7 +289,8 @@ public class LearningProgressService : ILearningProgressService
             return new List<MyCourseItemResponse>();
         }
 
-        var courseIds = enrollments.Select(e => e.CourseId).ToList();
+        var courseIds = enrollments.Select(e => e.CourseId).Distinct().ToList();
+
         var allProgresses = await _dbContext.LearningProgresses
             .AsNoTracking()
             .Include(lp => lp.Lesson)
@@ -294,6 +302,16 @@ public class LearningProgressService : ILearningProgressService
             .GroupBy(lp => lp.Lesson.Section.CourseId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        var validCertificates = await _dbContext.Certificates
+            .AsNoTracking()
+            .Where(c => c.UserId == userId && courseIds.Contains(c.CourseId) && c.Status == "Valid")
+            .Select(c => new { c.CourseId, c.CertificateCode })
+            .ToListAsync(cancellationToken);
+
+        var certByCourse = validCertificates
+            .GroupBy(c => c.CourseId)
+            .ToDictionary(g => g.Key, g => g.First().CertificateCode);
+
         var result = new List<MyCourseItemResponse>();
         foreach (var enrollment in enrollments)
         {
@@ -301,37 +319,85 @@ public class LearningProgressService : ILearningProgressService
             progressesByCourse.TryGetValue(course.CourseId, out var courseProgresses);
             courseProgresses ??= new List<Entities.LearningProgress>();
 
-            var required = courseProgresses.Where(p => p.Lesson.IsCountedForProgress).ToList();
-            var completedRequired = required.Count(p => p.Status == "Completed");
-            var totalRequired = required.Count;
-            var percent = CalculateCourseProgressPercent(completedRequired, totalRequired);
+            var activeCountedLessons = course.Sections
+                .Where(s => s.IsActive)
+                .SelectMany(s => s.Lessons)
+                .Where(l => l.IsActive && l.IsCountedForProgress)
+                .ToList();
 
+            var requiredProgresses = courseProgresses.Where(p => p.Lesson.IsCountedForProgress).ToList();
+            int totalRequired;
+            int completedRequired;
+
+            if (requiredProgresses.Count > 0)
+            {
+                var trackedRequiredIds = requiredProgresses
+                    .Select(p => p.LessonId)
+                    .Union(activeCountedLessons.Select(l => l.LessonId))
+                    .Distinct()
+                    .ToHashSet();
+                totalRequired = trackedRequiredIds.Count;
+                completedRequired = requiredProgresses
+                    .Where(p => trackedRequiredIds.Contains(p.LessonId) && p.Status == "Completed")
+                    .Select(p => p.LessonId)
+                    .Distinct()
+                    .Count();
+            }
+            else
+            {
+                totalRequired = activeCountedLessons.Count;
+                completedRequired = 0;
+            }
+
+            var percent = CalculateCourseProgressPercent(completedRequired, totalRequired);
             var enrolledLessonIds = courseProgresses.Select(p => p.LessonId).ToHashSet();
 
-            // Tìm bài học tiếp theo ưu tiên: bài đang học dở gần nhất -> bài chưa hoàn thành đầu tiên -> bài đầu tiên
-            int? nextLessonId = courseProgresses
+            var orderedAccessibleLessons = course.Sections
+                .OrderBy(s => s.SortOrder).ThenBy(s => s.SectionId)
+                .SelectMany(s => s.Lessons
+                    .OrderBy(l => l.SortOrder).ThenBy(l => l.LessonId)
+                    .Where(l => (s.IsActive && l.IsActive) || enrolledLessonIds.Contains(l.LessonId)))
+                .ToList();
+
+            var progressMapByLesson = courseProgresses.ToDictionary(p => p.LessonId, p => p);
+
+            // Bài đang học dở gần nhất -> bài gần nhất đã mở -> bài chưa hoàn thành đầu tiên -> bài đầu tiên
+            var lastAccessedInProgress = courseProgresses
                 .Where(p => p.FirstAccessedAt != null && p.Status != "Completed")
                 .OrderByDescending(p => p.UpdatedAt)
-                .Select(p => (int?)p.LessonId)
                 .FirstOrDefault();
 
-            if (nextLessonId is null)
-            {
-                var orderedAccessibleLessons = course.Sections
-                    .OrderBy(s => s.SortOrder).ThenBy(s => s.SectionId)
-                    .SelectMany(s => s.Lessons
-                        .OrderBy(l => l.SortOrder).ThenBy(l => l.LessonId)
-                        .Where(l => (s.IsActive && l.IsActive) || enrolledLessonIds.Contains(l.LessonId)))
-                    .ToList();
+            var lastAccessedAny = courseProgresses
+                .Where(p => p.FirstAccessedAt != null)
+                .OrderByDescending(p => p.UpdatedAt)
+                .FirstOrDefault();
 
+            int? targetLessonId = lastAccessedInProgress?.LessonId;
+            string? targetLessonTitle = lastAccessedInProgress?.Lesson.Title;
+            int targetPositionSeconds = lastAccessedInProgress?.LastPositionSeconds ?? 0;
+
+            if (targetLessonId is null)
+            {
                 var completedIds = courseProgresses
                     .Where(p => p.Status == "Completed")
                     .Select(p => p.LessonId)
                     .ToHashSet();
 
-                nextLessonId = orderedAccessibleLessons.FirstOrDefault(l => !completedIds.Contains(l.LessonId))?.LessonId
-                    ?? orderedAccessibleLessons.FirstOrDefault()?.LessonId;
+                var fallbackLesson =
+                    orderedAccessibleLessons.FirstOrDefault(l => !completedIds.Contains(l.LessonId))
+                    ?? (lastAccessedAny is not null ? lastAccessedAny.Lesson : orderedAccessibleLessons.FirstOrDefault());
+
+                if (fallbackLesson is not null)
+                {
+                    targetLessonId = fallbackLesson.LessonId;
+                    targetLessonTitle = fallbackLesson.Title;
+                    targetPositionSeconds = progressMapByLesson.TryGetValue(fallbackLesson.LessonId, out var lp)
+                        ? lp.LastPositionSeconds
+                        : 0;
+                }
             }
+
+            certByCourse.TryGetValue(course.CourseId, out var certCode);
 
             result.Add(new MyCourseItemResponse
             {
@@ -343,11 +409,18 @@ public class LearningProgressService : ILearningProgressService
                 ProgramName = course.ProgramDetail?.Name,
                 ThumbnailUrl = course.ThumbnailUrl,
                 CourseStatus = course.Status,
+                EnrollmentStatus = enrollment.Status,
                 CompletedLessons = completedRequired,
+                TotalLessons = totalRequired,
                 TotalRequiredLessons = totalRequired,
                 ProgressPercent = percent,
-                NextLessonId = nextLessonId,
-                ActivatedAt = enrollment.ActivatedAt ?? enrollment.CreatedAt
+                NextLessonId = targetLessonId,
+                LastLessonId = targetLessonId,
+                LastLessonTitle = targetLessonTitle,
+                LastPositionSeconds = targetPositionSeconds,
+                LastAccessedAt = lastAccessedAny?.UpdatedAt,
+                ActivatedAt = enrollment.ActivatedAt ?? enrollment.CreatedAt,
+                CertificateCode = certCode
             });
         }
 
@@ -358,6 +431,7 @@ public class LearningProgressService : ILearningProgressService
         int lessonId,
         int? currentUserId,
         bool isAdmin,
+        int? expectedCourseId = null,
         CancellationToken cancellationToken = default)
     {
         var lesson = await _dbContext.Lessons
@@ -372,7 +446,14 @@ public class LearningProgressService : ILearningProgressService
             return new LessonAccessResult(LessonAccessStatus.NotFound, null, "Không tìm thấy bài học.");
         }
 
+        if (expectedCourseId.HasValue && lesson.Section.CourseId != expectedCourseId.Value)
+        {
+            return new LessonAccessResult(LessonAccessStatus.NotFound, null, "Bài học không thuộc khóa học này.");
+        }
+
         var course = lesson.Section.Course;
+        var utcNow = DateTime.UtcNow;
+
         var courseSections = await _dbContext.CourseSections
             .AsNoTracking()
             .Include(s => s.Lessons)
@@ -389,7 +470,12 @@ public class LearningProgressService : ILearningProgressService
         {
             isEnrolled = await _dbContext.Enrollments
                 .AsNoTracking()
-                .AnyAsync(e => e.UserId == currentUserId.Value && e.CourseId == course.CourseId && e.Status == "Active", cancellationToken);
+                .AnyAsync(
+                    e => e.UserId == currentUserId.Value &&
+                         e.CourseId == course.CourseId &&
+                         e.Status == "Active" &&
+                         (e.ExpiresAt == null || e.ExpiresAt > utcNow),
+                    cancellationToken);
 
             if (isEnrolled)
             {
@@ -406,7 +492,7 @@ public class LearningProgressService : ILearningProgressService
             }
         }
 
-        // Kiểm tra quyền truy cập bài học theo v2.0 Final Mục 2.3.3 & BR-04
+        // Kiểm tra quyền truy cập bài học nghiêm ngặt phía server (FR-CRS-08, BR-03, NFR-02)
         var isPreviewMode = false;
         if (isEnrolled)
         {
@@ -422,7 +508,6 @@ public class LearningProgressService : ILearningProgressService
         }
         else
         {
-            // Khách / Học viên chưa đăng ký chỉ xem được bài Preview của khóa Published thuộc chương & bài đang hoạt động
             if (course.Status != "Published" || !lesson.Section.IsActive || !lesson.IsActive || !lesson.IsPreview)
             {
                 return new LessonAccessResult(LessonAccessStatus.Forbidden, null, "Bạn cần đăng ký khóa học để xem nội dung bài học này.");
@@ -430,20 +515,41 @@ public class LearningProgressService : ILearningProgressService
             isPreviewMode = true;
         }
 
-        // Cập nhật FirstAccessedAt ở lần đầu tiên học viên đã đăng ký mở bài học (v2.0 Final Mục 2.3.4)
+        // Cập nhật FirstAccessedAt ở lần đầu tiên học viên đã đăng ký mở bài học (BR-06, FR-LMS-06)
         Entities.LearningProgress? currentProgress = null;
-        if (isEnrolled && progressMap.TryGetValue(lesson.LessonId, out currentProgress))
+        if (isEnrolled && currentUserId.HasValue)
         {
-            if (currentProgress.FirstAccessedAt is null)
+            if (progressMap.TryGetValue(lesson.LessonId, out currentProgress))
+            {
+                if (currentProgress.FirstAccessedAt is null)
+                {
+                    var now = DateTime.UtcNow;
+                    currentProgress.FirstAccessedAt = now;
+                    currentProgress.UpdatedAt = now;
+                    if (currentProgress.Status == "NotStarted")
+                    {
+                        currentProgress.Status = "InProgress";
+                    }
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+                }
+            }
+            else if (lesson.Section.IsActive && lesson.IsActive)
             {
                 var now = DateTime.UtcNow;
-                currentProgress.FirstAccessedAt = now;
-                currentProgress.UpdatedAt = now;
-                if (currentProgress.Status == "NotStarted")
+                currentProgress = new Entities.LearningProgress
                 {
-                    currentProgress.Status = "InProgress";
-                }
+                    UserId = currentUserId.Value,
+                    LessonId = lesson.LessonId,
+                    Status = "InProgress",
+                    ProgressPercent = 0m,
+                    LastPositionSeconds = 0,
+                    FirstAccessedAt = now,
+                    UpdatedAt = now
+                };
+                _dbContext.LearningProgresses.Add(currentProgress);
                 await _dbContext.SaveChangesAsync(cancellationToken);
+                progressMap[lesson.LessonId] = currentProgress;
+                enrolledLessonIds.Add(lesson.LessonId);
             }
         }
 
@@ -482,6 +588,7 @@ public class LearningProgressService : ILearningProgressService
                     flatAccessibleLessonIds.Add(l.LessonId);
                 }
 
+                progressMap.TryGetValue(l.LessonId, out var lp);
                 secLessons.Add(new LearnSidebarLessonResponse
                 {
                     LessonId = l.LessonId,
@@ -490,7 +597,9 @@ public class LearningProgressService : ILearningProgressService
                     IsPreview = l.IsPreview,
                     IsCountedForProgress = l.IsCountedForProgress,
                     CanAccess = canAccess,
-                    ProgressStatus = progressMap.TryGetValue(l.LessonId, out var lp) ? lp.Status : "NotStarted"
+                    ProgressStatus = lp?.Status ?? "NotStarted",
+                    ProgressPercent = lp?.ProgressPercent ?? 0m,
+                    LastPositionSeconds = lp?.LastPositionSeconds ?? 0
                 });
             }
 
@@ -511,9 +620,25 @@ public class LearningProgressService : ILearningProgressService
             ? flatAccessibleLessonIds[currentIndex + 1]
             : null;
 
-        var requiredProgresses = progressMap.Values.Where(p => p.Lesson.IsCountedForProgress).ToList();
-        var completedRequired = requiredProgresses.Count(p => p.Status == "Completed");
-        var totalRequired = requiredProgresses.Count;
+        var activeCountedLessonIds = courseSections
+            .Where(s => s.IsActive)
+            .SelectMany(s => s.Lessons)
+            .Where(l => l.IsActive && l.IsCountedForProgress)
+            .Select(l => l.LessonId)
+            .ToHashSet();
+
+        var requiredProgresses = progressMap.Values
+            .Where(p => p.Lesson is not null ? p.Lesson.IsCountedForProgress : activeCountedLessonIds.Contains(p.LessonId))
+            .ToList();
+
+        var totalRequired = requiredProgresses.Count > 0
+            ? requiredProgresses.Select(p => p.LessonId).Union(activeCountedLessonIds).Distinct().Count()
+            : activeCountedLessonIds.Count;
+        var completedRequired = requiredProgresses
+            .Where(p => p.Status == "Completed")
+            .Select(p => p.LessonId)
+            .Distinct()
+            .Count();
         var courseProgressPercent = CalculateCourseProgressPercent(completedRequired, totalRequired);
 
         var lessonQuestions = await _dbContext.Questions
@@ -522,6 +647,112 @@ public class LearningProgressService : ILearningProgressService
             .OrderBy(q => q.QuestionId)
             .ToListAsync(cancellationToken);
 
+        // Nạp bài kiểm tra và chứng chỉ hợp lệ nếu học viên đã ghi danh
+        string? certificateCode = null;
+        var quizzes = new List<LearnCourseQuizSummaryResponse>();
+
+        if (isEnrolled && currentUserId.HasValue)
+        {
+            certificateCode = await _dbContext.Certificates
+                .AsNoTracking()
+                .Where(c => c.UserId == currentUserId.Value && c.CourseId == course.CourseId && c.Status == "Valid")
+                .Select(c => c.CertificateCode)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            var publishedQuizzes = await _dbContext.Quizzes
+                .AsNoTracking()
+                .Where(q => q.CourseId == course.CourseId && q.Status == "Published")
+                .OrderBy(q => q.LessonId == lesson.LessonId ? 0 : 1)
+                .ThenBy(q => q.QuizId)
+                .Select(q => new
+                {
+                    q.QuizId,
+                    q.LessonId,
+                    q.Title,
+                    q.Status,
+                    q.ShowAnswersAfterSubmit,
+                    QuestionCount = q.QuizQuestions.Count,
+                    q.DurationMinutes,
+                    q.PassScore,
+                    q.IsRequiredForCertificate
+                })
+                .ToListAsync(cancellationToken);
+
+            if (publishedQuizzes.Count > 0)
+            {
+                var quizIds = publishedQuizzes.Select(q => q.QuizId).ToList();
+                var userAttempts = await _dbContext.QuizAttempts
+                    .AsNoTracking()
+                    .Where(a => a.UserId == currentUserId.Value && quizIds.Contains(a.QuizId) && a.Status == "Submitted")
+                    .OrderByDescending(a => a.SubmittedAt ?? a.StartedAt)
+                    .Select(a => new { a.AttemptId, a.QuizId, a.ScorePercent, a.ResultStatus })
+                    .ToListAsync(cancellationToken);
+
+                var attemptsByQuiz = userAttempts
+                    .GroupBy(a => a.QuizId)
+                    .ToDictionary(g => g.Key, g => g.ToList());
+
+                var configs = await _examSessionConfigService.GetManyAsync(
+                    publishedQuizzes.Select(q => (q.QuizId, q.IsRequiredForCertificate, q.ShowAnswersAfterSubmit)),
+                    cancellationToken);
+                var nowUtc = DateTime.UtcNow;
+
+                foreach (var q in publishedQuizzes)
+                {
+                    attemptsByQuiz.TryGetValue(q.QuizId, out var qAttempts);
+                    qAttempts ??= [];
+                    var cfg = configs.TryGetValue(q.QuizId, out var c)
+                        ? c
+                        : ExamSessionConfig.CreateDefault(q.IsRequiredForCertificate, q.ShowAnswersAfterSubmit);
+                    var sessionState = _examSessionConfigService.ComputeSessionState(q.Status, cfg, nowUtc);
+                    int? remaining = cfg.MaxAttempts > 0 ? Math.Max(0, cfg.MaxAttempts - qAttempts.Count) : null;
+                    var canStart = true;
+                    string? blockReason = null;
+                    if (sessionState == ExamSessionStates.Upcoming)
+                    {
+                        canStart = false;
+                        blockReason = "Chưa tới thời gian mở thi.";
+                    }
+                    else if (sessionState == ExamSessionStates.Closed)
+                    {
+                        canStart = false;
+                        blockReason = "Đợt đánh giá đã kết thúc.";
+                    }
+                    else if (cfg.MaxAttempts > 0 && qAttempts.Count >= cfg.MaxAttempts)
+                    {
+                        canStart = false;
+                        blockReason = $"Đã hết {cfg.MaxAttempts} lượt dự thi.";
+                    }
+
+                    quizzes.Add(new LearnCourseQuizSummaryResponse
+                    {
+                        QuizId = q.QuizId,
+                        LessonId = q.LessonId,
+                        Title = q.Title,
+                        QuestionCount = q.QuestionCount,
+                        DurationMinutes = q.DurationMinutes,
+                        PassScore = q.PassScore,
+                        IsRequiredForCertificate = q.IsRequiredForCertificate,
+                        AttemptCount = qAttempts.Count,
+                        BestScorePercent = qAttempts.Count > 0 ? qAttempts.Max(a => a.ScorePercent) : null,
+                        HasPassed = qAttempts.Any(a => string.Equals(a.ResultStatus, "Passed", StringComparison.OrdinalIgnoreCase)),
+                        LatestAttemptId = qAttempts.FirstOrDefault()?.AttemptId,
+                        AssessmentType = cfg.AssessmentType,
+                        OpenAt = cfg.OpenAt,
+                        CloseAt = cfg.CloseAt,
+                        SessionState = sessionState,
+                        MaxAttempts = cfg.MaxAttempts,
+                        AttemptsUsed = qAttempts.Count,
+                        RemainingAttempts = remaining,
+                        CanStart = canStart,
+                        BlockReason = blockReason
+                    });
+                }
+            }
+        }
+
+        var extractedYouTubeId = _fileStorage.ExtractYouTubeVideoId(lesson.VideoUrl);
+
         var dto = new LearnLessonResponse
         {
             CourseId = course.CourseId,
@@ -529,15 +760,16 @@ public class LearningProgressService : ILearningProgressService
             CourseSlug = course.Slug,
             IsEnrolled = isEnrolled,
             IsPreviewMode = isPreviewMode,
+            CertificateCode = certificateCode,
             CurrentLessonId = lesson.LessonId,
+            SectionId = lesson.SectionId,
+            SectionTitle = lesson.Section.Title,
             LessonTitle = lesson.Title,
             LessonDescription = lesson.Description,
             LessonObjectives = lesson.Objectives,
-            VideoSourceType = lesson.VideoSourceType,
+            VideoSourceType = !string.IsNullOrWhiteSpace(extractedYouTubeId) ? "YouTube" : lesson.VideoSourceType,
             VideoUrl = lesson.VideoUrl,
-            YouTubeVideoId = lesson.VideoSourceType == "YouTube"
-                ? _fileStorage.ExtractYouTubeVideoId(lesson.VideoUrl)
-                : null,
+            YouTubeVideoId = extractedYouTubeId,
             DurationSeconds = lesson.DurationSeconds,
             LessonProgressPercent = currentProgress?.ProgressPercent ?? 0m,
             LessonProgressStatus = currentProgress?.Status ?? "NotStarted",
@@ -569,6 +801,7 @@ public class LearningProgressService : ILearningProgressService
                     Explanation = q.Explanation
                 })
                 .ToList(),
+            Quizzes = quizzes,
             Sections = sidebarSections
         };
 
@@ -583,7 +816,7 @@ public class LearningProgressService : ILearningProgressService
         var lessonInfo = await _dbContext.Lessons
             .AsNoTracking()
             .Where(l => l.LessonId == request.LessonId)
-            .Select(l => new { l.LessonId, l.Section.CourseId })
+            .Select(l => new { l.LessonId, l.Section.CourseId, l.IsActive, SectionIsActive = l.Section.IsActive })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (lessonInfo is null)
@@ -591,10 +824,17 @@ public class LearningProgressService : ILearningProgressService
             return new UpdateProgressResponse { Succeeded = false, ErrorMessage = "Không tìm thấy bài học." };
         }
 
-        // Xác minh Enrollment đang Active phía Server (BR-04, BR-13)
+        var utcNow = DateTime.UtcNow;
+
+        // Xác minh Enrollment đang Active phía Server (BR-03, BR-06, NFR-02)
         var hasActiveEnrollment = await _dbContext.Enrollments
             .AsNoTracking()
-            .AnyAsync(e => e.UserId == userId && e.CourseId == lessonInfo.CourseId && e.Status == "Active", cancellationToken);
+            .AnyAsync(
+                e => e.UserId == userId &&
+                     e.CourseId == lessonInfo.CourseId &&
+                     e.Status == "Active" &&
+                     (e.ExpiresAt == null || e.ExpiresAt > utcNow),
+                cancellationToken);
 
         if (!hasActiveEnrollment)
         {
@@ -605,18 +845,49 @@ public class LearningProgressService : ILearningProgressService
             .FirstOrDefaultAsync(lp => lp.UserId == userId && lp.LessonId == request.LessonId, cancellationToken);
 
         var clampedPosition = Math.Max(0, request.LastPositionSeconds);
-        var clampedPercent = Math.Clamp(Math.Round(request.ProgressPercent, 2), 0m, 100m);
+        var effectiveInputPercent = request.WatchedPercent.HasValue
+            ? Math.Max(request.ProgressPercent, request.WatchedPercent.Value)
+            : request.ProgressPercent;
+        var clampedPercent = Math.Clamp(Math.Round(effectiveInputPercent, 2), 0m, 100m);
 
-        // Nếu bài học thuộc snapshot LearningProgresses ban đầu của học viên -> cập nhật tiến độ
+        var now = DateTime.UtcNow;
+
+        if (progress is null && lessonInfo.IsActive && lessonInfo.SectionIsActive)
+        {
+            progress = new Entities.LearningProgress
+            {
+                UserId = userId,
+                LessonId = request.LessonId,
+                Status = "NotStarted",
+                ProgressPercent = 0m,
+                LastPositionSeconds = 0,
+                FirstAccessedAt = now,
+                UpdatedAt = now
+            };
+            _dbContext.LearningProgresses.Add(progress);
+        }
+
+        string? existingCertCode = await _dbContext.Certificates
+            .AsNoTracking()
+            .Where(c => c.UserId == userId && c.CourseId == lessonInfo.CourseId && c.Status == "Valid")
+            .Select(c => c.CertificateCode)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        string? newlyIssuedCertificateCode = null;
+        string? finalCertificateCode = existingCertCode;
+
         if (progress is not null)
         {
-            var now = DateTime.UtcNow;
+            var wasAlreadyCompleted = string.Equals(progress.Status, "Completed", StringComparison.OrdinalIgnoreCase);
+
             progress.FirstAccessedAt ??= now;
             progress.LastPositionSeconds = clampedPosition;
             progress.UpdatedAt = now;
 
             var monotonicPercent = Math.Max(progress.ProgressPercent, clampedPercent);
-            if (request.MarkCompleted || monotonicPercent >= 90m || progress.Status == "Completed")
+
+            // Không bao giờ hạ ngược từ Completed về InProgress; tự hoàn thành khi markCompleted hoặc watchedPercent >= 85%
+            if (wasAlreadyCompleted || request.MarkCompleted || monotonicPercent >= 85m)
             {
                 progress.ProgressPercent = 100m;
                 progress.Status = "Completed";
@@ -630,22 +901,39 @@ public class LearningProgressService : ILearningProgressService
 
             await _dbContext.SaveChangesAsync(cancellationToken);
 
-            // Tự động xét cấp chứng chỉ khi học viên hoàn thành bài học (M6.2)
-            if (progress.Status == "Completed")
+            // Tự động xét cấp chứng chỉ idempotent khi bài học đạt Completed (BR-12)
+            if (progress.Status == "Completed" && string.IsNullOrWhiteSpace(existingCertCode))
             {
-                await _certificateService.TryAutoIssueCertificateAsync(userId, lessonInfo.CourseId, cancellationToken);
+                var issued = await _certificateService.TryAutoIssueCertificateAsync(userId, lessonInfo.CourseId, cancellationToken);
+                if (issued is not null && !string.IsNullOrWhiteSpace(issued.CertificateCode))
+                {
+                    finalCertificateCode = issued.CertificateCode;
+                    newlyIssuedCertificateCode = issued.CertificateCode;
+                }
             }
         }
 
-        // Tính lại tổng tiến độ khóa học theo L_req(u, c) — an toàn chống chia cho 0
+        // Tính lại tổng tiến độ khóa học theo BR-07 (an toàn chống chia cho 0)
+        var activeCountedLessonIds = await _dbContext.Lessons
+            .AsNoTracking()
+            .Where(l => l.IsActive && l.IsCountedForProgress && l.Section.IsActive && l.Section.CourseId == lessonInfo.CourseId)
+            .Select(l => l.LessonId)
+            .ToListAsync(cancellationToken);
+
         var requiredRows = await _dbContext.LearningProgresses
             .AsNoTracking()
             .Where(lp => lp.UserId == userId && lp.Lesson.Section.CourseId == lessonInfo.CourseId && lp.Lesson.IsCountedForProgress)
-            .Select(lp => lp.Status)
+            .Select(lp => new { lp.LessonId, lp.Status })
             .ToListAsync(cancellationToken);
 
-        var totalRequired = requiredRows.Count;
-        var completedRequired = requiredRows.Count(s => s == "Completed");
+        var totalRequired = requiredRows.Count > 0
+            ? requiredRows.Select(r => r.LessonId).Union(activeCountedLessonIds).Distinct().Count()
+            : activeCountedLessonIds.Count;
+        var completedRequired = requiredRows
+            .Where(r => r.Status == "Completed")
+            .Select(r => r.LessonId)
+            .Distinct()
+            .Count();
         var coursePercent = CalculateCourseProgressPercent(completedRequired, totalRequired);
 
         return new UpdateProgressResponse
@@ -653,35 +941,83 @@ public class LearningProgressService : ILearningProgressService
             Succeeded = true,
             LessonStatus = progress?.Status ?? (request.MarkCompleted ? "Completed" : "InProgress"),
             LessonProgressPercent = progress?.ProgressPercent ?? clampedPercent,
+            LastPositionSeconds = progress?.LastPositionSeconds ?? clampedPosition,
             CompletedRequiredLessons = completedRequired,
             TotalRequiredLessons = totalRequired,
-            CourseProgressPercent = coursePercent
+            CourseProgressPercent = coursePercent,
+            CertificateCode = finalCertificateCode,
+            NewlyIssuedCertificateCode = newlyIssuedCertificateCode
         };
     }
 
-    public async Task<List<LearningHistoryItemResponse>> GetLearningHistoryAsync(
+    public async Task<LearningHistoryPageResponse> GetLearningHistoryAsync(
         int userId,
+        int? courseId = null,
+        string? status = null,
+        int page = 1,
+        int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        // Theo v2.0 Final Mục 2.3.4 & FR-LMS-06: Bắt buộc lọc FirstAccessedAt IS NOT NULL ORDER BY UpdatedAt DESC
-        return await _dbContext.LearningProgresses
+        var safePage = Math.Max(1, page);
+        var safePageSize = Math.Clamp(pageSize <= 0 ? 20 : pageSize, 1, 100);
+
+        // Theo FR-LMS-06 & BR-06: cô lập hoàn toàn theo userId, lọc FirstAccessedAt != null
+        var query = _dbContext.LearningProgresses
             .AsNoTracking()
-            .Where(lp => lp.UserId == userId && lp.FirstAccessedAt != null)
+            .Where(lp => lp.UserId == userId && lp.FirstAccessedAt != null);
+
+        if (courseId.HasValue && courseId.Value > 0)
+        {
+            query = query.Where(lp => lp.Lesson.Section.CourseId == courseId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            var normalized = status.Trim();
+            if (string.Equals(normalized, "InProgress", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(lp => lp.Status == "InProgress");
+            }
+            else if (string.Equals(normalized, "Completed", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(lp => lp.Status == "Completed");
+            }
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)safePageSize));
+        var clampedPage = Math.Min(safePage, totalPages);
+
+        var items = await query
             .OrderByDescending(lp => lp.UpdatedAt)
+            .Skip((clampedPage - 1) * safePageSize)
+            .Take(safePageSize)
             .Select(lp => new LearningHistoryItemResponse
             {
                 LessonId = lp.LessonId,
                 LessonTitle = lp.Lesson.Title,
+                SectionTitle = lp.Lesson.Section.Title,
                 CourseId = lp.Lesson.Section.CourseId,
                 CourseTitle = lp.Lesson.Section.Course.Title,
+                CourseThumbnailUrl = lp.Lesson.Section.Course.ThumbnailUrl,
                 Status = lp.Status,
                 ProgressPercent = lp.ProgressPercent,
                 LastPositionSeconds = lp.LastPositionSeconds,
+                DurationSeconds = lp.Lesson.DurationSeconds,
                 FirstAccessedAt = lp.FirstAccessedAt!.Value,
                 UpdatedAt = lp.UpdatedAt,
                 CompletedAt = lp.CompletedAt
             })
             .ToListAsync(cancellationToken);
+
+        return new LearningHistoryPageResponse
+        {
+            Page = clampedPage,
+            PageSize = safePageSize,
+            TotalCount = totalCount,
+            TotalPages = totalPages,
+            Items = items
+        };
     }
 
     private static decimal CalculateCourseProgressPercent(int completedRequired, int totalRequired)

@@ -1,20 +1,32 @@
 import type {
-  LearningHistoryItemResponse,
+  LearningHistoryPageResponse,
   LearnLessonResponse,
   MyCourseItemResponse,
   UpdateProgressRequest,
   UpdateProgressResponse,
 } from "@/types";
-import { apiClient } from "./apiClient";
+import { apiClient, buildQueryString } from "./apiClient";
 
 const LEARNING_BASE = "/api/v1/learning";
+
+export interface LearningHistoryFilterParams {
+  courseId?: number;
+  status?: "InProgress" | "Completed" | "";
+  page?: number;
+  pageSize?: number;
+}
 
 export const learningService = {
   getMyCourses(): Promise<MyCourseItemResponse[]> {
     return apiClient.get<MyCourseItemResponse[]>(`${LEARNING_BASE}/my-courses`);
   },
 
-  watchLesson(lessonId: number): Promise<LearnLessonResponse> {
+  watchLesson(lessonId: number, courseId?: number): Promise<LearnLessonResponse> {
+    if (courseId && courseId > 0) {
+      return apiClient.get<LearnLessonResponse>(
+        `${LEARNING_BASE}/courses/${courseId}/lessons/${lessonId}`,
+      );
+    }
     return apiClient.get<LearnLessonResponse>(`${LEARNING_BASE}/lessons/${lessonId}`);
   },
 
@@ -22,7 +34,17 @@ export const learningService = {
     return apiClient.post<UpdateProgressResponse>(`${LEARNING_BASE}/progress`, payload);
   },
 
-  getHistory(): Promise<LearningHistoryItemResponse[]> {
-    return apiClient.get<LearningHistoryItemResponse[]>(`${LEARNING_BASE}/history`);
+  getHistory(params?: LearningHistoryFilterParams): Promise<LearningHistoryPageResponse> {
+    const qs = buildQueryString(
+      params
+        ? {
+            courseId: params.courseId,
+            status: params.status || undefined,
+            page: params.page ?? 1,
+            pageSize: params.pageSize ?? 20,
+          }
+        : undefined,
+    );
+    return apiClient.get<LearningHistoryPageResponse>(`${LEARNING_BASE}/history${qs}`);
   },
 };

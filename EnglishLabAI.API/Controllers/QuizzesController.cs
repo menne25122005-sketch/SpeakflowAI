@@ -111,6 +111,51 @@ public class QuizzesController : ControllerBase
         return Ok(result.Data);
     }
 
+    [HttpGet("{quizId:int}/my-attempts")]
+    [ProducesResponseType(typeof(StudentQuizAttemptsOverviewResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetMyQuizAttempts(
+        int quizId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _quizService.GetMyQuizAttemptsAsync(
+            quizId,
+            User.GetRequiredUserId(),
+            User.IsInRole("Admin"),
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            return MapError("Không thể tải lịch sử lượt làm bài", result);
+        }
+
+        return Ok(result.Data);
+    }
+
+    [HttpPost("attempts/{attemptId:int}/retry-ai-explanation")]
+    [ProducesResponseType(typeof(QuizAttemptDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RetryAiExplanation(
+        int attemptId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _quizService.RetryAttemptAiExplanationAsync(
+            attemptId,
+            User.GetRequiredUserId(),
+            User.IsInRole("Admin"),
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            return MapError("Không thể tạo lại giải thích AI", result);
+        }
+
+        return Ok(result.Data);
+    }
+
     private IActionResult MapError<T>(string title, QuizServiceResult<T> result)
     {
         var statusCode = result.Status switch

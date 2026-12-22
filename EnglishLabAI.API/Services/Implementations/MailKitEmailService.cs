@@ -403,6 +403,87 @@ public sealed class MailKitEmailService : IEmailService
         }
     }
 
+    public async Task<EmailSendResult> SendSupportTicketReplyEmailAsync(
+        SupportTicketReplyEmailData data,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (!_settings.Enabled)
+            {
+                _logger.LogInformation("EmailSettings.Enabled=false, bỏ qua gửi email phản hồi phiếu hỗ trợ cho {Email}.", data.StudentEmail);
+                return new EmailSendResult(Succeeded: false, ErrorMessage: "Hệ thống gửi email tự động đang tắt.");
+            }
+
+            var baseUrl = GetFrontendBaseUrl();
+            var ticketUrl = $"{baseUrl}/support?tab=tickets&ticketId={Uri.EscapeDataString(data.TicketId)}";
+
+            var safeBrand = WebUtility.HtmlEncode(PlatformName);
+            var safeStudent = string.IsNullOrWhiteSpace(data.StudentName)
+                ? "Học viên"
+                : WebUtility.HtmlEncode(data.StudentName.Trim());
+            var safeCode = WebUtility.HtmlEncode(data.TicketCode.Trim());
+            var safeSubject = WebUtility.HtmlEncode(data.TicketSubject.Trim());
+            var safeStatus = WebUtility.HtmlEncode(data.TicketStatusLabel.Trim());
+            var safeAdmin = string.IsNullOrWhiteSpace(data.AdminName)
+                ? "Đội ngũ Hỗ trợ English Lab AI"
+                : WebUtility.HtmlEncode(data.AdminName.Trim());
+            var safeReplyHtml = WebUtility.HtmlEncode(data.ReplyContent.Trim())
+                .Replace("\r\n", "<br />")
+                .Replace("\n", "<br />");
+
+            var htmlBody = $"""
+                <!DOCTYPE html>
+                <html lang="vi">
+                <head>
+                  <meta charset="UTF-8" />
+                  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+                </head>
+                <body style="margin:0;padding:24px;background-color:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0F172A;">
+                  <div style="max-width:580px;margin:0 auto;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;overflow:hidden;">
+                    <div style="padding:20px 24px;border-bottom:1px solid #E2E8F0;background-color:#1D4ED8;color:#FFFFFF;">
+                      <div style="font-size:18px;font-weight:700;letter-spacing:-0.01em;">{safeBrand}</div>
+                      <div style="font-size:12px;opacity:0.9;margin-top:4px;">Phản hồi yêu cầu hỗ trợ · Mã phiếu {safeCode}</div>
+                    </div>
+                    <div style="padding:24px;">
+                      <p style="margin:0 0 12px;font-size:14px;line-height:1.6;">Xin chào <strong>{safeStudent}</strong>,</p>
+                      <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+                        Quản trị viên <strong>{safeAdmin}</strong> vừa phản hồi phiếu hỗ trợ <strong>{safeCode}</strong> — <em>{safeSubject}</em> (Trạng thái: <strong>{safeStatus}</strong>):
+                      </p>
+                      <div style="margin:0 0 20px;padding:16px;background-color:#F8FAFC;border:1px solid #E2E8F0;border-left:4px solid #1D4ED8;border-radius:6px;font-size:14px;line-height:1.65;color:#0F172A;">
+                        {safeReplyHtml}
+                      </div>
+                      <div style="margin:20px 0 16px;">
+                        <a href="{ticketUrl}" style="display:inline-block;padding:10px 20px;background-color:#1D4ED8;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;border-radius:6px;">
+                          Xem chi tiết &amp; Trả lời phiếu hỗ trợ
+                        </a>
+                      </div>
+                    </div>
+                    <div style="padding:14px 24px;border-top:1px solid #E2E8F0;background-color:#F8FAFC;font-size:11px;color:#64748B;text-align:center;">
+                      © {DateTime.UtcNow.Year} {safeBrand} · Trung tâm Hỗ trợ Học viên.
+                    </div>
+                  </div>
+                </body>
+                </html>
+                """;
+
+            var subject = $"[{PlatformName}] Phản hồi phiếu hỗ trợ {data.TicketCode}: {data.TicketSubject}";
+
+            return await SendWithResolvedSmtpFailSafeAsync(
+                data.StudentEmail,
+                data.StudentName,
+                subject,
+                htmlBody,
+                "SUPPORT_TICKET_REPLY",
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Bỏ qua lỗi khi gửi email phản hồi phiếu hỗ trợ cho {Email}.", data.StudentEmail);
+            return new EmailSendResult(Succeeded: false, ErrorMessage: ex.Message);
+        }
+    }
+
     public async Task<AdminTestSendEmailResponse> SendTestTemplateEmailAsync(
         string templateCode,
         string recipientEmail,

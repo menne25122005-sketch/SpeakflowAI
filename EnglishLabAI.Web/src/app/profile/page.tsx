@@ -4,31 +4,30 @@ import { useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import { PasswordInput } from "@/components/PasswordInput";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { useToast } from "@/contexts/ToastContext";
 import { useAuth } from "@/hooks/useAuth";
 import { formatDateTime, parseApiError } from "@/lib/format";
 import { authService } from "@/services";
 
 function ProfileContent() {
   const { user, refreshUser } = useAuth();
+  const toast = useToast();
 
   const [fullName, setFullName] = useState(user?.fullName ?? "");
   const [phoneNumber, setPhoneNumber] = useState(user?.phoneNumber ?? "");
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "");
   const [profileSaving, setProfileSaving] = useState(false);
-  const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<{ message: string; details: string[] } | null>(null);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [passwordSaving, setPasswordSaving] = useState(false);
-  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<{ message: string; details: string[] } | null>(null);
 
   async function handleUpdateProfile(e: FormEvent) {
     e.preventDefault();
     setProfileSaving(true);
-    setProfileSuccess(null);
     setProfileError(null);
     try {
       await authService.updateProfile({
@@ -37,9 +36,11 @@ function ProfileContent() {
         avatarUrl: avatarUrl.trim() || null,
       });
       await refreshUser();
-      setProfileSuccess("Cập nhật thông tin hồ sơ thành công.");
+      toast.success("Cập nhật thông tin hồ sơ thành công.");
     } catch (err) {
-      setProfileError(parseApiError(err, "Không thể cập nhật hồ sơ cá nhân."));
+      const parsed = parseApiError(err, "Không thể cập nhật hồ sơ cá nhân.");
+      setProfileError(parsed);
+      toast.error(parsed.message);
     } finally {
       setProfileSaving(false);
     }
@@ -53,7 +54,6 @@ function ProfileContent() {
     }
 
     setPasswordSaving(true);
-    setPasswordSuccess(null);
     setPasswordError(null);
     try {
       const res = await authService.changePassword({
@@ -61,12 +61,14 @@ function ProfileContent() {
         newPassword,
         confirmNewPassword,
       });
-      setPasswordSuccess(res.message || "Đổi mật khẩu thành công.");
+      toast.success(res.message || "Đổi mật khẩu thành công.");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmNewPassword("");
     } catch (err) {
-      setPasswordError(parseApiError(err, "Không thể đổi mật khẩu."));
+      const parsed = parseApiError(err, "Không thể đổi mật khẩu.");
+      setPasswordError(parsed);
+      toast.error(parsed.message);
     } finally {
       setPasswordSaving(false);
     }
@@ -131,9 +133,6 @@ function ProfileContent() {
             <h2 className="font-heading mb-4 text-[16px] font-semibold text-slate-900">
               Cập nhật thông tin
             </h2>
-            {profileSuccess && (
-              <AlertMessage variant="success" message={profileSuccess} className="mb-4" />
-            )}
             {profileError && (
               <AlertMessage
                 variant="error"
@@ -207,9 +206,6 @@ function ProfileContent() {
             <h2 className="font-heading mb-4 text-[16px] font-semibold text-slate-900">
               Đổi mật khẩu
             </h2>
-            {passwordSuccess && (
-              <AlertMessage variant="success" message={passwordSuccess} className="mb-4" />
-            )}
             {passwordError && (
               <AlertMessage
                 variant="error"

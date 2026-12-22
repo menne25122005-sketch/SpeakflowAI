@@ -232,8 +232,8 @@ Hãy trả về đúng JSON hợp lệ sau, không kèm văn bản bên ngoài:
                 return new GeminiExplainWrongAnswersResult
                 {
                     Succeeded = false,
-                    Status = callResult.IsTimeout ? "Timeout" : "Unavailable",
-                    Notice = "Giải thích lỗi sai từ English Lab AI tạm thời chưa khả dụng. Bạn vẫn có thể xem đáp án đúng và giải thích tham khảo."
+                    Status = "Unavailable",
+                    Notice = "Điểm bài kiểm tra của bạn đã được lưu an toàn. Phần giải thích AI tạm thời chưa khả dụng — bạn có thể bấm \"Tạo lại giải thích AI\" sau ít phút."
                 };
             }
 
@@ -243,8 +243,8 @@ Hãy trả về đúng JSON hợp lệ sau, không kèm văn bản bên ngoài:
                 return new GeminiExplainWrongAnswersResult
                 {
                     Succeeded = false,
-                    Status = "Failed",
-                    Notice = "AI chưa thể tạo lời giải thích chi tiết cho lượt làm bài này. Vui lòng tham khảo đáp án đúng bên dưới."
+                    Status = "Unavailable",
+                    Notice = "Điểm bài kiểm tra của bạn đã được lưu an toàn. Phần giải thích AI tạm thời chưa khả dụng."
                 };
             }
 
@@ -264,6 +264,74 @@ Hãy trả về đúng JSON hợp lệ sau, không kèm văn bản bên ngoài:
                 Succeeded = false,
                 Status = "Unavailable",
                 Notice = "Giải thích lỗi sai từ English Lab AI tạm thời chưa khả dụng do sự cố kết nối."
+            };
+        }
+    }
+
+    public async Task<GeminiSupportChatResult> SupportAssistantChatAsync(
+        GeminiSupportChatInput input,
+        CancellationToken cancellationToken = default)
+    {
+        var opts = _options.Value;
+        var model = string.IsNullOrWhiteSpace(opts.Model) ? "gemini-3.5-flash-lite" : opts.Model.Trim();
+
+        if (string.IsNullOrWhiteSpace(opts.ApiKey))
+        {
+            const string missingKeyMsg = "Chưa cấu hình GeminiAI:ApiKey cho Trợ lý tư vấn.";
+            await RecordLogAsync("SupportAssistantChat", null, input.RequestedByUserId, model, "Skipped", null, 0, missingKeyMsg, cancellationToken);
+            return new GeminiSupportChatResult
+            {
+                Succeeded = false,
+                ErrorMessage = missingKeyMsg
+            };
+        }
+
+        try
+        {
+            var prompt = BuildSupportAssistantChatPrompt(input);
+            var callResult = await InvokeGenerateContentAsync(
+                requestType: "SupportAssistantChat",
+                relatedId: null,
+                requestedByUserId: input.RequestedByUserId,
+                prompt: prompt,
+                temperature: 0.35,
+                cancellationToken: cancellationToken);
+
+            if (!callResult.Succeeded || string.IsNullOrWhiteSpace(callResult.RawJsonText))
+            {
+                return new GeminiSupportChatResult
+                {
+                    Succeeded = false,
+                    ErrorMessage = callResult.ErrorMessage ?? "Không nhận được phản hồi từ Google Gemini."
+                };
+            }
+
+            var parsed = ParseSupportChatResponse(callResult.RawJsonText);
+            if (string.IsNullOrWhiteSpace(parsed.Reply))
+            {
+                return new GeminiSupportChatResult
+                {
+                    Succeeded = false,
+                    ErrorMessage = "Phản hồi JSON từ Gemini không hợp lệ."
+                };
+            }
+
+            return new GeminiSupportChatResult
+            {
+                Succeeded = true,
+                Reply = parsed.Reply,
+                SuggestedCourseIds = parsed.SuggestedCourseIds,
+                ShouldEscalateToTicket = parsed.ShouldEscalateToTicket
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Fallback SupportAssistantChat cho UserId={UserId}", input.RequestedByUserId);
+            await RecordLogAsync("SupportAssistantChat", null, input.RequestedByUserId, model, "Failed", null, null, ex.Message, CancellationToken.None);
+            return new GeminiSupportChatResult
+            {
+                Succeeded = false,
+                ErrorMessage = ex.Message
             };
         }
     }
@@ -499,18 +567,19 @@ Yêu cầu bắt buộc:
             JsonOptions);
 
         return $$"""
-Bạn là trợ giảng tiếng Anh thân thiện của nền tảng English Lab AI.
+Bạn là trợ giảng tiếng Anh tận tâm của nền tảng English Lab AI.
 Học viên vừa hoàn thành bài kiểm tra và làm sai các câu hỏi trong danh sách JSON dưới đây.
-Với MỖI câu hỏi (giữ nguyên đúng "questionId"), hãy viết giải thích bằng tiếng Việt ngắn gọn (2-4 câu), dễ hiểu, khích lệ học viên:
-1. Chỉ rõ vì sao lựa chọn của học viên (hoặc việc bỏ trống) chưa chính xác.
-2. Giải thích vì sao đáp án đúng mới chính xác (ngữ pháp, ngữ nghĩa hoặc ngữ cảnh).
+Với MỖI câu hỏi (giữ nguyên đúng "questionId"), hãy viết giải thích bằng tiếng Việt ngắn gọn, rõ ràng đúng theo cấu trúc 3 ý xuống dòng:
+1. Vì sao đáp án bạn chọn chưa đúng: (chỉ rõ lỗi sai của lựa chọn học viên hoặc trường hợp bỏ trống)
+2. Vì sao đáp án đúng chính xác: (giải thích ngắn gọn ngữ pháp, từ vựng hoặc ngữ cảnh)
+3. Mẹo ghi nhớ nhanh: (1 câu mẹo ngắn dễ áp dụng ngay)
 
 Chỉ trả về JSON hợp lệ đúng cấu trúc sau, không thêm văn bản ngoài JSON:
 {
   "explanations": [
     {
       "questionId": 1,
-      "explanation": "Giải thích chi tiết bằng tiếng Việt..."
+      "explanation": "1. Vì sao đáp án bạn chọn chưa đúng: ...\n2. Vì sao đáp án đúng chính xác: ...\n3. Mẹo ghi nhớ nhanh: ..."
     }
   ]
 }
@@ -679,6 +748,108 @@ Danh sách câu hỏi học viên làm sai:
         }
 
         return map;
+    }
+
+    private static string BuildSupportAssistantChatPrompt(GeminiSupportChatInput input)
+    {
+        var coursesJson = JsonSerializer.Serialize(
+            input.PublishedCourses.Take(30).Select(c => new
+            {
+                id = c.Id,
+                title = c.Title,
+                level = c.Level,
+                priceVnd = c.Price,
+                summary = Truncate(c.ShortSummary, 160)
+            }),
+            JsonOptions);
+
+        var historyJson = JsonSerializer.Serialize(
+            input.History.TakeLast(6).Select(h => new
+            {
+                role = string.Equals(h.Role, "assistant", StringComparison.OrdinalIgnoreCase) ? "assistant" : "user",
+                content = Truncate(h.Content, 400)
+            }),
+            JsonOptions);
+
+        return $$"""
+Bạn là Trợ lý tư vấn thân thiện của nền tảng học tiếng Anh trực tuyến English Lab AI.
+Hãy trả lời câu hỏi mới nhất của học viên bằng tiếng Việt tự nhiên, ngắn gọn (3–6 dòng), dễ hiểu và đi thẳng vào trọng tâm.
+
+Phạm vi hỗ trợ của bạn:
+1. Tư vấn chọn lộ trình và khóa học phù hợp CHỈ từ danh sách khóa học công khai bên dưới (không bịa tên hoặc giá khóa học ngoài danh sách).
+2. Hướng dẫn sử dụng hệ thống English Lab AI:
+   - Thanh toán QR Sandbox: Vào chi tiết khóa học -> bấm "Mua khóa học ngay" (hoặc "Đăng ký học miễn phí ngay" nếu 0 đ) -> quét mã QR / bấm giả lập thanh toán thành công trên trang đơn hàng -> hệ thống tự động mở khóa học ngay lập tức.
+   - Xem tiến độ học: Vào "Khóa học của tôi" (/my-courses) hoặc "Lịch sử học tập" (/learning-history); video tự lưu vị trí xem (lastPosition) và tự đánh dấu hoàn thành khi xem từ 85% trở lên.
+   - Làm bài kiểm tra & AI giải thích câu sai: Vào tab "Bài kiểm tra" trong phòng học hoặc mục "Thi & Ôn luyện" (/my-exams); sau khi nộp bài hệ thống tự chấm điểm và English Lab AI sẽ giải thích chi tiết từng câu sai theo 3 ý.
+   - Điều kiện nhận chứng chỉ PDF: Hoàn thành tỷ lệ bài học tối thiểu theo quy định khóa (mặc định 100%) và đạt các bài kiểm tra bắt buộc; sau đó vào "Chứng chỉ của tôi" (/my-certificates) để nhận chứng chỉ PDF A4 kèm mã QR xác thực.
+
+RÀO CHẮN BẮT BUỘC (KHÔNG ĐƯỢC VI PHẠM):
+- TUYỆT ĐỐI TỪ CHỐI giải hộ bài kiểm tra trắc nghiệm, làm hộ bài thi, chọn hộ đáp án A/B/C/D hoặc tiết lộ đáp án câu hỏi thi. Hãy lịch sự nhắc học viên tự hoàn thành bài thi và xem phần giải thích AI sau khi nộp bài.
+- Nếu người dùng báo lỗi giao dịch/chuyển khoản đã trừ tiền nhưng chưa mở khóa, lỗi khóa tài khoản, lỗi video không phát được, cần hoàn tiền hoặc yêu cầu Admin can thiệp trực tiếp: đặt "shouldEscalateToTicket": true và hướng dẫn học viên bấm nút "Tạo phiếu hỗ trợ cho Admin".
+- Trường "suggestedCourseIds" chỉ được chứa tối đa 3 id số nguyên lấy đúng từ danh sách khóa học công khai khi câu hỏi liên quan đến tìm/chọn/tư vấn khóa học; nếu không liên quan chọn khóa học thì để mảng rỗng [].
+
+Chỉ trả về JSON hợp lệ đúng cấu trúc sau, không kèm văn bản bên ngoài:
+{
+  "reply": "Câu trả lời tiếng Việt ngắn gọn 3-6 dòng...",
+  "suggestedCourseIds": [1],
+  "shouldEscalateToTicket": false
+}
+
+Danh sách khóa học công khai hiện có:
+{{coursesJson}}
+
+Lịch sử hội thoại gần nhất:
+{{historyJson}}
+
+Câu hỏi mới nhất của người dùng:
+"{{input.UserMessage}}"
+""";
+    }
+
+    private static (string? Reply, List<int> SuggestedCourseIds, bool ShouldEscalateToTicket) ParseSupportChatResponse(string rawJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return (null, [], false);
+            }
+
+            var reply = GetStringProperty(doc.RootElement, "reply", "Reply", "answer", "message")?.Trim();
+            var suggestedIds = new List<int>();
+
+            if ((doc.RootElement.TryGetProperty("suggestedCourseIds", out var idsProp) ||
+                 doc.RootElement.TryGetProperty("SuggestedCourseIds", out idsProp)) &&
+                idsProp.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var el in idsProp.EnumerateArray())
+                {
+                    if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out var id) && id > 0)
+                    {
+                        suggestedIds.Add(id);
+                    }
+                    else if (el.ValueKind == JsonValueKind.String && int.TryParse(el.GetString(), out var strId) && strId > 0)
+                    {
+                        suggestedIds.Add(strId);
+                    }
+                }
+            }
+
+            var escalate = false;
+            if ((doc.RootElement.TryGetProperty("shouldEscalateToTicket", out var escProp) ||
+                 doc.RootElement.TryGetProperty("ShouldEscalateToTicket", out escProp)) &&
+                (escProp.ValueKind == JsonValueKind.True || escProp.ValueKind == JsonValueKind.False))
+            {
+                escalate = escProp.GetBoolean();
+            }
+
+            return (reply, suggestedIds.Distinct().Take(3).ToList(), escalate);
+        }
+        catch
+        {
+            return (null, [], false);
+        }
     }
 
     private static string? ExtractCandidateText(string responseBody)

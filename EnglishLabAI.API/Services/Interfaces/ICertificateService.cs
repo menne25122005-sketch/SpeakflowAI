@@ -8,6 +8,15 @@ public interface ICertificateService
         int userId,
         CancellationToken cancellationToken = default);
 
+    Task<MyCertificatesDashboardResponse> GetMyCertificatesDashboardAsync(
+        int userId,
+        CancellationToken cancellationToken = default);
+
+    Task<QuizServiceResult<StudentCourseCertificateEligibilityResponse>> GetCourseEligibilityForStudentAsync(
+        int userId,
+        int courseId,
+        CancellationToken cancellationToken = default);
+
     Task<CertificateItemResponse?> GetCertificateByCodeAsync(
         string certificateCode,
         bool includeEmail,

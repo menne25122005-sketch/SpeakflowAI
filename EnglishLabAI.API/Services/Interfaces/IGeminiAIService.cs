@@ -15,6 +15,10 @@ public interface IGeminiAIService
     Task<GeminiExplainWrongAnswersResult> ExplainWrongAnswersAsync(
         GeminiExplainWrongAnswersInput input,
         CancellationToken cancellationToken = default);
+
+    Task<GeminiSupportChatResult> SupportAssistantChatAsync(
+        GeminiSupportChatInput input,
+        CancellationToken cancellationToken = default);
 }
 
 public class GeminiConfigStatusResult
@@ -91,4 +95,37 @@ public class GeminiExplainWrongAnswersResult
     public string Status { get; set; } = "Unavailable";
     public string? Notice { get; set; }
     public Dictionary<int, string> ExplanationsByQuestionId { get; set; } = new();
+}
+
+public class GeminiSupportCourseContextItem
+{
+    public int Id { get; set; }
+    public string Slug { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Level { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+    public string? ShortSummary { get; set; }
+}
+
+public class GeminiSupportHistoryTurn
+{
+    public string Role { get; set; } = "user";
+    public string Content { get; set; } = string.Empty;
+}
+
+public class GeminiSupportChatInput
+{
+    public string UserMessage { get; set; } = string.Empty;
+    public List<GeminiSupportHistoryTurn> History { get; set; } = [];
+    public List<GeminiSupportCourseContextItem> PublishedCourses { get; set; } = [];
+    public int? RequestedByUserId { get; set; }
+}
+
+public class GeminiSupportChatResult
+{
+    public bool Succeeded { get; set; }
+    public string? Reply { get; set; }
+    public List<int> SuggestedCourseIds { get; set; } = [];
+    public bool ShouldEscalateToTicket { get; set; }
+    public string? ErrorMessage { get; set; }
 }

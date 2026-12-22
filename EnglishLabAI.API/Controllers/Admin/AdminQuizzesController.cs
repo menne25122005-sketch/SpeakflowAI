@@ -27,17 +27,19 @@ public class AdminQuizzesController : ControllerBase
     }
 
     [HttpGet]
-    [ProducesResponseType(typeof(List<AdminQuizListItemResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(AdminExamSessionsListResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetQuizzes(
         [FromQuery] int? courseId,
         [FromQuery] int? lessonId,
         [FromQuery] string? status,
+        [FromQuery] string? assessmentType,
+        [FromQuery] string? sessionState,
         [FromQuery] string? search,
         CancellationToken cancellationToken)
     {
-        var items = await _quizService.GetQuizzesForAdminAsync(
-            courseId, lessonId, status, search, cancellationToken);
-        return Ok(items);
+        var response = await _quizService.GetQuizzesForAdminAsync(
+            courseId, lessonId, status, assessmentType, sessionState, search, cancellationToken);
+        return Ok(response);
     }
 
     [HttpGet("{quizId:int}")]
@@ -204,6 +206,136 @@ public class AdminQuizzesController : ControllerBase
         if (!result.Succeeded || result.Data is null)
         {
             return MapError("Không thể gỡ câu hỏi khỏi bài kiểm tra", result);
+        }
+
+        return Ok(result.Data);
+    }
+
+    [HttpPost("{quizId:int}/auto-pick-questions")]
+    [ProducesResponseType(typeof(AdminQuizDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> AutoPickQuestions(
+        int quizId,
+        [FromBody] AdminAutoPickQuestionsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _quizService.AutoPickQuestionsAsync(
+            quizId,
+            request,
+            User.GetRequiredUserId(),
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            return MapError("Không thể bốc đề tự động", result);
+        }
+
+        return Ok(result.Data);
+    }
+
+    [HttpPost("{quizId:int}/clone")]
+    [ProducesResponseType(typeof(AdminQuizDetailResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> CloneQuiz(
+        int quizId,
+        [FromBody] AdminCloneQuizRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _quizService.CloneQuizAsync(
+            quizId,
+            request,
+            User.GetRequiredUserId(),
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            return MapError("Không thể nhân bản đợt đánh giá", result);
+        }
+
+        return CreatedAtAction(nameof(GetQuizDetail), new { quizId = result.Data.QuizId }, result.Data);
+    }
+
+    [HttpGet("{quizId:int}/results")]
+    [ProducesResponseType(typeof(AdminExamSessionResultsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetExamSessionResults(
+        int quizId,
+        [FromQuery] string? status,
+        [FromQuery] string? search,
+        CancellationToken cancellationToken)
+    {
+        var result = await _quizService.GetExamSessionResultsAsync(
+            quizId,
+            status,
+            search,
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            return MapError("Không thể tải kết quả đợt đánh giá", result);
+        }
+
+        return Ok(result.Data);
+    }
+
+    [HttpGet("attempts/{attemptId:int}")]
+    [ProducesResponseType(typeof(QuizAttemptDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetAttemptDetailForAdmin(
+        int attemptId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _quizService.GetAttemptDetailAsync(
+            attemptId,
+            User.GetRequiredUserId(),
+            isAdmin: true,
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            return MapError("Không thể xem chi tiết lượt làm bài", result);
+        }
+
+        return Ok(result.Data);
+    }
+
+    [HttpGet("{quizId:int}/results/export-csv")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ExportResultsCsv(
+        int quizId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _quizService.ExportExamSessionResultsCsvAsync(quizId, cancellationToken);
+        if (!result.Succeeded)
+        {
+            return MapError("Không thể xuất bảng điểm CSV", result);
+        }
+
+        return File(result.Data.Content, "text/csv; charset=utf-8", result.Data.FileName);
+    }
+
+    [HttpPost("{quizId:int}/remind-students")]
+    [ProducesResponseType(typeof(AdminRemindStudentsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RemindStudents(
+        int quizId,
+        [FromBody] AdminRemindStudentsRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _quizService.RemindStudentsAsync(
+            quizId,
+            request ?? new AdminRemindStudentsRequest(),
+            User.GetRequiredUserId(),
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            return MapError("Không thể gửi thông báo nhắc lịch thi", result);
         }
 
         return Ok(result.Data);

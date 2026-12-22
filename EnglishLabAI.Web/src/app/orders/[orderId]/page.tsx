@@ -6,6 +6,7 @@ import QRCode from "qrcode";
 import { useCallback, useEffect, useState } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { useToast } from "@/contexts/ToastContext";
 import { USER_NOTIFICATION_RECEIVED_EVENT } from "@/hooks/useRealtimeNotifications";
 import { formatCurrencyVnd, formatDateTime, parseApiError } from "@/lib/format";
 import { orderService } from "@/services";
@@ -56,20 +57,17 @@ function formatCountdown(secondsLeft: number): string {
 function OrderPaymentContent() {
   const params = useParams<{ orderId: string }>();
   const orderIdNum = Number(params?.orderId);
+  const toast = useToast();
 
   const [order, setOrder] = useState<OrderDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ variant: "success" | "warning" | "info"; text: string } | null>(null);
   const [processingAction, setProcessingAction] = useState<"Success" | "Failed" | "Cancel" | null>(null);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
 
   // Client-side QR image data URL (tránh lỗi SSR)
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
-
-  // Local copy toast
-  const [copyToast, setCopyToast] = useState<string | null>(null);
 
   const reloadOrder = useCallback(async () => {
     if (!orderIdNum || Number.isNaN(orderIdNum)) return;
@@ -178,15 +176,14 @@ function OrderPaymentContent() {
         (detail.orderCode && detail.orderCode === order.orderCode);
       if (matchesOrder && (detail.type === "ENROLLMENT_ACTIVATED" || detail.type === "ORDER_PAID")) {
         void reloadOrder();
-        setNotice({
-          variant: "success",
-          text: "Đơn hàng của bạn vừa được xác nhận thanh toán thành công! Khóa học đã sẵn sàng.",
-        });
+        toast.success(
+          "Đơn hàng của bạn vừa được xác nhận thanh toán thành công! Khóa học đã sẵn sàng.",
+        );
       }
     };
     window.addEventListener(USER_NOTIFICATION_RECEIVED_EVENT, handleRealtime);
     return () => window.removeEventListener(USER_NOTIFICATION_RECEIVED_EVENT, handleRealtime);
-  }, [order, reloadOrder]);
+  }, [order, reloadOrder, toast]);
 
   // Đóng Confirm Dialog bằng phím Esc
   useEffect(() => {
@@ -203,13 +200,9 @@ function OrderPaymentContent() {
   async function handleCopy(label: string, value: string) {
     try {
       await navigator.clipboard.writeText(value);
-      setCopyToast(`Đã sao chép ${label}`);
-      window.setTimeout(() => {
-        setCopyToast((prev) => (prev === `Đã sao chép ${label}` ? null : prev));
-      }, 2400);
+      toast.success(`Đã sao chép ${label}.`);
     } catch {
-      setCopyToast("Trình duyệt không cho phép sao chép tự động.");
-      window.setTimeout(() => setCopyToast(null), 2400);
+      toast.error("Trình duyệt không cho phép sao chép tự động.");
     }
   }
 
@@ -217,25 +210,22 @@ function OrderPaymentContent() {
     if (!order || processingAction !== null) return;
     setProcessingAction(outcome);
     setError(null);
-    setNotice(null);
     try {
       const updated = await orderService.simulatePayment(order.orderId, { outcome });
       setOrder(updated);
       if (outcome === "Success") {
-        setNotice({
-          variant: "success",
-          text: updated.alreadyActivated
+        toast.success(
+          updated.alreadyActivated
             ? "Đơn hàng này đã được xác nhận thanh toán trước đó. Quyền học của bạn đang hoạt động."
             : "Thanh toán thành công! Khóa học đã được kích hoạt trong tài khoản của bạn.",
-        });
+        );
       } else {
-        setNotice({
-          variant: "warning",
-          text: "Giao dịch thử nghiệm thất bại. Hệ thống chưa kích hoạt khóa học — bạn có thể kiểm tra lại thông tin và thử thanh toán lại trên đơn này.",
-        });
+        toast.warning(
+          "Giao dịch thử nghiệm thất bại. Hệ thống chưa kích hoạt khóa học — bạn có thể kiểm tra lại thông tin và thử thanh toán lại trên đơn này.",
+        );
       }
     } catch (err) {
-      setError(parseApiError(err, "Không thể xử lý giao dịch thanh toán thử nghiệm.").message);
+      toast.error(parseApiError(err, "Không thể xử lý giao dịch thanh toán thử nghiệm.").message);
     } finally {
       setProcessingAction(null);
     }
@@ -245,19 +235,17 @@ function OrderPaymentContent() {
     if (!order || processingAction !== null) return;
     setProcessingAction("Cancel");
     setError(null);
-    setNotice(null);
     try {
       const cancelled = await orderService.cancelOrder(order.orderId, {
         reason: "Học viên chủ động hủy đơn hàng",
       });
       setOrder(cancelled);
       setCancelConfirmOpen(false);
-      setNotice({
-        variant: "info",
-        text: `Đã hủy đơn hàng ${cancelled.orderCode}. Bạn có thể quay lại trang khóa học để đặt lại bất cứ lúc nào.`,
-      });
+      toast.info(
+        `Đã hủy đơn hàng ${cancelled.orderCode}. Bạn có thể quay lại trang khóa học để đặt lại bất cứ lúc nào.`,
+      );
     } catch (err) {
-      setError(parseApiError(err, "Không thể hủy đơn hàng này.").message);
+      toast.error(parseApiError(err, "Không thể hủy đơn hàng này.").message);
       setCancelConfirmOpen(false);
     } finally {
       setProcessingAction(null);
@@ -321,13 +309,6 @@ function OrderPaymentContent() {
       </div>
 
       {error && <AlertMessage variant="error" message={error} onClose={() => setError(null)} />}
-      {notice && (
-        <AlertMessage
-          variant={notice.variant}
-          message={notice.text}
-          onClose={() => setNotice(null)}
-        />
-      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* LEFT COLUMN: Order Info & Payment Transactions */}
@@ -788,17 +769,6 @@ function OrderPaymentContent() {
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Copy Toast Feedback */}
-      {copyToast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="liquid-glass-elevated fixed inset-x-4 bottom-4 z-50 rounded-lg border border-emerald-200 px-4 py-3 text-xs font-semibold text-emerald-700 sm:inset-x-auto sm:right-6 sm:bottom-6"
-        >
-          {copyToast}
         </div>
       )}
     </div>

@@ -19,14 +19,46 @@ public class CertificatesController : ControllerBase
 
     [Authorize]
     [HttpGet("my")]
-    [ProducesResponseType(typeof(List<CertificateItemResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(MyCertificatesDashboardResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMyCertificates(CancellationToken cancellationToken)
     {
-        var list = await _certificateService.GetMyCertificatesAsync(
+        var dashboard = await _certificateService.GetMyCertificatesDashboardAsync(
             User.GetRequiredUserId(),
             cancellationToken);
 
-        return Ok(list);
+        return Ok(dashboard);
+    }
+
+    [Authorize]
+    [HttpGet("eligibility/{courseId:int}")]
+    [ProducesResponseType(typeof(StudentCourseCertificateEligibilityResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetCourseEligibility(
+        int courseId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _certificateService.GetCourseEligibilityForStudentAsync(
+            User.GetRequiredUserId(),
+            courseId,
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            var statusCode = result.Status switch
+            {
+                QuizServiceStatus.NotFound => StatusCodes.Status404NotFound,
+                QuizServiceStatus.Forbidden => StatusCodes.Status403Forbidden,
+                _ => StatusCodes.Status400BadRequest
+            };
+
+            return Problem(
+                title: "Không thể kiểm tra điều kiện chứng chỉ",
+                detail: result.ErrorMessage ?? "Yêu cầu không hợp lệ.",
+                statusCode: statusCode);
+        }
+
+        return Ok(result.Data);
     }
 
     [AllowAnonymous]
@@ -57,6 +89,7 @@ public class CertificatesController : ControllerBase
     [Authorize]
     [HttpPost("claim/{courseId:int}")]
     [ProducesResponseType(typeof(ClaimCertificateResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ClaimCertificate(
@@ -78,7 +111,7 @@ public class CertificatesController : ControllerBase
             };
 
             return Problem(
-                title: "Không thể xét cấp chứng chỉ",
+                title: "Chưa đủ điều kiện cấp chứng chỉ",
                 detail: result.ErrorMessage ?? "Yêu cầu không hợp lệ.",
                 statusCode: statusCode);
         }

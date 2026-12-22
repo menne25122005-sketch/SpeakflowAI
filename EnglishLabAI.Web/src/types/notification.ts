@@ -3,7 +3,11 @@ export type AdminNotificationEventType =
   | "ORDER_CREATED"
   | "ORDER_PAID"
   | "CERTIFICATE_ISSUED"
-  | "COURSE_ANNOUNCEMENT";
+  | "COURSE_ANNOUNCEMENT"
+  | "EXAM_REMINDER"
+  | "SUPPORT_TICKET_CREATED"
+  | "SUPPORT_TICKET_REPLIED"
+  | "SUPPORT_TICKET_STATUS_UPDATED";
 
 export interface RealtimeNotificationPayload {
   id: string;

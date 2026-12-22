@@ -8,10 +8,12 @@ public interface IQuizService
     Task<AdminQuizOverviewResponse> GetQuizOverviewForAdminAsync(
         CancellationToken cancellationToken = default);
 
-    Task<List<AdminQuizListItemResponse>> GetQuizzesForAdminAsync(
+    Task<AdminExamSessionsListResponse> GetQuizzesForAdminAsync(
         int? courseId,
         int? lessonId,
         string? status,
+        string? assessmentType,
+        string? sessionState,
         string? search,
         CancellationToken cancellationToken = default);
 
@@ -59,6 +61,34 @@ public interface IQuizService
         int adminId,
         CancellationToken cancellationToken = default);
 
+    Task<QuizServiceResult<AdminQuizDetailResponse>> AutoPickQuestionsAsync(
+        int quizId,
+        AdminAutoPickQuestionsRequest request,
+        int adminId,
+        CancellationToken cancellationToken = default);
+
+    Task<QuizServiceResult<AdminQuizDetailResponse>> CloneQuizAsync(
+        int quizId,
+        AdminCloneQuizRequest? request,
+        int adminId,
+        CancellationToken cancellationToken = default);
+
+    Task<QuizServiceResult<AdminExamSessionResultsResponse>> GetExamSessionResultsAsync(
+        int quizId,
+        string? status,
+        string? search,
+        CancellationToken cancellationToken = default);
+
+    Task<QuizServiceResult<(byte[] Content, string FileName)>> ExportExamSessionResultsCsvAsync(
+        int quizId,
+        CancellationToken cancellationToken = default);
+
+    Task<QuizServiceResult<AdminRemindStudentsResponse>> RemindStudentsAsync(
+        int quizId,
+        AdminRemindStudentsRequest request,
+        int adminId,
+        CancellationToken cancellationToken = default);
+
     // Student - Quiz Taking & Review
     Task<QuizServiceResult<List<StudentCourseQuizItemResponse>>> GetCourseQuizzesForStudentAsync(
         int courseId,
@@ -80,6 +110,18 @@ public interface IQuizService
         CancellationToken cancellationToken = default);
 
     Task<QuizServiceResult<QuizAttemptDetailResponse>> GetAttemptDetailAsync(
+        int attemptId,
+        int userId,
+        bool isAdmin,
+        CancellationToken cancellationToken = default);
+
+    Task<QuizServiceResult<StudentQuizAttemptsOverviewResponse>> GetMyQuizAttemptsAsync(
+        int quizId,
+        int userId,
+        bool isAdmin,
+        CancellationToken cancellationToken = default);
+
+    Task<QuizServiceResult<QuizAttemptDetailResponse>> RetryAttemptAiExplanationAsync(
         int attemptId,
         int userId,
         bool isAdmin,

@@ -15,6 +15,7 @@ export interface CertificateItemResponse {
   revokeReason: string | null;
   certificateTemplateUrl: string | null;
   certificateSignerName: string;
+  verifyUrl?: string;
   platformName: string;
   headingEn?: string;
   headingVi?: string;
@@ -35,7 +36,63 @@ export interface ClaimCertificateResponse {
   minCompletionPercent: number;
   passedRequiredQuizzes: number;
   totalRequiredQuizzes: number;
+  missingRequirements?: string[];
   certificate: CertificateItemResponse | null;
+}
+
+export interface RequiredQuizEligibilityItemResponse {
+  quizId: number;
+  quizTitle: string;
+  passScore: number;
+  bestScorePercent: number | null;
+  isPassed: boolean;
+}
+
+export interface StudentCourseCertificateEligibilityResponse {
+  courseId: number;
+  courseTitle: string;
+  courseSlug: string;
+  courseLevel: string;
+  isCertificateEnabled: boolean;
+  completedLessons: number;
+  totalLessons: number;
+  lessonProgressPercent: number;
+  minCompletionPercent: number;
+  isLessonsCompleted: boolean;
+  requiredQuizzes: RequiredQuizEligibilityItemResponse[];
+  passedQuizzes: number;
+  totalRequiredQuizzes: number;
+  isAllQuizzesPassed: boolean;
+  isEligible: boolean;
+  missingRequirements: string[];
+  existingCertificateCode: string | null;
+  existingCertificateStatus: "Valid" | "Revoked" | string | null;
+  continueLessonId: number | null;
+}
+
+export interface StudentEnrolledCertificateProgressItem {
+  courseId: number;
+  courseTitle: string;
+  courseSlug: string;
+  courseThumbnail: string | null;
+  courseLevel: string;
+  isCertificateEnabled: boolean;
+  completedLessons: number;
+  totalLessons: number;
+  lessonProgressPercent: number;
+  minCompletionPercent: number;
+  passedQuizzes: number;
+  totalRequiredQuizzes: number;
+  isEligible: boolean;
+  missingRequirements: string[];
+}
+
+export interface MyCertificatesDashboardResponse {
+  validCertificateCount: number;
+  eligibleCourseCount: number;
+  inProgressCourseCount: number;
+  certificates: CertificateItemResponse[];
+  enrolledProgress: StudentEnrolledCertificateProgressItem[];
 }
 
 export interface AdminCertificateListResponse {

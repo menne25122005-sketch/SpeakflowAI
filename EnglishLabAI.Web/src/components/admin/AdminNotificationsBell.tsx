@@ -49,6 +49,26 @@ const EVENT_META: Record<
     badgeVariant: "indigo",
     avatarClass: "bg-blue-50 text-blue-700 border-blue-200",
   },
+  EXAM_REMINDER: {
+    label: "Nhắc lịch thi",
+    badgeVariant: "amber",
+    avatarClass: "bg-amber-100 text-amber-800 border-amber-200",
+  },
+  SUPPORT_TICKET_CREATED: {
+    label: "Phiếu hỗ trợ mới",
+    badgeVariant: "amber",
+    avatarClass: "bg-amber-100 text-amber-800 border-amber-200",
+  },
+  SUPPORT_TICKET_REPLIED: {
+    label: "Phản hồi hỗ trợ",
+    badgeVariant: "indigo",
+    avatarClass: "bg-blue-50 text-blue-700 border-blue-200",
+  },
+  SUPPORT_TICKET_STATUS_UPDATED: {
+    label: "Cập nhật hỗ trợ",
+    badgeVariant: "emerald",
+    avatarClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
 };
 
 function getInitials(name: string): string {
@@ -600,6 +620,7 @@ export function AdminNotificationsBell() {
                     <option value="ORDER_CREATED">Chờ thanh toán</option>
                     <option value="ORDER_PAID">Đã thanh toán</option>
                     <option value="CERTIFICATE_ISSUED">Cấp chứng chỉ</option>
+                    <option value="SUPPORT_TICKET_CREATED">Phiếu hỗ trợ mới</option>
                   </select>
                 </div>
               </div>

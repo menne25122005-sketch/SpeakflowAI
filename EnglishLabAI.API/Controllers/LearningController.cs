@@ -35,33 +35,24 @@ public class LearningController : ControllerBase
     [ProducesResponseType(typeof(LearnLessonResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> WatchLesson(
+    public Task<IActionResult> WatchLesson(
         int lessonId,
         CancellationToken cancellationToken)
     {
-        var result = await _learningService.GetLessonForLearningAsync(
-            lessonId,
-            User.TryGetUserId(),
-            User.IsInRole("Admin"),
-            cancellationToken);
+        return WatchLessonInternalAsync(null, lessonId, cancellationToken);
+    }
 
-        if (result.Status == LessonAccessStatus.NotFound)
-        {
-            return Problem(
-                title: "Không tìm thấy bài học",
-                detail: result.ErrorMessage ?? "Bài học không tồn tại.",
-                statusCode: StatusCodes.Status404NotFound);
-        }
-
-        if (result.Status == LessonAccessStatus.Forbidden)
-        {
-            return Problem(
-                title: "Không có quyền truy cập bài học",
-                detail: result.ErrorMessage ?? "Bạn cần đăng ký khóa học để xem bài học này.",
-                statusCode: StatusCodes.Status403Forbidden);
-        }
-
-        return Ok(result.Lesson);
+    [AllowAnonymous]
+    [HttpGet("courses/{courseId:int}/lessons/{lessonId:int}")]
+    [ProducesResponseType(typeof(LearnLessonResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public Task<IActionResult> WatchCourseLesson(
+        int courseId,
+        int lessonId,
+        CancellationToken cancellationToken)
+    {
+        return WatchLessonInternalAsync(courseId, lessonId, cancellationToken);
     }
 
     [Authorize]
@@ -100,14 +91,54 @@ public class LearningController : ControllerBase
 
     [Authorize]
     [HttpGet("history")]
-    [ProducesResponseType(typeof(List<LearningHistoryItemResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(LearningHistoryPageResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> GetHistory(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetHistory(
+        [FromQuery] int? courseId = null,
+        [FromQuery] string? status = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
     {
         var history = await _learningService.GetLearningHistoryAsync(
             User.GetRequiredUserId(),
+            courseId,
+            status,
+            page,
+            pageSize,
             cancellationToken);
 
         return Ok(history);
+    }
+
+    private async Task<IActionResult> WatchLessonInternalAsync(
+        int? expectedCourseId,
+        int lessonId,
+        CancellationToken cancellationToken)
+    {
+        var result = await _learningService.GetLessonForLearningAsync(
+            lessonId,
+            User.TryGetUserId(),
+            User.IsInRole("Admin"),
+            expectedCourseId,
+            cancellationToken);
+
+        if (result.Status == LessonAccessStatus.NotFound)
+        {
+            return Problem(
+                title: "Không tìm thấy bài học",
+                detail: result.ErrorMessage ?? "Bài học không tồn tại.",
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        if (result.Status == LessonAccessStatus.Forbidden)
+        {
+            return Problem(
+                title: "Không có quyền truy cập bài học",
+                detail: result.ErrorMessage ?? "Bạn cần đăng ký khóa học để xem bài học này.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        return Ok(result.Lesson);
     }
 }

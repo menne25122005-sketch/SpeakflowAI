@@ -32,6 +32,7 @@ export interface CertificateSheetProps {
   completionText?: string | null;
   signerName?: string | null;
   signerTitle?: string | null;
+  verifyUrl?: string | null;
   showQrCode?: boolean;
   compact?: boolean;
 }
@@ -75,6 +76,7 @@ export function CertificateSheet({
   completionText,
   signerName,
   signerTitle,
+  verifyUrl: verifyUrlProp,
   showQrCode = true,
   compact = false,
 }: CertificateSheetProps) {
@@ -174,7 +176,14 @@ export function CertificateSheet({
     }
 
     let active = true;
-    const nextVerifyUrl = getCertificateVerifyUrl(certificateCode || "PREVIEW");
+    const isOnThisCertificatePage =
+      typeof window !== "undefined" &&
+      Boolean(certificateCode) &&
+      window.location.pathname.toLowerCase().includes(`/certificates/${encodeURIComponent(certificateCode).toLowerCase()}`);
+
+    const nextVerifyUrl = isOnThisCertificatePage
+      ? window.location.href
+      : verifyUrlProp?.trim() || getCertificateVerifyUrl(certificateCode || "PREVIEW");
 
     QRCode.toString(nextVerifyUrl, {
       type: "svg",
@@ -202,12 +211,12 @@ export function CertificateSheet({
     return () => {
       active = false;
     };
-  }, [certificateCode, showQrCode]);
+  }, [certificateCode, verifyUrlProp, showQrCode]);
 
   return (
     <div
-      className={`relative mx-auto w-full overflow-hidden rounded-lg border-2 border-blue-800 bg-white text-slate-900 shadow-sm print:aspect-auto print:h-[188mm] print:w-full print:rounded-none print:border-blue-800 print:shadow-none ${
-        compact ? "sm:aspect-[297/210]" : "sm:aspect-[297/210] max-w-[1040px]"
+      className={`certificate-print-sheet relative mx-auto w-full overflow-hidden rounded-lg border-2 border-blue-800 bg-white text-slate-900 shadow-sm print:aspect-auto print:h-[210mm] print:w-[297mm] print:rounded-none print:border-4 print:border-blue-800 print:shadow-none ${
+        compact ? "sm:aspect-[297/210]" : "max-w-[1040px] sm:aspect-[297/210]"
       }`}
     >
       {/* Ảnh nền phôi chứng chỉ tùy chỉnh của khóa học (nếu Admin tải lên) */}
@@ -273,11 +282,11 @@ export function CertificateSheet({
             >
               <div className="rotate-[-16deg] rounded-md border-4 border-red-600/80 bg-white/90 px-6 py-2 text-center">
                 <p
-                  className={`font-heading font-extrabold uppercase tracking-[0.18em] text-red-600 ${
-                    compact ? "text-sm sm:text-base" : "text-2xl sm:text-3xl"
+                  className={`font-heading font-extrabold uppercase tracking-[0.16em] text-red-600 ${
+                    compact ? "text-xs sm:text-sm" : "text-xl sm:text-3xl"
                   }`}
                 >
-                  ĐÃ THU HỒI HIỆU LỰC
+                  ĐÃ THU HỒI / REVOKED
                 </p>
                 {revokeReason && (
                   <p

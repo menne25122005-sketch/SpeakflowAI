@@ -176,6 +176,10 @@ export interface AdminBulkAssignQuestionsResponse {
 // ADMIN QUIZZES
 // =========================================================================
 
+export type ExamAssessmentType = "Placement" | "Midterm" | "Final" | "Practice" | string;
+export type ExamResultDisplayPolicy = "FullWithAI" | "ScoreAndAnswers" | "ScoreOnly" | string;
+export type ExamSessionState = "Draft" | "Upcoming" | "Open" | "Closed" | string;
+
 export interface AdminQuizListItemResponse {
   quizId: number;
   courseId: number;
@@ -192,8 +196,33 @@ export interface AdminQuizListItemResponse {
   questionCount: number;
   totalScore: number;
   attemptCount: number;
+  participatedStudentCount: number;
+  passedStudentCount: number;
+  passRatePercent: number;
+  averageScorePercent: number | null;
+  assessmentType: ExamAssessmentType;
+  openAt: string | null;
+  closeAt: string | null;
+  maxAttempts: number;
+  shuffleQuestions: boolean;
+  resultDisplayPolicy: ExamResultDisplayPolicy;
+  sessionState: ExamSessionState;
   createdAt: string;
   updatedAt: string | null;
+}
+
+export interface AdminExamSessionsKpiResponse {
+  totalSessions: number;
+  openCount: number;
+  upcomingCount: number;
+  closedCount: number;
+  draftCount: number;
+  totalAttempts: number;
+}
+
+export interface AdminExamSessionsListResponse {
+  kpi: AdminExamSessionsKpiResponse;
+  items: AdminQuizListItemResponse[];
 }
 
 export interface AdminQuizQuestionItemResponse {
@@ -223,6 +252,93 @@ export interface AdminUpsertQuizRequest {
   isRequiredForCertificate: boolean;
   showAnswersAfterSubmit: boolean;
   status: string;
+  assessmentType?: ExamAssessmentType;
+  openAt?: string | null;
+  closeAt?: string | null;
+  maxAttempts?: number;
+  shuffleQuestions?: boolean;
+  resultDisplayPolicy?: ExamResultDisplayPolicy;
+}
+
+export interface AdminAutoPickQuestionsRequest {
+  courseId?: number | null;
+  vocabularyCount: number;
+  grammarCount: number;
+  readingCount: number;
+  replaceExisting: boolean;
+}
+
+export interface AdminCloneQuizRequest {
+  title?: string | null;
+  openAt?: string | null;
+  closeAt?: string | null;
+}
+
+export interface AdminExamSessionParticipantItem {
+  userId: number;
+  studentName: string;
+  studentEmail: string;
+  attemptsUsed: number;
+  bestScorePercent: number;
+  latestAttemptId: number;
+  latestSubmittedAt: string | null;
+  isPassed: boolean;
+}
+
+export interface AdminExamSessionNonParticipantItem {
+  userId: number;
+  studentName: string;
+  studentEmail: string;
+  enrolledAt: string;
+}
+
+export interface AdminExamSessionHardestQuestionItem {
+  questionId: number;
+  content: string;
+  topic: string;
+  totalAnswered: number;
+  wrongCount: number;
+  wrongRatePercent: number;
+}
+
+export interface AdminExamSessionResultsResponse {
+  quizId: number;
+  courseId: number;
+  courseTitle: string;
+  title: string;
+  assessmentType: ExamAssessmentType;
+  sessionState: ExamSessionState;
+  openAt: string | null;
+  closeAt: string | null;
+  durationMinutes: number | null;
+  passScore: number;
+  maxAttempts: number;
+  isRequiredForCertificate: boolean;
+  resultDisplayPolicy: ExamResultDisplayPolicy;
+  participatedCount: number;
+  enrolledCount: number;
+  notParticipatedCount: number;
+  totalAttempts: number;
+  passedStudentCount: number;
+  passRatePercent: number;
+  averageScorePercent: number;
+  highestScorePercent: number | null;
+  lowestScorePercent: number | null;
+  participants: AdminExamSessionParticipantItem[];
+  nonParticipants: AdminExamSessionNonParticipantItem[];
+  hardestQuestions: AdminExamSessionHardestQuestionItem[];
+}
+
+export interface AdminRemindStudentsRequest {
+  userIds?: number[];
+  customMessage?: string | null;
+}
+
+export interface AdminRemindStudentsResponse {
+  targetCount: number;
+  emailSentCount: number;
+  realtimeSentCount: number;
+  message: string;
 }
 
 export interface AdminQuizQuestionAssignmentItem {
@@ -256,12 +372,24 @@ export interface StudentCourseQuizItemResponse {
   latestAttemptId: number | null;
   latestSubmittedAt: string | null;
   inProgressAttemptId: number | null;
+  assessmentType: ExamAssessmentType;
+  openAt: string | null;
+  closeAt: string | null;
+  sessionState: ExamSessionState;
+  maxAttempts: number;
+  attemptsUsed: number;
+  remainingAttempts: number | null;
+  shuffleQuestions: boolean;
+  resultDisplayPolicy: ExamResultDisplayPolicy;
+  canStart: boolean;
+  blockReason: string | null;
 }
 
 export interface StartQuizQuestionItemResponse {
   questionId: number;
   sortOrder: number;
   score: number;
+  topic: string;
   content: string;
   options: Record<string, string>;
   selectedAnswer: string | null;
@@ -271,14 +399,60 @@ export interface StartQuizAttemptResponse {
   attemptId: number;
   quizId: number;
   courseId: number;
+  lessonId: number | null;
   courseTitle: string;
   quizTitle: string;
   description: string | null;
   durationMinutes: number | null;
   passScore: number;
+  totalQuestions: number;
   startedAt: string;
   expiresAt: string | null;
   questions: StartQuizQuestionItemResponse[];
+}
+
+export interface StudentQuizAttemptSummaryItemResponse {
+  attemptId: number;
+  startedAt: string;
+  submittedAt: string | null;
+  score: number;
+  maxScore: number;
+  scorePercent: number;
+  isPassed: boolean;
+  resultStatus: "Passed" | "Failed" | string;
+  correctCount: number;
+  totalQuestions: number;
+  wrongCount: number;
+  hasMissingAiExplanations: boolean;
+}
+
+export interface StudentQuizAttemptsOverviewResponse {
+  quizId: number;
+  courseId: number;
+  courseTitle: string;
+  lessonId: number | null;
+  lessonTitle: string | null;
+  title: string;
+  description: string | null;
+  durationMinutes: number | null;
+  passScore: number;
+  totalQuestions: number;
+  isRequiredForCertificate: boolean;
+  bestScorePercent: number | null;
+  hasPassed: boolean;
+  courseCertificateCode: string | null;
+  assessmentType: ExamAssessmentType;
+  openAt: string | null;
+  closeAt: string | null;
+  sessionState: ExamSessionState;
+  maxAttempts: number;
+  attemptsUsed: number;
+  remainingAttempts: number | null;
+  shuffleQuestions: boolean;
+  resultDisplayPolicy: ExamResultDisplayPolicy;
+  canStart: boolean;
+  blockReason: string | null;
+  attempts: StudentQuizAttemptSummaryItemResponse[];
 }
 
 export interface SubmitQuizAnswerItemRequest {
@@ -311,23 +485,30 @@ export interface QuizAttemptDetailResponse {
   attemptId: number;
   quizId: number;
   courseId: number;
+  lessonId: number | null;
   courseTitle: string;
   quizTitle: string;
   durationMinutes: number | null;
   passScore: number;
   showAnswersAfterSubmit: boolean;
+  resultDisplayPolicy: ExamResultDisplayPolicy;
   status: string;
   startedAt: string;
   submittedAt: string | null;
   totalScore: number;
   maxScore: number;
   scorePercent: number;
+  isPassed: boolean;
   resultStatus: "Passed" | "Failed" | string;
   correctCount: number;
   wrongCount: number;
+  unansweredCount: number;
   totalQuestions: number;
   aiExplanationSummaryStatus: string;
+  hasMissingAiExplanations: boolean;
   aiNotice: string | null;
+  courseCertificateCode: string | null;
+  newlyIssuedCertificateCode: string | null;
   answers: AttemptAnswerDetailResponse[];
 }
 
@@ -395,4 +576,170 @@ export interface AdminQuizOverviewResponse {
   averageScorePercent: number;
   courses: AdminQuizCourseSummaryItem[];
   recentSubmissions: AdminRecentQuizAttemptItem[];
+}
+
+// =========================================================================
+// STUDENT EXAM HUB & STATELESS PRACTICE (/my-exams, /my-exams/practice)
+// =========================================================================
+
+export interface StudentExamCourseItemResponse {
+  courseId: number;
+  courseTitle: string;
+  courseSlug: string;
+  courseLevel: string;
+  openExamCount: number;
+  upcomingExamCount: number;
+  requiredPassedCount: number;
+  requiredTotalCount: number;
+  practiceQuizCount: number;
+  unresolvedWrongQuestionCount: number;
+}
+
+export interface StudentExamHubSummaryResponse {
+  openSessionsCount: number;
+  requiredPassedCount: number;
+  requiredTotalCount: number;
+  averageBestScorePercent: number | null;
+  totalSubmittedAttempts: number;
+  unresolvedWrongQuestionCount: number;
+}
+
+export interface StudentExamSessionItemResponse {
+  quizId: number;
+  courseId: number;
+  lessonId: number | null;
+  lessonTitle: string | null;
+  title: string;
+  description: string | null;
+  assessmentType: ExamAssessmentType;
+  sessionState: ExamSessionState;
+  openAt: string | null;
+  closeAt: string | null;
+  durationMinutes: number | null;
+  questionCount: number;
+  passScore: number;
+  maxAttempts: number;
+  attemptsUsed: number;
+  remainingAttempts: number | null;
+  isRequiredForCertificate: boolean;
+  resultDisplayPolicy: ExamResultDisplayPolicy;
+  bestScorePercent: number | null;
+  isPassed: boolean;
+  latestAttemptId: number | null;
+  latestSubmittedAt: string | null;
+  canStart: boolean;
+  blockReason: string | null;
+}
+
+export interface StudentExamTopicAvailabilityResponse {
+  allCount: number;
+  vocabularyCount: number;
+  grammarCount: number;
+  readingCount: number;
+}
+
+export interface StudentCourseExamHubResponse {
+  courseId: number;
+  courseTitle: string;
+  courseSlug: string;
+  courseLevel: string;
+  summary: StudentExamHubSummaryResponse;
+  officialSessions: StudentExamSessionItemResponse[];
+  practiceQuizzes: StudentExamSessionItemResponse[];
+  topicAvailability: StudentExamTopicAvailabilityResponse;
+}
+
+export interface StudentCourseAttemptHistoryItemResponse {
+  attemptId: number;
+  quizId: number;
+  quizTitle: string;
+  assessmentType: ExamAssessmentType;
+  score: number;
+  maxScore: number;
+  scorePercent: number;
+  isPassed: boolean;
+  correctCount: number;
+  totalQuestions: number;
+  wrongCount: number;
+  submittedAt: string | null;
+  resultDisplayPolicy: ExamResultDisplayPolicy;
+  hasMissingAiExplanations: boolean;
+}
+
+export type PracticeMode = "Topic" | "WrongQuestions";
+export type PracticeTopic = "All" | "Vocabulary" | "Grammar" | "Reading";
+
+export interface GeneratePracticeRequest {
+  mode: PracticeMode;
+  topic?: PracticeTopic;
+  count: number;
+}
+
+export interface PracticeQuestionItemResponse {
+  questionId: number;
+  sortOrder: number;
+  content: string;
+  topic: string;
+  options: Record<string, string>;
+}
+
+export interface GeneratePracticeResponse {
+  courseId: number;
+  courseTitle: string;
+  mode: PracticeMode | string;
+  topic: PracticeTopic | string;
+  requestedCount: number;
+  totalQuestions: number;
+  questions: PracticeQuestionItemResponse[];
+}
+
+export interface PracticeAnswerSubmitItem {
+  questionId: number;
+  selectedAnswer?: string | null;
+}
+
+export interface SubmitPracticeRequest {
+  mode: PracticeMode | string;
+  topic?: PracticeTopic | string;
+  answers: PracticeAnswerSubmitItem[];
+  requestAiExplanation: boolean;
+}
+
+export interface PracticeResultItemResponse {
+  questionId: number;
+  sortOrder: number;
+  content: string;
+  topic: string;
+  options: Record<string, string>;
+  selectedAnswer: string | null;
+  correctAnswer: string;
+  isCorrect: boolean;
+  officialExplanation: string | null;
+  aiExplanation: string | null;
+  aiExplanationStatus: string;
+}
+
+export interface SubmitPracticeResponse {
+  courseId: number;
+  courseTitle: string;
+  mode: string;
+  topic: string;
+  totalQuestions: number;
+  correctCount: number;
+  wrongCount: number;
+  unansweredCount: number;
+  scorePercent: number;
+  aiExplanationStatus: string;
+  aiNotice: string | null;
+  items: PracticeResultItemResponse[];
+}
+
+export interface ExplainPracticeWrongRequest {
+  wrongAnswers: PracticeAnswerSubmitItem[];
+}
+
+export interface ExplainPracticeWrongResponse {
+  aiExplanationStatus: string;
+  aiNotice: string | null;
+  explanationsByQuestionId: Record<number, string>;
 }

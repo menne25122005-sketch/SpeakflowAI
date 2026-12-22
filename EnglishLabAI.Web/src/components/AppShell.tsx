@@ -7,6 +7,7 @@ import { Footer } from "./Footer";
 import { MascotPreloader } from "./MascotPreloader";
 import { Navbar } from "./Navbar";
 import { StudentRealtimeToaster } from "./StudentRealtimeToaster";
+import { AiAssistantWidget } from "./support/AiAssistantWidget";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -19,6 +20,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     pathname.startsWith("/forgot-password");
 
   useEffect(() => {
+    window.scrollTo({ top: 0, left: 0 });
     scrollContainerRef.current?.scrollTo({ top: 0 });
   }, [pathname]);
 
@@ -40,7 +42,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div
-      className={`flex h-dvh flex-col overflow-hidden print:h-auto print:overflow-visible ${
+      className={`fixed inset-0 flex flex-col overflow-clip print:static print:h-auto print:overflow-visible ${
         isAuthRoute ? "bg-auth-canvas" : "bg-student-canvas"
       }`}
     >
@@ -64,6 +66,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       {!isAuthRoute && <StudentRealtimeToaster />}
+      {!isAuthRoute && <AiAssistantWidget />}
 
       {isLoading && (
         <MascotPreloader
