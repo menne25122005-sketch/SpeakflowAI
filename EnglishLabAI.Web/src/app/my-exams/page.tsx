@@ -11,12 +11,20 @@ import {
 } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { AppSelect } from "@/components/ui/AppSelect";
 import { useAuth } from "@/hooks/useAuth";
 import {
   formatAttemptsSummary,
   getAssessmentTypeMeta,
   getSessionStateMeta,
 } from "@/lib/examSession";
+import {
+  formatScoreValue,
+  formatThresholdRuleSummary,
+  getFormattedEvaluationScore,
+  getGradeBadgeClassName,
+  getShortGradeBadgeLabel,
+} from "@/lib/evaluation";
 import { formatDateTime, parseApiError } from "@/lib/format";
 import { ApiError, quizService } from "@/services";
 import type {
@@ -361,6 +369,15 @@ function MyExamsContent() {
             >
               {stateMeta.label}
             </span>
+            {session.sectionTitle ? (
+              <span className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                Chương: {session.sectionTitle}
+              </span>
+            ) : (session.sourceSectionIds?.length ?? 0) > 0 ? (
+              <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                Tổng hợp {session.sourceSectionIds!.length} chương
+              </span>
+            ) : null}
             {session.isRequiredForCertificate && (
               <span className="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-amber-800">
                 Bắt buộc xét chứng chỉ
@@ -584,6 +601,107 @@ function MyExamsContent() {
               </p>
             </div>
           </section>
+
+          {/* Academic Evaluation & Graduation Standing (Flat 4-Column Strip — 0 Nested Cards) */}
+          {hub.evaluation && (
+            <section
+              aria-label="Đánh giá quá trình học tập và xếp loại tốt nghiệp"
+              className="liquid-glass overflow-hidden rounded-lg"
+            >
+              <div className="flex flex-col gap-2 border-b border-slate-200/75 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <div>
+                  <h2 className="font-heading text-sm font-semibold text-slate-900 sm:text-base">
+                    Đánh giá quá trình học tập &amp; Xếp loại tốt nghiệp
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                    {formatThresholdRuleSummary(hub.evaluation)}
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex self-start rounded border px-2.5 py-1 text-xs font-semibold sm:self-center ${getGradeBadgeClassName(
+                    hub.evaluation.gradeLetter,
+                    hub.evaluation.isGraduated,
+                  )}`}
+                >
+                  {hub.evaluation.isGraduated
+                    ? `Đã tốt nghiệp · ${hub.evaluation.gradeDisplay}`
+                    : `${hub.evaluation.graduationStatusLabel} · ${getShortGradeBadgeLabel(hub.evaluation)}`}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 divide-y divide-slate-200/75 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+                <div className="px-4 py-3.5 sm:px-5">
+                  <p className="text-xs font-medium text-slate-600">
+                    Điểm tổng kết ({hub.evaluation.gradingScaleLabel})
+                  </p>
+                  <p className="mt-1 font-heading text-2xl font-bold text-blue-700 tabular-nums">
+                    {getFormattedEvaluationScore(hub.evaluation)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-600">
+                    {hub.evaluation.isGraduated
+                      ? "Đủ điều kiện tốt nghiệp & cấp chứng chỉ"
+                      : "Điểm tạm tính theo tiến độ hiện tại"}
+                  </p>
+                </div>
+
+                <div className="px-4 py-3.5 sm:px-5">
+                  <p className="text-xs font-medium text-slate-600 tabular-nums">
+                    Tiến độ bài học ({hub.evaluation.effectiveProgressWeight}%)
+                  </p>
+                  <p className="mt-1 font-heading text-xl font-bold text-slate-900 tabular-nums">
+                    {formatScoreValue(hub.evaluation.lessonProgressPercent)}%
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-600 tabular-nums">
+                    {hub.evaluation.completedLessons}/{hub.evaluation.totalLessons} bài (yêu cầu ≥{" "}
+                    {hub.evaluation.minCompletionPercent}%)
+                  </p>
+                </div>
+
+                <div className="px-4 py-3.5 sm:px-5">
+                  <p className="text-xs font-medium text-slate-600 tabular-nums">
+                    Thi quá trình ({hub.evaluation.effectiveProcessWeight}%)
+                  </p>
+                  <p className="mt-1 font-heading text-xl font-bold text-slate-900 tabular-nums">
+                    {hub.evaluation.processExamCount > 0
+                      ? `${formatScoreValue(hub.evaluation.processExamAverageScore)}/100`
+                      : "Không có"}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-600 tabular-nums">
+                    {hub.evaluation.processExamCount > 0
+                      ? `Đã thi ${hub.evaluation.processExamCompletedCount}/${hub.evaluation.processExamCount} đợt`
+                      : "Trọng số tự quy đổi sang phần còn lại"}
+                  </p>
+                </div>
+
+                <div className="px-4 py-3.5 sm:px-5">
+                  <p className="text-xs font-medium text-slate-600 tabular-nums">
+                    Thi cuối khóa ({hub.evaluation.effectiveFinalWeight}%)
+                  </p>
+                  <p className="mt-1 font-heading text-xl font-bold text-slate-900 tabular-nums">
+                    {hub.evaluation.finalExamCount > 0
+                      ? `${formatScoreValue(hub.evaluation.finalExamScore)}/100`
+                      : "Không có"}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-600 tabular-nums">
+                    {hub.evaluation.finalExamCount > 0
+                      ? `Đã thi ${hub.evaluation.finalExamCompletedCount}/${hub.evaluation.finalExamCount} đợt`
+                      : "Trọng số tự quy đổi sang phần còn lại"}
+                  </p>
+                </div>
+              </div>
+
+              {!hub.evaluation.isGraduated && hub.evaluation.missingRequirements.length > 0 && (
+                <div className="border-t border-slate-200/75 bg-amber-50/60 px-4 py-3 text-xs text-amber-900 sm:px-5">
+                  <p className="font-semibold">Điều kiện còn thiếu để xét tốt nghiệp:</p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                    {hub.evaluation.missingRequirements.map((req, idx) => (
+                      <li key={idx}>{req}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          )}
 
           {/* 3-Tab Switcher */}
           <div
@@ -932,11 +1050,10 @@ function MyExamsContent() {
               {/* Filter Bar */}
               <div className="liquid-glass grid grid-cols-1 gap-3 rounded-lg p-4 sm:grid-cols-12">
                 <div className="sm:col-span-6">
-                  <select
+                  <AppSelect
                     aria-label="Lọc theo đợt thi"
                     value={historyQuizFilter}
                     onChange={(e) => setHistoryQuizFilter(e.target.value)}
-                    className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
                   >
                     <option value="">Tất cả đợt thi / bài kiểm tra</option>
                     {allCourseQuizzesForHistoryFilter.map((q) => (
@@ -944,20 +1061,19 @@ function MyExamsContent() {
                         {q.title}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </div>
 
                 <div className="sm:col-span-4">
-                  <select
+                  <AppSelect
                     aria-label="Lọc theo kết quả"
                     value={historyStatusFilter}
                     onChange={(e) => setHistoryStatusFilter(e.target.value)}
-                    className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
                   >
                     <option value="">Tất cả trạng thái</option>
                     <option value="Passed">Đạt</option>
                     <option value="Failed">Chưa đạt</option>
-                  </select>
+                  </AppSelect>
                 </div>
 
                 <div className="sm:col-span-2">

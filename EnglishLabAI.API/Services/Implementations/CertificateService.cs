@@ -5,6 +5,7 @@ using System.Text.Json;
 using EnglishLabAI.Common;
 using EnglishLabAI.Data;
 using EnglishLabAI.DTOs.Certificates;
+using EnglishLabAI.DTOs.Evaluation;
 using EnglishLabAI.DTOs.Notifications;
 using EnglishLabAI.Entities;
 using EnglishLabAI.Options;
@@ -24,8 +25,11 @@ public class CertificateService : ICertificateService
     private readonly ITransactionExecutor _transactionExecutor;
     private readonly IAuditLogService _auditLogService;
     private readonly ICertificateTemplateStore _certificateTemplateStore;
+    private readonly ICertificateNumberStore _certificateNumberStore;
     private readonly IEmailService _emailService;
     private readonly IRealtimeNotificationService _realtimeNotificationService;
+    private readonly IAcademicEvaluationService _academicEvaluationService;
+    private readonly ICourseGradingConfigStore _gradingConfigStore;
     private readonly EmailSettings _emailSettings;
     private readonly ILogger<CertificateService> _logger;
 
@@ -34,8 +38,11 @@ public class CertificateService : ICertificateService
         ITransactionExecutor transactionExecutor,
         IAuditLogService auditLogService,
         ICertificateTemplateStore certificateTemplateStore,
+        ICertificateNumberStore certificateNumberStore,
         IEmailService emailService,
         IRealtimeNotificationService realtimeNotificationService,
+        IAcademicEvaluationService academicEvaluationService,
+        ICourseGradingConfigStore gradingConfigStore,
         IOptions<EmailSettings> emailSettings,
         ILogger<CertificateService> logger)
     {
@@ -43,8 +50,11 @@ public class CertificateService : ICertificateService
         _transactionExecutor = transactionExecutor;
         _auditLogService = auditLogService;
         _certificateTemplateStore = certificateTemplateStore;
+        _certificateNumberStore = certificateNumberStore;
         _emailService = emailService;
         _realtimeNotificationService = realtimeNotificationService;
+        _academicEvaluationService = academicEvaluationService;
+        _gradingConfigStore = gradingConfigStore;
         _emailSettings = emailSettings.Value;
         _logger = logger;
     }
@@ -57,6 +67,7 @@ public class CertificateService : ICertificateService
             .AsNoTracking()
             .Include(c => c.User)
             .Include(c => c.Course)
+                .ThenInclude(course => course.ProgramDetail)
             .Where(c => c.UserId == userId)
             .OrderByDescending(c => c.IssuedAt)
             .ThenByDescending(c => c.CertificateId)
@@ -68,13 +79,21 @@ public class CertificateService : ICertificateService
         var templatesByCourse = await _certificateTemplateStore.GetForCoursesAsync(
             items.Select(i => i.CourseId),
             cancellationToken);
+        var numbersByCertId = await ResolveCertificateNumbersAsync(
+            items.Select(i => i.CertificateId),
+            cancellationToken);
+        var evaluationsByPair = await _academicEvaluationService.EvaluateForPairsAsync(
+            items.Select(i => (i.UserId, i.CourseId)),
+            cancellationToken);
 
         return items
             .Select(c => MapCertificate(
                 c,
                 includeEmail: true,
                 durationsByCourse.GetValueOrDefault(c.CourseId),
-                templatesByCourse.GetValueOrDefault(c.CourseId)))
+                templatesByCourse.GetValueOrDefault(c.CourseId),
+                numbersByCertId.GetValueOrDefault(c.CertificateId),
+                evaluationsByPair.GetValueOrDefault((c.UserId, c.CourseId))))
             .ToList();
     }
 
@@ -101,6 +120,10 @@ public class CertificateService : ICertificateService
         if (activeEnrollments.Count > 0)
         {
             var courseIds = activeEnrollments.Select(e => e.CourseId).Distinct().ToList();
+            var evaluationsByCourse = await _academicEvaluationService.EvaluateForStudentCoursesAsync(
+                userId,
+                courseIds,
+                cancellationToken);
 
             var progresses = await _dbContext.LearningProgresses
                 .AsNoTracking()
@@ -209,7 +232,8 @@ public class CertificateService : ICertificateService
                     PassedQuizzes = passedQuizzes,
                     TotalRequiredQuizzes = totalRequiredQuizzes,
                     IsEligible = course.CertificateEnabled && isLessonsCompleted && isAllQuizzesPassed,
-                    MissingRequirements = missing
+                    MissingRequirements = missing,
+                    Evaluation = evaluationsByCourse.GetValueOrDefault(course.CourseId)
                 });
             }
         }
@@ -335,6 +359,8 @@ public class CertificateService : ICertificateService
             totalRequiredQuizzes,
             isAllQuizzesPassed);
 
+        var evaluation = await _academicEvaluationService.EvaluateSingleAsync(userId, courseId, cancellationToken);
+
         return QuizServiceResult<StudentCourseCertificateEligibilityResponse>.Ok(new StudentCourseCertificateEligibilityResponse
         {
             CourseId = course.CourseId,
@@ -355,7 +381,8 @@ public class CertificateService : ICertificateService
             MissingRequirements = missing,
             ExistingCertificateCode = existingCert?.CertificateCode,
             ExistingCertificateStatus = existingCert?.Status,
-            ContinueLessonId = continueLessonId
+            ContinueLessonId = continueLessonId,
+            Evaluation = evaluation
         });
     }
 
@@ -383,7 +410,9 @@ public class CertificateService : ICertificateService
 
         var durations = await GetTotalDurationByCourseIdsAsync([entity.CourseId], cancellationToken);
         var template = await _certificateTemplateStore.GetForCourseAsync(entity.CourseId, cancellationToken);
-        return MapCertificate(entity, includeEmail, durations.GetValueOrDefault(entity.CourseId), template);
+        var numberRecord = await ResolveSingleCertificateNumberAsync(entity.CertificateId, cancellationToken);
+        var evaluation = await _academicEvaluationService.EvaluateSingleAsync(entity.UserId, entity.CourseId, cancellationToken);
+        return MapCertificate(entity, includeEmail, durations.GetValueOrDefault(entity.CourseId), template, numberRecord, evaluation);
     }
 
     public async Task<QuizServiceResult<ClaimCertificateResponse>> EvaluateAndClaimCertificateAsync(
@@ -438,6 +467,8 @@ public class CertificateService : ICertificateService
         {
             var durations = await GetTotalDurationByCourseIdsAsync([courseId], cancellationToken);
             var existingTemplate = await _certificateTemplateStore.GetForCourseAsync(courseId, cancellationToken);
+            var existingNumber = await ResolveSingleCertificateNumberAsync(existingCert.CertificateId, cancellationToken);
+            var existingEval = await _academicEvaluationService.EvaluateSingleAsync(existingCert.UserId, existingCert.CourseId, cancellationToken);
             return QuizServiceResult<ClaimCertificateResponse>.Ok(new ClaimCertificateResponse
             {
                 Issued = true,
@@ -449,7 +480,7 @@ public class CertificateService : ICertificateService
                 MinCompletionPercent = minPercent,
                 PassedRequiredQuizzes = passedQuizzes,
                 TotalRequiredQuizzes = totalRequiredQuizzes,
-                Certificate = MapCertificate(existingCert, includeEmail: true, durations.GetValueOrDefault(courseId), existingTemplate)
+                Certificate = MapCertificate(existingCert, includeEmail: true, durations.GetValueOrDefault(courseId), existingTemplate, existingNumber, existingEval)
             });
         }
 
@@ -491,6 +522,8 @@ public class CertificateService : ICertificateService
                 $"Chưa đủ điều kiện cấp chứng chỉ: {string.Join("; ", reasons)}.");
         }
 
+        await EnsureCertificateNumbersSyncedAsync(cancellationToken);
+
         // Cấp chứng chỉ trong Transaction + RowLock (Bậc 3: Course) để chống cấp trùng
         var (certId, alreadyExisted) = await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
         {
@@ -524,6 +557,12 @@ public class CertificateService : ICertificateService
             return (certificate.CertificateId, false);
         }, cancellationToken: cancellationToken);
 
+        var assignedNumber = await _certificateNumberStore.AssignNextAsync(
+            certId,
+            courseId,
+            forceNew: false,
+            cancellationToken);
+
         var loaded = await _dbContext.Certificates
             .AsNoTracking()
             .Include(c => c.User)
@@ -532,12 +571,13 @@ public class CertificateService : ICertificateService
 
         var courseDurations = await GetTotalDurationByCourseIdsAsync([courseId], cancellationToken);
         var courseTemplate = await _certificateTemplateStore.GetForCourseAsync(courseId, cancellationToken);
-        var mappedCert = MapCertificate(loaded, includeEmail: true, courseDurations.GetValueOrDefault(courseId), courseTemplate);
+        var courseEval = await _academicEvaluationService.EvaluateSingleAsync(loaded.UserId, loaded.CourseId, cancellationToken);
+        var mappedCert = MapCertificate(loaded, includeEmail: true, courseDurations.GetValueOrDefault(courseId), courseTemplate, assignedNumber, courseEval);
 
         if (!alreadyExisted && loaded.Status == "Valid")
         {
-            await TrySendCertificateIssuedEmailAsync(loaded, mappedCert.CertificateTitle, cancellationToken);
-            await TryPublishCertificateIssuedRealtimeAsync(loaded, mappedCert.CertificateTitle, cancellationToken);
+            await TrySendCertificateIssuedEmailAsync(loaded, mappedCert.CertificateTitle, mappedCert.CertificateNumber, cancellationToken);
+            await TryPublishCertificateIssuedRealtimeAsync(loaded, mappedCert.CertificateTitle, mappedCert.CertificateNumber, cancellationToken);
         }
 
         return QuizServiceResult<ClaimCertificateResponse>.Ok(new ClaimCertificateResponse
@@ -579,6 +619,7 @@ public class CertificateService : ICertificateService
     }
 
     public async Task<AdminCertificateListResponse> GetCertificatesForAdminAsync(
+        int? programDetailId,
         int? courseId,
         string? status,
         DateTime? fromDate,
@@ -590,6 +631,8 @@ public class CertificateService : ICertificateService
     {
         var safePage = Math.Max(1, page);
         var safePageSize = Math.Clamp(pageSize, 1, 100);
+
+        await EnsureCertificateNumbersSyncedAsync(cancellationToken);
 
         // Global KPIs
         var allSummary = await _dbContext.Certificates
@@ -613,7 +656,20 @@ public class CertificateService : ICertificateService
             .AsNoTracking()
             .Include(c => c.User)
             .Include(c => c.Course)
+                .ThenInclude(course => course.ProgramDetail)
             .AsQueryable();
+
+        if (programDetailId.HasValue)
+        {
+            if (programDetailId.Value == 0)
+            {
+                query = query.Where(c => c.Course.ProgramDetailId == null);
+            }
+            else if (programDetailId.Value > 0)
+            {
+                query = query.Where(c => c.Course.ProgramDetailId == programDetailId.Value);
+            }
+        }
 
         if (courseId.HasValue && courseId.Value > 0)
         {
@@ -640,15 +696,38 @@ public class CertificateService : ICertificateService
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var pattern = PostgreSqlSearchHelper.ToContainsPattern(search.Trim());
+            var trimmedSearch = search.Trim();
+            var pattern = PostgreSqlSearchHelper.ToContainsPattern(trimmedSearch);
+            var matchedNumberCertIds = await _certificateNumberStore.FindCertificateIdsMatchingAsync(
+                trimmedSearch,
+                cancellationToken);
+
             query = query.Where(c =>
+                matchedNumberCertIds.Contains(c.CertificateId) ||
                 EF.Functions.ILike(c.CertificateCode, pattern, PostgreSqlSearchHelper.EscapeChar) ||
                 EF.Functions.ILike(c.User.FullName, pattern, PostgreSqlSearchHelper.EscapeChar) ||
                 EF.Functions.ILike(c.User.Email, pattern, PostgreSqlSearchHelper.EscapeChar) ||
-                EF.Functions.ILike(c.Course.Title, pattern, PostgreSqlSearchHelper.EscapeChar));
+                EF.Functions.ILike(c.Course.Title, pattern, PostgreSqlSearchHelper.EscapeChar) ||
+                (c.Course.ProgramDetail != null && EF.Functions.ILike(c.Course.ProgramDetail.Name, pattern, PostgreSqlSearchHelper.EscapeChar)));
         }
 
-        var totalFiltered = await query.CountAsync(cancellationToken);
+        // Thống kê nhóm theo Chương trình học -> Khóa học trên toàn bộ tập đã lọc
+        var filteredSummaries = await query
+            .Select(c => new
+            {
+                c.CertificateId,
+                c.CourseId,
+                CourseTitle = c.Course.Title,
+                CourseLevel = c.Course.Level,
+                c.Course.ProgramDetailId,
+                ProgramCode = c.Course.ProgramDetail != null ? c.Course.ProgramDetail.Code : null,
+                ProgramName = c.Course.ProgramDetail != null ? c.Course.ProgramDetail.Name : null,
+                c.Status,
+                c.IssuedAt
+            })
+            .ToListAsync(cancellationToken);
+
+        var totalFiltered = filteredSummaries.Count;
         var totalPages = Math.Max(1, (int)Math.Ceiling(totalFiltered / (double)safePageSize));
         if (safePage > totalPages)
         {
@@ -662,12 +741,84 @@ public class CertificateService : ICertificateService
             .Take(safePageSize)
             .ToListAsync(cancellationToken);
 
+        var summaryCourseIds = filteredSummaries.Select(x => x.CourseId).Distinct().ToList();
+        var gradingConfigsByCourse = await _gradingConfigStore.GetForCoursesAsync(summaryCourseIds, cancellationToken);
+        var latestCertIdByCourse = filteredSummaries
+            .GroupBy(x => x.CourseId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(x => x.IssuedAt).ThenByDescending(x => x.CertificateId).First().CertificateId);
+        var allNeededCertIds = rows.Select(r => r.CertificateId)
+            .Union(latestCertIdByCourse.Values)
+            .Distinct()
+            .ToList();
+
         var durationsByCourse = await GetTotalDurationByCourseIdsAsync(
             rows.Select(r => r.CourseId),
             cancellationToken);
         var templatesByCourse = await _certificateTemplateStore.GetForCoursesAsync(
             rows.Select(r => r.CourseId),
             cancellationToken);
+        var numbersByCertId = await _certificateNumberStore.GetByCertificateIdsAsync(
+            allNeededCertIds,
+            cancellationToken);
+        var evaluationsByPair = await _academicEvaluationService.EvaluateForPairsAsync(
+            rows.Select(r => (r.UserId, r.CourseId)),
+            cancellationToken);
+        var nextNumberPreview = await _certificateNumberStore.GetNextPreviewAsync(cancellationToken);
+
+        var programGroups = filteredSummaries
+            .GroupBy(x => new
+            {
+                x.ProgramDetailId,
+                x.ProgramCode,
+                ProgramName = string.IsNullOrWhiteSpace(x.ProgramName) ? "Chưa phân chương trình học" : x.ProgramName
+            })
+            .Select(pg =>
+            {
+                var courseGroups = pg
+                    .GroupBy(x => new { x.CourseId, x.CourseTitle, x.CourseLevel })
+                    .Select(cg =>
+                    {
+                        var latest = cg.OrderByDescending(x => x.IssuedAt).ThenByDescending(x => x.CertificateId).First();
+                        var gCfg = gradingConfigsByCourse.GetValueOrDefault(cg.Key.CourseId);
+                        var gScale = GradingScales.Normalize(gCfg?.GradingScale);
+                        numbersByCertId.TryGetValue(latest.CertificateId, out var latestNumRec);
+
+                        return new AdminCertificateCourseGroupSummary
+                        {
+                            CourseId = cg.Key.CourseId,
+                            CourseTitle = cg.Key.CourseTitle,
+                            CourseLevel = cg.Key.CourseLevel,
+                            GradingScale = gScale,
+                            GradingScaleLabel = GradingScales.GetLabel(gScale),
+                            TotalCount = cg.Count(),
+                            ValidCount = cg.Count(x => x.Status == "Valid"),
+                            RevokedCount = cg.Count(x => x.Status == "Revoked"),
+                            LatestIssuedAt = latest.IssuedAt,
+                            LatestCertificateNumber = latestNumRec?.CertificateNumber
+                        };
+                    })
+                    .OrderByDescending(c => c.TotalCount)
+                    .ThenBy(c => c.CourseTitle)
+                    .ToList();
+
+                return new AdminCertificateProgramGroupSummary
+                {
+                    ProgramDetailId = pg.Key.ProgramDetailId,
+                    ProgramCode = pg.Key.ProgramCode,
+                    ProgramName = pg.Key.ProgramName,
+                    CourseCount = courseGroups.Count,
+                    TotalCount = pg.Count(),
+                    ValidCount = pg.Count(x => x.Status == "Valid"),
+                    RevokedCount = pg.Count(x => x.Status == "Revoked"),
+                    Courses = courseGroups
+                };
+            })
+            .OrderByDescending(p => p.ProgramDetailId.HasValue)
+            .ThenByDescending(p => p.TotalCount)
+            .ThenBy(p => p.ProgramName)
+            .ToList();
 
         return new AdminCertificateListResponse
         {
@@ -678,16 +829,21 @@ public class CertificateService : ICertificateService
             RevokedCount = revokedCount,
             TopCourseTitle = topCourseGroup?.CourseTitle,
             TopCourseCount = topCourseGroup?.Count ?? 0,
+            NextCertificateSequenceNumber = nextNumberPreview.NextSequenceNumber,
+            NextCertificateNumber = nextNumberPreview.NextCertificateNumber,
             Page = safePage,
             PageSize = safePageSize,
             TotalFilteredCount = totalFiltered,
             TotalPages = totalPages,
+            ProgramGroups = programGroups,
             Certificates = rows
                 .Select(c => MapCertificate(
                     c,
                     includeEmail: true,
                     durationsByCourse.GetValueOrDefault(c.CourseId),
-                    templatesByCourse.GetValueOrDefault(c.CourseId)))
+                    templatesByCourse.GetValueOrDefault(c.CourseId),
+                    numbersByCertId.GetValueOrDefault(c.CertificateId),
+                    evaluationsByPair.GetValueOrDefault((c.UserId, c.CourseId))))
                 .ToList()
         };
     }
@@ -777,6 +933,8 @@ public class CertificateService : ICertificateService
             .ToDictionary(g => g.Key, g => g.ToList());
 
         // Batch-load existing certificates for this course
+        await EnsureCertificateNumbersSyncedAsync(cancellationToken);
+
         var certificates = userIds.Count == 0
             ? []
             : await _dbContext.Certificates
@@ -785,6 +943,10 @@ public class CertificateService : ICertificateService
                 .ToListAsync(cancellationToken);
 
         var certByUser = certificates.ToDictionary(c => c.UserId);
+        var certNumbersById = await _certificateNumberStore.GetByCertificateIdsAsync(
+            certificates.Select(c => c.CertificateId),
+            cancellationToken);
+        var nextNumberPreview = await _certificateNumberStore.GetNextPreviewAsync(cancellationToken);
 
         var studentItems = new List<AdminCourseStudentEligibilityItem>(enrollments.Count);
         foreach (var e in enrollments)
@@ -855,6 +1017,9 @@ public class CertificateService : ICertificateService
             }
 
             certByUser.TryGetValue(e.UserId, out var existingCert);
+            var existingCertNum = existingCert is not null
+                ? certNumbersById.GetValueOrDefault(existingCert.CertificateId)
+                : null;
 
             studentItems.Add(new AdminCourseStudentEligibilityItem
             {
@@ -872,6 +1037,8 @@ public class CertificateService : ICertificateService
                 TotalRequiredQuizzes = totalReqQuizzes,
                 IsEligible = course.CertificateEnabled && lessonsDone && quizPassed,
                 CertificateId = existingCert?.CertificateId,
+                CertificateSequenceNumber = existingCertNum?.SequenceNumber,
+                CertificateNumber = existingCertNum?.CertificateNumber,
                 CertificateCode = existingCert?.CertificateCode,
                 CertificateStatus = existingCert?.Status,
                 IssuedAt = existingCert?.IssuedAt
@@ -888,6 +1055,8 @@ public class CertificateService : ICertificateService
             RequireFinalQuizPass = course.RequireFinalQuizPass,
             HasActiveQuizzes = hasActiveQuizzes,
             TotalCountedLessons = activeLessonIds.Count,
+            NextCertificateSequenceNumber = nextNumberPreview.NextSequenceNumber,
+            NextCertificateNumber = nextNumberPreview.NextCertificateNumber,
             Students = studentItems
         });
     }
@@ -954,6 +1123,8 @@ public class CertificateService : ICertificateService
             }
         }
 
+        await EnsureCertificateNumbersSyncedAsync(cancellationToken);
+
         var txResult = await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
         {
             await RowLockHelper.LockCourseAsync(_dbContext, request.CourseId, ct);
@@ -963,7 +1134,7 @@ public class CertificateService : ICertificateService
 
             if (existing is not null && existing.Status == "Valid")
             {
-                return QuizServiceResult<int>.Conflict(
+                return QuizServiceResult<(int CertificateId, bool ReissuedFromRevoked)>.Conflict(
                     $"Học viên đã có chứng chỉ đang hiệu lực ({existing.CertificateCode}) cho khóa học này.");
             }
 
@@ -996,22 +1167,8 @@ public class CertificateService : ICertificateService
 
             await _dbContext.SaveChangesAsync(ct);
 
-            await _auditLogService.LogAsync(
-                adminId,
-                "IssueCertificate",
-                "Certificate",
-                targetCert.CertificateId,
-                new
-                {
-                    targetCert.CertificateCode,
-                    targetCert.UserId,
-                    targetCert.CourseId,
-                    request.OverrideEligibility,
-                    ReissuedFromRevoked = reissuedFromRevoked
-                },
-                ct);
-
-            return QuizServiceResult<int>.Ok(targetCert.CertificateId);
+            return QuizServiceResult<(int CertificateId, bool ReissuedFromRevoked)>.Ok(
+                (targetCert.CertificateId, reissuedFromRevoked));
         }, cancellationToken: cancellationToken);
 
         if (!txResult.Succeeded)
@@ -1021,20 +1178,45 @@ public class CertificateService : ICertificateService
                 : QuizServiceResult<CertificateItemResponse>.BadRequest(txResult.ErrorMessage ?? "Không thể cấp chứng chỉ.");
         }
 
+        var (issuedCertId, wasReissued) = txResult.Data;
+        var assignedNumber = await _certificateNumberStore.AssignNextAsync(
+            issuedCertId,
+            request.CourseId,
+            forceNew: wasReissued,
+            cancellationToken);
+
         var loaded = await _dbContext.Certificates
             .AsNoTracking()
             .Include(c => c.User)
             .Include(c => c.Course)
-            .FirstAsync(c => c.CertificateId == txResult.Data, cancellationToken);
+            .FirstAsync(c => c.CertificateId == issuedCertId, cancellationToken);
+
+        await _auditLogService.LogAsync(
+            adminId,
+            "IssueCertificate",
+            "Certificate",
+            loaded.CertificateId,
+            new
+            {
+                assignedNumber.SequenceNumber,
+                assignedNumber.CertificateNumber,
+                loaded.CertificateCode,
+                loaded.UserId,
+                loaded.CourseId,
+                request.OverrideEligibility,
+                ReissuedFromRevoked = wasReissued
+            },
+            cancellationToken);
 
         var durations = await GetTotalDurationByCourseIdsAsync([loaded.CourseId], cancellationToken);
         var template = await _certificateTemplateStore.GetForCourseAsync(loaded.CourseId, cancellationToken);
-        var mapped = MapCertificate(loaded, includeEmail: true, durations.GetValueOrDefault(loaded.CourseId), template);
+        var adminIssuedEval = await _academicEvaluationService.EvaluateSingleAsync(loaded.UserId, loaded.CourseId, cancellationToken);
+        var mapped = MapCertificate(loaded, includeEmail: true, durations.GetValueOrDefault(loaded.CourseId), template, assignedNumber, adminIssuedEval);
 
         if (loaded.Status == "Valid")
         {
-            await TrySendCertificateIssuedEmailAsync(loaded, mapped.CertificateTitle, cancellationToken);
-            await TryPublishCertificateIssuedRealtimeAsync(loaded, mapped.CertificateTitle, cancellationToken);
+            await TrySendCertificateIssuedEmailAsync(loaded, mapped.CertificateTitle, mapped.CertificateNumber, cancellationToken);
+            await TryPublishCertificateIssuedRealtimeAsync(loaded, mapped.CertificateTitle, mapped.CertificateNumber, cancellationToken);
         }
 
         return QuizServiceResult<CertificateItemResponse>.Ok(mapped);
@@ -1096,8 +1278,10 @@ public class CertificateService : ICertificateService
 
         var durations = await GetTotalDurationByCourseIdsAsync([cert.CourseId], cancellationToken);
         var template = await _certificateTemplateStore.GetForCourseAsync(cert.CourseId, cancellationToken);
+        var numberRecord = await ResolveSingleCertificateNumberAsync(cert.CertificateId, cancellationToken);
+        var statusEval = await _academicEvaluationService.EvaluateSingleAsync(cert.UserId, cert.CourseId, cancellationToken);
         return QuizServiceResult<CertificateItemResponse>.Ok(
-            MapCertificate(cert, includeEmail: true, durations.GetValueOrDefault(cert.CourseId), template));
+            MapCertificate(cert, includeEmail: true, durations.GetValueOrDefault(cert.CourseId), template, numberRecord, statusEval));
     }
 
     // =========================================================================
@@ -1342,6 +1526,7 @@ public class CertificateService : ICertificateService
     private async Task TrySendCertificateIssuedEmailAsync(
         Certificate cert,
         string resolvedCertificateTitle,
+        string certificateNumber,
         CancellationToken cancellationToken)
     {
         try
@@ -1358,7 +1543,8 @@ public class CertificateService : ICertificateService
                     CourseTitle: cert.Course.Title,
                     CertificateTitle: resolvedCertificateTitle,
                     CertificateCode: cert.CertificateCode,
-                    IssuedAtUtc: cert.IssuedAt),
+                    IssuedAtUtc: cert.IssuedAt,
+                    CertificateNumber: certificateNumber),
                 cancellationToken);
         }
         catch (Exception ex)
@@ -1490,11 +1676,59 @@ public class CertificateService : ICertificateService
         return $"{baseUrl}/certificates/{Uri.EscapeDataString(certificateCode)}";
     }
 
+    private async Task EnsureCertificateNumbersSyncedAsync(CancellationToken cancellationToken)
+    {
+        var existing = await _dbContext.Certificates
+            .AsNoTracking()
+            .OrderBy(c => c.IssuedAt)
+            .ThenBy(c => c.CertificateId)
+            .Select(c => new CertificateSeedEntry(c.CertificateId, c.CourseId, c.IssuedAt))
+            .ToListAsync(cancellationToken);
+
+        await _certificateNumberStore.EnsureBackfillAsync(existing, cancellationToken);
+    }
+
+    private async Task<Dictionary<int, CertificateNumberRecord>> ResolveCertificateNumbersAsync(
+        IEnumerable<int> certificateIds,
+        CancellationToken cancellationToken)
+    {
+        var ids = certificateIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<int, CertificateNumberRecord>();
+        }
+
+        var map = await _certificateNumberStore.GetByCertificateIdsAsync(ids, cancellationToken);
+        if (map.Count < ids.Count)
+        {
+            await EnsureCertificateNumbersSyncedAsync(cancellationToken);
+            map = await _certificateNumberStore.GetByCertificateIdsAsync(ids, cancellationToken);
+        }
+
+        return map;
+    }
+
+    private async Task<CertificateNumberRecord?> ResolveSingleCertificateNumberAsync(
+        int certificateId,
+        CancellationToken cancellationToken)
+    {
+        var existing = await _certificateNumberStore.GetByCertificateIdAsync(certificateId, cancellationToken);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        await EnsureCertificateNumbersSyncedAsync(cancellationToken);
+        return await _certificateNumberStore.GetByCertificateIdAsync(certificateId, cancellationToken);
+    }
+
     private CertificateItemResponse MapCertificate(
         Certificate c,
         bool includeEmail,
         int totalDurationSeconds,
-        (CertificateTemplateTextConfig Config, bool HasCourseOverride) templateEntry)
+        (CertificateTemplateTextConfig Config, bool HasCourseOverride) templateEntry,
+        CertificateNumberRecord? numberRecord = null,
+        AcademicEvaluationSummaryDto? evaluation = null)
     {
         var template = templateEntry.Config ?? CertificateTemplateTextConfig.CreateDefault();
         var resolvedTitle = string.IsNullOrWhiteSpace(c.Course.CertificateTitle)
@@ -1519,9 +1753,18 @@ public class CertificateService : ICertificateService
                 : template.SignerName.Trim();
         }
 
+        var seqNumber = numberRecord is not null && numberRecord.SequenceNumber > 0
+            ? numberRecord.SequenceNumber
+            : c.CertificateId;
+        var certNumber = numberRecord is not null && !string.IsNullOrWhiteSpace(numberRecord.CertificateNumber)
+            ? numberRecord.CertificateNumber
+            : _certificateNumberStore.FormatNumber(seqNumber);
+
         return new CertificateItemResponse
         {
             CertificateId = c.CertificateId,
+            CertificateSequenceNumber = seqNumber,
+            CertificateNumber = certNumber,
             CertificateCode = c.CertificateCode,
             UserId = c.UserId,
             StudentName = c.User.FullName,
@@ -1531,6 +1774,9 @@ public class CertificateService : ICertificateService
             CertificateTitle = resolvedTitle,
             CourseSlug = c.Course.Slug,
             CourseLevel = c.Course.Level,
+            ProgramDetailId = c.Course.ProgramDetailId,
+            ProgramCode = c.Course.ProgramDetail?.Code,
+            ProgramName = c.Course.ProgramDetail?.Name,
             TotalDurationSeconds = totalDurationSeconds,
             IssuedAt = c.IssuedAt,
             Status = c.Status,
@@ -1545,13 +1791,24 @@ public class CertificateService : ICertificateService
             CompletionText = template.CompletionText,
             SignerName = resolvedSigner,
             SignerTitle = template.SignerTitle,
-            ShowQrCode = template.ShowQrCode
+            ShowQrCode = template.ShowQrCode,
+            GradingScale = evaluation?.GradingScale,
+            GradingScaleLabel = evaluation?.GradingScaleLabel,
+            FinalScore = evaluation?.FinalScore,
+            ScaledFinalScore = evaluation?.ScaledFinalScore,
+            ScaleMaxScore = evaluation?.ScaleMaxScore,
+            FormattedFinalScore = evaluation?.FormattedFinalScore,
+            GradeLetter = evaluation?.GradeLetter,
+            GradeLabel = evaluation?.GradeLabel,
+            GradeDisplay = evaluation?.GradeDisplay,
+            ShowGradeOnCertificate = evaluation?.ShowGradeOnCertificate ?? true
         };
     }
 
     private async Task TryPublishCertificateIssuedRealtimeAsync(
         Certificate certificate,
         string certificateTitle,
+        string certificateNumber,
         CancellationToken cancellationToken)
     {
         try
@@ -1561,6 +1818,9 @@ public class CertificateService : ICertificateService
             var displayTitle = string.IsNullOrWhiteSpace(certificateTitle)
                 ? certificate.Course.Title
                 : certificateTitle;
+            var numberSuffix = string.IsNullOrWhiteSpace(certificateNumber)
+                ? certificate.CertificateCode
+                : $"Số {certificateNumber} · {certificate.CertificateCode}";
 
             await _realtimeNotificationService.NotifyAdminsAsync(
                 new RealtimeNotificationDto
@@ -1568,7 +1828,7 @@ public class CertificateService : ICertificateService
                     Id = $"cert-{certificate.CertificateId}",
                     Type = AdminNotificationTypes.CertificateIssued,
                     Title = $"{certificate.User.FullName} vừa nhận chứng chỉ mới",
-                    Description = $"Chứng chỉ {certificate.CertificateCode} cho khóa học {certificate.Course.Title}.",
+                    Description = $"Chứng chỉ ({numberSuffix}) cho khóa học {certificate.Course.Title}.",
                     CourseId = certificate.CourseId,
                     CourseTitle = certificate.Course.Title,
                     StudentName = certificate.User.FullName,
@@ -1585,7 +1845,7 @@ public class CertificateService : ICertificateService
                     Id = $"usr-cert-{certificate.CertificateId}",
                     Type = AdminNotificationTypes.CertificateIssued,
                     Title = "Chúc mừng! Bạn vừa nhận chứng chỉ mới",
-                    Description = $"Chứng chỉ \"{displayTitle}\" ({certificate.CertificateCode}) đã sẵn sàng để xem và tải về.",
+                    Description = $"Chứng chỉ \"{displayTitle}\" ({numberSuffix}) đã sẵn sàng để xem và tải về.",
                     CourseId = certificate.CourseId,
                     CourseTitle = certificate.Course.Title,
                     StudentName = certificate.User.FullName,

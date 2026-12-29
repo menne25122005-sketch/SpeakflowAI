@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
+import { AppSelect } from "@/components/ui/AppSelect";
 import {
   DEFAULT_COURSE_LEVEL_OPTIONS,
   mergeCurrentOption,
@@ -171,10 +172,9 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               Chương trình học
             </label>
-            <select
+            <AppSelect
               value={programDetailId}
               onChange={(e) => setProgramDetailId(e.target.value)}
-              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3 text-sm text-slate-900 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
             >
               <option value="">-- Chưa gắn chương trình học --</option>
               {programs.map((prog) => (
@@ -182,7 +182,7 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
                   {prog.name}
                 </option>
               ))}
-            </select>
+            </AppSelect>
             <p className="mt-1 text-[11px] text-slate-700">
               Quản lý chương trình học (Ôn TOEIC, IELTS 5.5 – 7.5...) tại mục{" "}
               <Link href="/admin/programs" className="font-medium text-blue-700 hover:underline">
@@ -194,17 +194,16 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">Trình độ *</label>
-            <select
+            <AppSelect
               value={level}
               onChange={(e) => setLevel(e.target.value)}
-              className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-3 text-sm text-slate-900 transition-colors focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
             >
               {levelOptions.map((lv) => (
                 <option key={lv.value} value={lv.value}>
                   {lv.label}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           <div>
@@ -227,15 +226,14 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               Trạng thái hiển thị *
             </label>
-            <select
+            <AppSelect
               value={status}
               onChange={(e) => setStatus(e.target.value as CourseStatus)}
-              className="w-full rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-blue-700"
             >
               <option value="Draft">Bản nháp (Draft)</option>
               {mode === "edit" && <option value="Published">Xuất bản (Published)</option>}
               <option value="Hidden">Đã ẩn (Hidden)</option>
-            </select>
+            </AppSelect>
             <p className="mt-1 text-[11px] text-slate-500">
               Khóa học chỉ xuất bản được khi có ít nhất 1 bài học hoạt động tính vào tiến độ.
             </p>
@@ -272,16 +270,15 @@ export function CourseForm({ mode, initialData, onSubmit, submitLabel }: CourseF
         <div className="grid gap-4 md:grid-cols-3">
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">Loại video</label>
-            <select
+            <AppSelect
               value={previewVideoType}
               onChange={(e) => setPreviewVideoType(e.target.value as VideoSourceType | "")}
-              className="w-full rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-blue-700"
             >
               <option value="">-- Không sử dụng --</option>
               <option value="YouTube">Link YouTube</option>
               <option value="ExternalUrl">URL MP4 trực tiếp</option>
               <option value="Upload">Tải lên MP4 cục bộ (≤ 200 MB)</option>
-            </select>
+            </AppSelect>
           </div>
 
           {previewVideoType === "Upload" ? (

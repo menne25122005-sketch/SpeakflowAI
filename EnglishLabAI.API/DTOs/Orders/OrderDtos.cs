@@ -12,6 +12,9 @@ public class CreateOrderRequest
 
     [MaxLength(500)]
     public string? Note { get; set; }
+
+    [MaxLength(40)]
+    public string? VoucherCode { get; set; }
 }
 
 public class SimulatePaymentRequest
@@ -33,6 +36,9 @@ public class AdminConfirmOrderRequest
 {
     [MaxLength(500)]
     public string? Note { get; set; }
+
+    [MaxLength(40)]
+    public string? VoucherCode { get; set; }
 }
 
 public class PaymentTransactionItemResponse
@@ -67,6 +73,9 @@ public class OrderListItemResponse
     public string? CourseThumbnailUrl { get; set; }
     public string CourseLevel { get; set; } = string.Empty;
     public decimal TotalAmount { get; set; }
+    public decimal OriginalAmount { get; set; }
+    public string? VoucherCode { get; set; }
+    public decimal DiscountAmount { get; set; }
     public string Status { get; set; } = string.Empty;
     public string PaymentMethod { get; set; } = string.Empty;
     public string? Note { get; set; }
@@ -74,6 +83,8 @@ public class OrderListItemResponse
     public DateTime ExpiresAt { get; set; }
     public DateTime? PaidAt { get; set; }
     public bool IsEnrolled { get; set; }
+    public string? RefundStatus { get; set; }
+    public string? RefundId { get; set; }
 }
 
 public class MyOrderListResponse
@@ -83,6 +94,7 @@ public class MyOrderListResponse
     public int PendingCount { get; set; }
     public int FailedCount { get; set; }
     public int CancelledCount { get; set; }
+    public int RefundedCount { get; set; }
     public decimal TotalSpent { get; set; }
     public List<OrderListItemResponse> Orders { get; set; } = new();
 }
@@ -107,6 +119,9 @@ public class AdminOrderListItemResponse
     public int CourseId { get; set; }
     public string CourseTitle { get; set; } = string.Empty;
     public decimal TotalAmount { get; set; }
+    public decimal OriginalAmount { get; set; }
+    public string? VoucherCode { get; set; }
+    public decimal DiscountAmount { get; set; }
     public string Status { get; set; } = string.Empty;
     public string PaymentMethod { get; set; } = string.Empty;
     public string? Note { get; set; }
@@ -121,6 +136,7 @@ public class AdminOrderListResponse
     public int PendingOrders { get; set; }
     public int PaidOrders { get; set; }
     public int FailedOrders { get; set; }
+    public int RefundedOrders { get; set; }
     public decimal TotalPaidRevenue { get; set; }
     public List<AdminOrderListItemResponse> Orders { get; set; } = new();
 }

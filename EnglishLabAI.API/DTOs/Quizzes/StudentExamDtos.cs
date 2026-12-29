@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using EnglishLabAI.DTOs.Evaluation;
 
 namespace EnglishLabAI.DTOs.Quizzes;
 
@@ -30,6 +31,9 @@ public class StudentExamSessionItemResponse
 {
     public int QuizId { get; set; }
     public int CourseId { get; set; }
+    public int? SectionId { get; set; }
+    public string? SectionTitle { get; set; }
+    public List<int> SourceSectionIds { get; set; } = [];
     public int? LessonId { get; set; }
     public string? LessonTitle { get; set; }
     public string Title { get; set; } = string.Empty;
@@ -72,6 +76,7 @@ public class StudentCourseExamHubResponse
     public List<StudentExamSessionItemResponse> OfficialSessions { get; set; } = new();
     public List<StudentExamSessionItemResponse> PracticeQuizzes { get; set; } = new();
     public StudentExamTopicAvailabilityResponse TopicAvailability { get; set; } = new();
+    public AcademicEvaluationSummaryDto? Evaluation { get; set; }
 }
 
 public class StudentCourseAttemptHistoryItemResponse

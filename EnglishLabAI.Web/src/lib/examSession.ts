@@ -7,8 +7,9 @@ import type {
 
 export const ASSESSMENT_TYPE_OPTIONS: Array<{ value: ExamAssessmentType; label: string }> = [
   { value: "Placement", label: "Đánh giá đầu vào" },
+  { value: "Progress", label: "Thi quá trình (theo chương)" },
   { value: "Midterm", label: "Giữa khóa" },
-  { value: "Final", label: "Cuối khóa" },
+  { value: "Final", label: "Thi cuối khóa" },
   { value: "Practice", label: "Thi thử / Luyện tập" },
 ];
 
@@ -53,6 +54,12 @@ export function getAssessmentTypeMeta(type?: string | null): {
         variant: "indigo",
         studentClassName: "border-blue-200 bg-blue-50 text-blue-700",
       };
+    case "Progress":
+      return {
+        label: "Thi quá trình",
+        variant: "indigo",
+        studentClassName: "border-blue-200 bg-blue-50 text-blue-700",
+      };
     case "Midterm":
       return {
         label: "Giữa khóa",
@@ -61,7 +68,7 @@ export function getAssessmentTypeMeta(type?: string | null): {
       };
     case "Final":
       return {
-        label: "Cuối khóa",
+        label: "Thi cuối khóa",
         variant: "emerald",
         studentClassName: "border-emerald-200 bg-emerald-50 text-emerald-800",
       };
@@ -132,7 +139,25 @@ export function datetimeLocalToIsoUtc(localValue: string): string | null {
 
 export function formatAttemptsSummary(used: number, maxAttempts: number): string {
   if (!maxAttempts || maxAttempts <= 0) {
-    return used > 0 ? `Đã làm ${used} lượt · Không giới hạn` : "Không giới hạn lượt";
+    return used > 0
+      ? `Đã thi ${used} lần · Không giới hạn`
+      : "Không giới hạn lượt (lưu số lần)";
   }
-  return `Đã làm ${used} / ${maxAttempts} lượt`;
+  const remaining = Math.max(0, maxAttempts - used);
+  if (maxAttempts === 1) {
+    return used >= 1 ? "Đã dùng 1 / 1 lượt (hết lượt)" : "1 lượt duy nhất (không thi lại)";
+  }
+  return remaining > 0
+    ? `Đã thi ${used} / ${maxAttempts} lượt (còn ${remaining})`
+    : `Đã hết ${used} / ${maxAttempts} lượt`;
+}
+
+export function describeMaxAttemptsRule(maxAttempts: number): string {
+  if (!maxAttempts || maxAttempts <= 0) {
+    return "Thi lại vô số lần — hệ thống vẫn lưu đầy đủ số lần đã thi và lịch sử từng lần.";
+  }
+  if (maxAttempts === 1) {
+    return "Chỉ được thi 1 lần duy nhất (không cho phép thi lại).";
+  }
+  return `Tối đa ${maxAttempts} lượt (1 lần thi chính + ${maxAttempts - 1} lần thi lại).`;
 }

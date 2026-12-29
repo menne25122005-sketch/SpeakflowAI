@@ -3,11 +3,12 @@ namespace EnglishLabAI.Services.Interfaces;
 public static class ExamAssessmentTypes
 {
     public const string Placement = "Placement";
+    public const string Progress = "Progress";
     public const string Midterm = "Midterm";
     public const string Final = "Final";
     public const string Practice = "Practice";
 
-    public static readonly string[] All = [Placement, Midterm, Final, Practice];
+    public static readonly string[] All = [Placement, Progress, Midterm, Final, Practice];
 
     public static string Normalize(string? value)
     {
@@ -55,6 +56,8 @@ public static class ExamSessionStates
 
 public sealed class ExamSessionConfig
 {
+    public int? SectionId { get; set; }
+    public List<int> SourceSectionIds { get; set; } = [];
     public string AssessmentType { get; set; } = ExamAssessmentTypes.Practice;
     public DateTime? OpenAt { get; set; }
     public DateTime? CloseAt { get; set; }
@@ -67,6 +70,7 @@ public sealed class ExamSessionConfig
     {
         return new ExamSessionConfig
         {
+            SectionId = null,
             AssessmentType = ExamAssessmentTypes.Practice,
             OpenAt = null,
             CloseAt = null,

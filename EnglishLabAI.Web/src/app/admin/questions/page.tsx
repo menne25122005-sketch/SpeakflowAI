@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type KeyboardEvent,
@@ -26,14 +27,17 @@ import {
   useAdminToast,
   type AdminBadgeVariant,
 } from "@/components/admin";
-import { AdminQuestionAllocationTab } from "@/components/admin/AdminQuestionAllocationTab";
+import {
+  AdminQuestionAllocationTab,
+  type AllocationExpandControlState,
+} from "@/components/admin/AdminQuestionAllocationTab";
 import {
   DEFAULT_QUESTION_DIFFICULTY_OPTIONS,
   DEFAULT_QUESTION_TOPIC_OPTIONS,
   mergeCurrentOption,
   useCategoryOptions,
 } from "@/hooks/useCategoryOptions";
-import { formatDateTime, parseApiError } from "@/lib/format";
+import { formatDateTime, formatLessonTitle, formatSectionTitle, parseApiError } from "@/lib/format";
 import { courseService, quizService } from "@/services";
 import type {
   AIQuestionDraftItemResponse,
@@ -232,12 +236,20 @@ export default function AdminQuestionsPage() {
   const [loadingTranscript, setLoadingTranscript] = useState<boolean>(false);
   const [aiTopic, setAiTopic] = useState<QuestionTopic>("Vocabulary");
   const [aiDifficulty, setAiDifficulty] = useState<QuestionDifficulty>("Medium");
-  const [aiCount, setAiCount] = useState<number>(5);
+  const [aiCountInput, setAiCountInput] = useState<string>("5");
   const [generatingAi, setGeneratingAi] = useState<boolean>(false);
   const [aiError, setAiError] = useState<string | null>(null);
 
   // Confirm Dialogs & Inline busy id
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [allocationRefreshKey, setAllocationRefreshKey] = useState(0);
+  const allocationToggleExpandRef = useRef<(() => void) | null>(null);
+  const [allocationExpandState, setAllocationExpandState] =
+    useState<AllocationExpandControlState>({
+      isAllExpanded: false,
+      disabled: false,
+      hidden: false,
+    });
   const [confirmState, setConfirmState] = useState<
     | { type: "rejectDraft"; draft: AIQuestionDraftItemResponse }
     | { type: "deleteQuestion"; question: QuestionItemResponse; rowNumber: number }
@@ -322,6 +334,7 @@ export default function AdminQuestionsPage() {
       setAllocation(allocationRes);
       setQuestions(filteredQuestions);
       setDrafts(dList);
+      setAllocationRefreshKey((prev) => prev + 1);
 
       // Giữ lại các ID vẫn còn trong tập câu hỏi đang lọc
       const validIds = new Set(filteredQuestions.map((q) => q.questionId));
@@ -392,25 +405,6 @@ export default function AdminQuestionsPage() {
     setLessonFilter("");
     setBankPage(1);
     setDraftPage(1);
-  }
-
-  function handleFilterFromAllocation(scope: {
-    courseId?: string;
-    sectionId?: string;
-    lessonId?: string;
-    unassignedOnly?: boolean;
-  }) {
-    if (scope.unassignedOnly) {
-      setCourseFilter(UNASSIGNED_FILTER_VALUE);
-      setSectionFilter("");
-      setLessonFilter("");
-    } else {
-      setCourseFilter(scope.courseId ?? "");
-      setSectionFilter(scope.sectionId ?? "");
-      setLessonFilter(scope.lessonId ?? "");
-    }
-    setBankPage(1);
-    setActiveTab("bank");
   }
 
   function toggleSelectQuestion(questionId: number) {
@@ -746,7 +740,7 @@ export default function AdminQuestionsPage() {
         sourceLessonId: aiLessonId ? Number(aiLessonId) : null,
         sourceText: aiSourceText.trim() || null,
         topic: aiTopic,
-        questionCount: aiCount,
+        questionCount: Math.max(1, Math.min(20, Number.parseInt(aiCountInput, 10) || 1)),
         difficulty: aiDifficulty,
       });
 
@@ -807,8 +801,8 @@ export default function AdminQuestionsPage() {
             <AdminButton
               type="button"
               variant="secondary"
-              size="md"
-              className="whitespace-nowrap"
+              size="sm"
+              className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
               onClick={() => openAiModal()}
             >
               Sinh câu hỏi bằng Gemini AI
@@ -816,11 +810,11 @@ export default function AdminQuestionsPage() {
             <AdminButton
               type="button"
               variant="primary"
-              size="md"
-              className="whitespace-nowrap"
+              size="sm"
+              className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
               onClick={() => openCreateModal()}
             >
-              <IconPlus className="h-4 w-4" />
+              <IconPlus className="h-3.5 w-3.5" />
               <span>Tạo câu hỏi thủ công</span>
             </AdminButton>
           </div>
@@ -861,7 +855,13 @@ export default function AdminQuestionsPage() {
                 ? "Bấm để lọc và phân bổ nhanh vào bài học"
                 : "100% câu hỏi đã được gắn bài học",
             tone: unassignedCount > 0 ? "amber" : "slate",
-            onClick: () => handleFilterFromAllocation({ unassignedOnly: true }),
+            onClick: () => {
+              setCourseFilter(UNASSIGNED_FILTER_VALUE);
+              setSectionFilter("");
+              setLessonFilter("");
+              setBankPage(1);
+              setActiveTab("bank");
+            },
           },
           {
             label: "Bản nháp AI chờ duyệt",
@@ -942,9 +942,52 @@ export default function AdminQuestionsPage() {
               </AdminBadge>
             )}
             {activeTab === "allocation" && (
-              <AdminBadge variant="emerald" dot>
-                Phủ {coveredLessons}/{totalLessons} bài học
-              </AdminBadge>
+              <>
+                <AdminBadge variant="emerald" dot>
+                  Phủ {coveredLessons}/{totalLessons} bài học
+                </AdminBadge>
+                {!allocationExpandState.hidden && (
+                  <button
+                    type="button"
+                    disabled={allocationExpandState.disabled}
+                    onClick={() => allocationToggleExpandRef.current?.()}
+                    aria-label={
+                      allocationExpandState.isAllExpanded
+                        ? "Thu gọn tất cả khóa và chương"
+                        : "Mở rộng tất cả khóa và chương"
+                    }
+                    title={
+                      allocationExpandState.isAllExpanded
+                        ? "Thu gọn tất cả"
+                        : "Mở rộng tất cả"
+                    }
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-slate-200/90 bg-white/85 text-slate-600 transition-colors hover:border-blue-700/40 hover:bg-white hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:opacity-45 sm:h-8 sm:w-8"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.8}
+                      className="h-4 w-4"
+                    >
+                      {allocationExpandState.isAllExpanded ? (
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="m7 4 3 3 3-3M7 16l3-3 3 3"
+                        />
+                      ) : (
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="m7 7 3-3 3 3M7 13l3 3 3-3"
+                        />
+                      )}
+                    </svg>
+                  </button>
+                )}
+              </>
             )}
             {activeTab === "drafts" && (
               <AdminBadge variant="amber">
@@ -983,12 +1026,10 @@ export default function AdminQuestionsPage() {
                   onChange={(e) => handleCourseFilterChange(e.target.value)}
                 >
                   <option value="">Tất cả khóa học</option>
-                  <option value={UNASSIGNED_FILTER_VALUE}>
-                    Chưa phân bổ bài học ({unassignedCount})
-                  </option>
+                  <option value={UNASSIGNED_FILTER_VALUE}>Chưa phân bổ bài học</option>
                   {courses.map((c) => (
                     <option key={c.courseId} value={c.courseId}>
-                      {c.title} ({c.totalQuestions})
+                      {c.title}
                     </option>
                   ))}
                 </AdminSelect>
@@ -1008,7 +1049,7 @@ export default function AdminQuestionsPage() {
                   </option>
                   {filterSections.map((s) => (
                     <option key={s.sectionId} value={s.sectionId}>
-                      Chương {s.sortOrder}: {s.title} ({s.totalQuestions})
+                      {formatSectionTitle(s.sortOrder, s.title)}
                     </option>
                   ))}
                 </AdminSelect>
@@ -1032,7 +1073,7 @@ export default function AdminQuestionsPage() {
                   </option>
                   {filterLessons.map((l) => (
                     <option key={l.lessonId} value={l.lessonId}>
-                      Bài {l.sortOrder}: {l.title} ({l.totalQuestions})
+                      {formatLessonTitle(l.sortOrder, l.title)}
                     </option>
                   ))}
                 </AdminSelect>
@@ -1501,12 +1542,24 @@ export default function AdminQuestionsPage() {
           <AdminQuestionAllocationTab
             allocation={allocation}
             loading={loading}
-            onFilterByScope={handleFilterFromAllocation}
+            refreshKey={allocationRefreshKey}
+            busyQuestionId={busyId}
+            topicOptions={topicOptions}
+            toggleExpandAllRef={allocationToggleExpandRef}
+            onExpandControlStateChange={setAllocationExpandState}
             onQuickCreateForLesson={(cid, sid, lid) =>
               openCreateModal({ courseId: cid, sectionId: sid, lessonId: lid })
             }
             onQuickAiForLesson={(cid, sid, lid) =>
               openAiModal({ courseId: cid, sectionId: sid, lessonId: lid })
+            }
+            onViewQuestionDetail={(q) => setDetailQuestion(q)}
+            onEditQuestion={(q) => openEditQuestionModal(q)}
+            onToggleQuestionStatus={(q, nextStatus) =>
+              void handleQuickChangeQuestionStatus(q, nextStatus)
+            }
+            onRequestDeleteQuestion={(q, stt) =>
+              setConfirmState({ type: "deleteQuestion", question: q, rowNumber: stt })
             }
           />
         )}
@@ -1560,7 +1613,8 @@ export default function AdminQuestionsPage() {
                   </div>
                 </div>
               ) : (
-                pagedDrafts.map((d) => {
+                pagedDrafts.map((d, idx) => {
+                  const rowNumber = (safeDraftPage - 1) * PAGE_SIZE + idx + 1;
                   const badge = getReviewBadge(d.reviewStatus);
                   const isPending = d.reviewStatus === "Pending";
 
@@ -1568,6 +1622,9 @@ export default function AdminQuestionsPage() {
                     <div key={d.draftId} className="px-4 py-4 sm:px-5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center rounded border border-slate-200/90 bg-slate-100/90 px-2 py-0.5 text-xs font-semibold text-slate-700 tabular-nums">
+                            Câu {rowNumber}
+                          </span>
                           <span className="rounded bg-blue-50 px-2 py-0.5 font-mono text-xs font-bold text-blue-800">
                             AI Draft #{d.draftId}
                           </span>
@@ -1808,7 +1865,7 @@ export default function AdminQuestionsPage() {
                   </option>
                   {bulkSections.map((s) => (
                     <option key={s.sectionId} value={s.sectionId}>
-                      Chương {s.sortOrder}: {s.title}
+                      {formatSectionTitle(s.sortOrder, s.title)}
                     </option>
                   ))}
                 </AdminSelect>
@@ -1828,7 +1885,7 @@ export default function AdminQuestionsPage() {
                   </option>
                   {bulkLessons.map((l) => (
                     <option key={l.lessonId} value={l.lessonId}>
-                      Bài {l.sortOrder}: {l.title} ({l.activeQuestions} câu hiện có)
+                      {formatLessonTitle(l.sortOrder, l.title)}
                     </option>
                   ))}
                 </AdminSelect>
@@ -1982,6 +2039,7 @@ export default function AdminQuestionsPage() {
             ? "Kiểm tra nội dung, chọn Bài học phân bổ (tự suy ra Chương và Khóa) và đưa vào ngân hàng chính thức."
             : "Điền nội dung câu hỏi, 4 phương án A/B/C/D và chọn Bài học phân bổ (hệ thống tự suy ra Chương và Khóa học)."
         }
+        maxWidthClass="max-w-3xl"
       >
         <form
           onSubmit={(e) => void handleSaveForm(e)}
@@ -2046,13 +2104,16 @@ export default function AdminQuestionsPage() {
               </p>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-3">
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                   1. Khóa học
                 </label>
                 <AdminSelect
                   value={formState.courseId}
+                  title={
+                    courses.find((c) => String(c.courseId) === formState.courseId)?.title ?? ""
+                  }
                   onChange={(e) =>
                     setFormState((p) => ({
                       ...p,
@@ -2071,66 +2132,72 @@ export default function AdminQuestionsPage() {
                 </AdminSelect>
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                  2. Chương học
-                </label>
-                <AdminSelect
-                  value={formState.sectionId}
-                  onChange={(e) =>
-                    setFormState((p) => ({
-                      ...p,
-                      sectionId: e.target.value,
-                      sourceLessonId: "",
-                    }))
-                  }
-                  disabled={!formState.courseId}
-                >
-                  <option value="">
-                    {formState.courseId ? "-- Tất cả chương --" : "-- Chọn khóa trước --"}
-                  </option>
-                  {modalSections.map((s) => (
-                    <option key={s.sectionId} value={s.sectionId}>
-                      Chương {s.sortOrder}: {s.title}
-                    </option>
-                  ))}
-                </AdminSelect>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                  3. Bài học {formState.courseId ? "*" : ""}
-                </label>
-                <AdminSelect
-                  value={formState.sourceLessonId}
-                  onChange={(e) => {
-                    const nextLessonId = e.target.value;
-                    // Tự điền Chương tương ứng nếu người dùng chọn thẳng Bài từ chế độ "Tất cả chương"
-                    let inferredSectionId = formState.sectionId;
-                    if (nextLessonId && !inferredSectionId) {
-                      const lidNum = Number(nextLessonId);
-                      const ownerSection = modalSections.find((s) =>
-                        s.lessons.some((l) => l.lessonId === lidNum),
-                      );
-                      if (ownerSection) inferredSectionId = String(ownerSection.sectionId);
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    2. Chương học
+                  </label>
+                  <AdminSelect
+                    value={formState.sectionId}
+                    title={
+                      modalSections.find((s) => String(s.sectionId) === formState.sectionId)
+                        ?.title ?? ""
                     }
-                    setFormState((p) => ({
-                      ...p,
-                      sectionId: inferredSectionId,
-                      sourceLessonId: nextLessonId,
-                    }));
-                  }}
-                  disabled={!formState.courseId}
-                >
-                  <option value="">
-                    {formState.courseId ? "-- Chọn bài học --" : "-- Chọn khóa trước --"}
-                  </option>
-                  {modalLessons.map((l) => (
-                    <option key={l.lessonId} value={l.lessonId}>
-                      Bài {l.sortOrder}: {l.title}
+                    onChange={(e) =>
+                      setFormState((p) => ({
+                        ...p,
+                        sectionId: e.target.value,
+                        sourceLessonId: "",
+                      }))
+                    }
+                    disabled={!formState.courseId}
+                  >
+                    <option value="">
+                      {formState.courseId ? "-- Tất cả chương --" : "-- Chọn khóa trước --"}
                     </option>
-                  ))}
-                </AdminSelect>
+                    {modalSections.map((s) => (
+                      <option key={s.sectionId} value={s.sectionId}>
+                        {formatSectionTitle(s.sortOrder, s.title)}
+                      </option>
+                    ))}
+                  </AdminSelect>
+                </div>
+
+                <div className="min-w-0">
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    3. Bài học {formState.courseId ? "*" : ""}
+                  </label>
+                  <AdminSelect
+                    value={formState.sourceLessonId}
+                    onChange={(e) => {
+                      const nextLessonId = e.target.value;
+                      // Tự điền Chương tương ứng nếu người dùng chọn thẳng Bài từ chế độ "Tất cả chương"
+                      let inferredSectionId = formState.sectionId;
+                      if (nextLessonId && !inferredSectionId) {
+                        const lidNum = Number(nextLessonId);
+                        const ownerSection = modalSections.find((s) =>
+                          s.lessons.some((l) => l.lessonId === lidNum),
+                        );
+                        if (ownerSection) inferredSectionId = String(ownerSection.sectionId);
+                      }
+                      setFormState((p) => ({
+                        ...p,
+                        sectionId: inferredSectionId,
+                        sourceLessonId: nextLessonId,
+                      }));
+                    }}
+                    disabled={!formState.courseId}
+                  >
+                    <option value="">
+                      {formState.courseId ? "-- Chọn bài học --" : "-- Chọn khóa trước --"}
+                    </option>
+                    {modalLessons.map((l) => (
+                      <option key={l.lessonId} value={l.lessonId}>
+                        {formatLessonTitle(l.sortOrder, l.title)}
+                      </option>
+                    ))}
+                  </AdminSelect>
+                </div>
               </div>
             </div>
           </div>
@@ -2231,17 +2298,19 @@ export default function AdminQuestionsPage() {
         }}
         title="Sinh câu hỏi trắc nghiệm bằng Google Gemini AI"
         subtitle="Câu hỏi sinh ra sẽ gắn vào Bài học đã chọn (suy ra Chương & Khóa) và lưu ở trạng thái Chờ duyệt."
+        maxWidthClass="max-w-3xl"
       >
         <form onSubmit={(e) => void handleGenerateAi(e)} className="space-y-4">
           {aiError && <AlertMessage variant="error" message={aiError} />}
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-3">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 1. Chọn khóa học
               </label>
               <AdminSelect
                 value={aiCourseId}
+                title={courses.find((c) => String(c.courseId) === aiCourseId)?.title ?? ""}
                 onChange={(e) => handleAiCourseChange(e.target.value)}
               >
                 <option value="">-- Nhập văn bản nguồn thủ công --</option>
@@ -2253,48 +2322,50 @@ export default function AdminQuestionsPage() {
               </AdminSelect>
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                2. Chọn chương học
-              </label>
-              <AdminSelect
-                value={aiSectionId}
-                onChange={(e) => handleAiSectionChange(e.target.value)}
-                disabled={!aiCourseId}
-              >
-                <option value="">
-                  {aiCourseId ? "-- Tất cả chương --" : "-- Chọn khóa trước --"}
-                </option>
-                {aiSections.map((s) => (
-                  <option key={s.sectionId} value={s.sectionId}>
-                    Chương {s.sortOrder}: {s.title}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  2. Chọn chương học
+                </label>
+                <AdminSelect
+                  value={aiSectionId}
+                  onChange={(e) => handleAiSectionChange(e.target.value)}
+                  disabled={!aiCourseId}
+                >
+                  <option value="">
+                    {aiCourseId ? "-- Tất cả chương --" : "-- Chọn khóa trước --"}
                   </option>
-                ))}
-              </AdminSelect>
-            </div>
+                  {aiSections.map((s) => (
+                    <option key={s.sectionId} value={s.sectionId}>
+                      {formatSectionTitle(s.sortOrder, s.title)}
+                    </option>
+                  ))}
+                </AdminSelect>
+              </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                3. Chọn bài học {aiCourseId ? "*" : ""}
-              </label>
-              <AdminSelect
-                value={aiLessonId}
-                onChange={(e) => void handleAiLessonChange(e.target.value)}
-                disabled={!aiCourseId}
-              >
-                <option value="">
-                  {aiCourseId ? "-- Chọn bài học --" : "-- Chọn khóa trước --"}
-                </option>
-                {aiLessons.map((l) => (
-                  <option key={l.lessonId} value={l.lessonId}>
-                    Bài {l.sortOrder}: {l.title}
+              <div className="min-w-0">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  3. Chọn bài học {aiCourseId ? "*" : ""}
+                </label>
+                <AdminSelect
+                  value={aiLessonId}
+                  onChange={(e) => void handleAiLessonChange(e.target.value)}
+                  disabled={!aiCourseId}
+                >
+                  <option value="">
+                    {aiCourseId ? "-- Chọn bài học --" : "-- Chọn khóa trước --"}
                   </option>
-                ))}
-              </AdminSelect>
+                  {aiLessons.map((l) => (
+                    <option key={l.lessonId} value={l.lessonId}>
+                      {formatLessonTitle(l.sortOrder, l.title)}
+                    </option>
+                  ))}
+                </AdminSelect>
+              </div>
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">Chủ đề *</label>
               <AdminSelect
@@ -2329,12 +2400,26 @@ export default function AdminQuestionsPage() {
               </label>
               <AdminInput
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={20}
-                value={aiCount}
-                onChange={(e) =>
-                  setAiCount(Math.max(1, Math.min(20, Number(e.target.value) || 5)))
-                }
+                value={aiCountInput}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw === "") {
+                    setAiCountInput("");
+                    return;
+                  }
+                  const parsed = Number.parseInt(raw, 10);
+                  if (!Number.isNaN(parsed)) {
+                    setAiCountInput(String(Math.min(20, Math.max(0, parsed))));
+                  }
+                }}
+                onBlur={() => {
+                  const parsed = Number.parseInt(aiCountInput, 10);
+                  const clamped = Number.isNaN(parsed) ? 1 : Math.max(1, Math.min(20, parsed));
+                  setAiCountInput(String(clamped));
+                }}
               />
             </div>
           </div>
@@ -2361,7 +2446,8 @@ export default function AdminQuestionsPage() {
 
           {generatingAi && (
             <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-medium text-blue-800">
-              Google Gemini AI đang phân tích nội dung bài học và tạo {aiCount} câu hỏi trắc
+              Google Gemini AI đang phân tích nội dung bài học và tạo{" "}
+              {Math.max(1, Math.min(20, Number.parseInt(aiCountInput, 10) || 1))} câu hỏi trắc
               nghiệm... Vui lòng chờ trong giây lát.
             </div>
           )}

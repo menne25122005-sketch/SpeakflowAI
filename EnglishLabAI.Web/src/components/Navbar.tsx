@@ -92,6 +92,11 @@ export function Navbar() {
             <Link href="/courses" className={navLinkClass("/courses")}>
               Khóa học
             </Link>
+            {!isAuthenticated && (
+              <Link href="/about" className={navLinkClass("/about")}>
+                Về chúng tôi
+              </Link>
+            )}
             {isStudent && (
               <>
                 <Link href="/my-courses" className={navLinkClass("/my-courses")}>
@@ -272,6 +277,9 @@ export function Navbar() {
             </Link>
             <Link href="/courses" onClick={() => setMobileOpen(false)} className={navLinkClass("/courses")}>
               Khóa học
+            </Link>
+            <Link href="/about" onClick={() => setMobileOpen(false)} className={navLinkClass("/about")}>
+              Về chúng tôi
             </Link>
             {isStudent && (
               <>

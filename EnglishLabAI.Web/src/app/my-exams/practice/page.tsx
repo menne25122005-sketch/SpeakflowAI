@@ -10,6 +10,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { AiExplanationPanel } from "@/components/AiExplanationPanel";
 import { AlertMessage } from "@/components/AlertMessage";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { parseApiError } from "@/lib/format";
@@ -45,19 +46,6 @@ function getTopicLabel(topic: string): string {
     default:
       return "Tổng hợp";
   }
-}
-
-function formatAiLines(text: string): Array<{ label?: string; body: string }> {
-  return text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const cleaned = line.replace(/^[-*•]\s*/, "");
-      const match = cleaned.match(/^(\d+\.\s*[^:]{3,65}:)\s*(.*)$/);
-      if (match) return { label: match[1], body: match[2] };
-      return { body: cleaned };
-    });
 }
 
 function PracticeRoomContent() {
@@ -444,7 +432,7 @@ function PracticeRoomContent() {
                 Cần phân tích sâu {missingAiCount} câu làm sai cùng English Lab AI?
               </p>
               <p className="text-xs text-slate-600">
-                AI sẽ giải thích bằng tiếng Việt theo 3 ý: lý do chọn sai, vì sao đáp án đúng chính xác và mẹo ghi nhớ nhanh.
+                AI sẽ chẩn đoán chuyên môn theo 4 mục: Chủ điểm &amp; Sai ở đâu, Vì sao chọn sai, Phân tích chuyên môn đáp án đúng và Quy trình làm bài lần sau.
               </p>
             </div>
             <button
@@ -516,7 +504,6 @@ function PracticeRoomContent() {
           ) : (
             <div className="divide-y divide-slate-200/80">
               {filteredItems.map((item) => {
-                const aiLines = item.aiExplanation ? formatAiLines(item.aiExplanation) : [];
                 return (
                   <article key={item.questionId} className="space-y-3.5 p-5 sm:p-6">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -575,24 +562,12 @@ function PracticeRoomContent() {
                       </div>
                     )}
 
-                    {!item.isCorrect && aiLines.length > 0 && (
-                      <div className="rounded-r-md border-l-2 border-blue-700 bg-blue-50/75 py-3 pl-4 pr-3.5">
-                        <p className="text-xs font-bold uppercase tracking-[0.06em] text-blue-800">
-                          Phân tích &amp; Giải thích từ English Lab AI
-                        </p>
-                        <div className="mt-2 space-y-1.5 text-sm leading-relaxed text-slate-800">
-                          {aiLines.map((line, i) => (
-                            <p key={`${item.questionId}-ai-${i}`}>
-                              {line.label && (
-                                <strong className="font-semibold text-slate-900">
-                                  {line.label}{" "}
-                                </strong>
-                              )}
-                              <span>{line.body}</span>
-                            </p>
-                          ))}
-                        </div>
-                      </div>
+                    {!item.isCorrect && item.aiExplanation && (
+                      <AiExplanationPanel
+                        explanation={item.aiExplanation}
+                        retrying={explainingAi}
+                        onRegenerateDeep={() => void handleExplainWrongWithAi()}
+                      />
                     )}
                   </article>
                 );

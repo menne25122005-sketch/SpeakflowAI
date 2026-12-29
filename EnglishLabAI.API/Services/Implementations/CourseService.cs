@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using EnglishLabAI.Common;
 using EnglishLabAI.Data;
 using EnglishLabAI.DTOs.Courses;
+using EnglishLabAI.DTOs.Evaluation;
 using EnglishLabAI.Entities;
 using EnglishLabAI.Services.Interfaces;
 using EnglishLabAI.Services.Transactions;
@@ -33,19 +34,25 @@ public class CourseService : ICourseService
     private readonly IFileStorageService _fileStorage;
     private readonly IAuditLogService _auditLog;
     private readonly ICertificateTemplateStore _certificateTemplateStore;
+    private readonly ICourseGradingConfigStore _gradingConfigStore;
+    private readonly ICertificateNumberStore _certificateNumberStore;
 
     public CourseService(
         ApplicationDbContext dbContext,
         ITransactionExecutor transactionExecutor,
         IFileStorageService fileStorage,
         IAuditLogService auditLog,
-        ICertificateTemplateStore certificateTemplateStore)
+        ICertificateTemplateStore certificateTemplateStore,
+        ICourseGradingConfigStore gradingConfigStore,
+        ICertificateNumberStore certificateNumberStore)
     {
         _dbContext = dbContext;
         _transactionExecutor = transactionExecutor;
         _fileStorage = fileStorage;
         _auditLog = auditLog;
         _certificateTemplateStore = certificateTemplateStore;
+        _gradingConfigStore = gradingConfigStore;
+        _certificateNumberStore = certificateNumberStore;
     }
 
     // =========================================================================
@@ -810,6 +817,10 @@ public class CourseService : ICourseService
         if (clonedResult.Succeeded && clonedResult.Data is not null)
         {
             await _certificateTemplateStore.CloneCourseConfigAsync(
+                courseId,
+                clonedResult.Data.CourseId,
+                cancellationToken);
+            await _gradingConfigStore.CloneCourseConfigAsync(
                 courseId,
                 clonedResult.Data.CourseId,
                 cancellationToken);
@@ -2169,7 +2180,21 @@ public class CourseService : ICourseService
             .AnyAsync(q => q.CourseId == courseId && q.Status == "Published", cancellationToken);
 
         var (templateText, hasCourseOverride) = await _certificateTemplateStore.GetForCourseAsync(courseId, cancellationToken);
+        var (gradingConfig, _) = await _gradingConfigStore.GetForCourseAsync(courseId, cancellationToken);
         var resolvedSignerName = ResolveEffectiveSignerName(course.CertificateSignerName, templateText.SignerName, hasCourseOverride);
+        var issuedCertificateCount = await _dbContext.Certificates
+            .AsNoTracking()
+            .CountAsync(c => c.CourseId == courseId, cancellationToken);
+        var normalizedScale = GradingScales.Normalize(gradingConfig.GradingScale);
+
+        var existingCertificates = await _dbContext.Certificates
+            .AsNoTracking()
+            .OrderBy(c => c.IssuedAt)
+            .ThenBy(c => c.CertificateId)
+            .Select(c => new CertificateSeedEntry(c.CertificateId, c.CourseId, c.IssuedAt))
+            .ToListAsync(cancellationToken);
+        await _certificateNumberStore.EnsureBackfillAsync(existingCertificates, cancellationToken);
+        var nextNumberPreview = await _certificateNumberStore.GetNextPreviewAsync(cancellationToken);
 
         return new AdminCourseCertificateConfigResponse
         {
@@ -2190,7 +2215,21 @@ public class CourseService : ICourseService
             CompletionText = templateText.CompletionText,
             SignerName = resolvedSignerName,
             SignerTitle = templateText.SignerTitle,
-            ShowQrCode = templateText.ShowQrCode
+            ShowQrCode = templateText.ShowQrCode,
+            NextCertificateSequenceNumber = nextNumberPreview.NextSequenceNumber,
+            NextCertificateNumber = nextNumberPreview.NextCertificateNumber,
+            GradingScale = normalizedScale,
+            GradingScaleLabel = GradingScales.GetLabel(normalizedScale),
+            IssuedCertificateCount = issuedCertificateCount,
+            IsGradingScaleLocked = issuedCertificateCount > 0,
+            ProgressWeightPercent = gradingConfig.ProgressWeightPercent,
+            ProcessExamWeightPercent = gradingConfig.ProcessExamWeightPercent,
+            FinalExamWeightPercent = gradingConfig.FinalExamWeightPercent,
+            GradeAMinScore = gradingConfig.GradeAMinScore,
+            GradeBMinScore = gradingConfig.GradeBMinScore,
+            GradeCMinScore = gradingConfig.GradeCMinScore,
+            GradeDMinScore = gradingConfig.GradeDMinScore,
+            ShowGradeOnCertificate = gradingConfig.ShowGradeOnCertificate
         };
     }
 
@@ -2208,6 +2247,71 @@ public class CourseService : ICourseService
 
         string? oldTemplateToDelete = null;
         var (currentTemplate, _) = await _certificateTemplateStore.GetForCourseAsync(courseId, cancellationToken);
+        var (currentGrading, _) = await _gradingConfigStore.GetForCourseAsync(courseId, cancellationToken);
+
+        if (!GradingScales.IsValid(request.GradingScale))
+        {
+            return QuizServiceResult<AdminCourseCertificateConfigResponse>.BadRequest(
+                "Thang điểm đánh giá không hợp lệ. Chỉ hỗ trợ: Scale100, Scale10, IeltsBand, Toeic990, PassFail.");
+        }
+
+        var currentScale = GradingScales.Normalize(currentGrading.GradingScale);
+        var nextScale = string.IsNullOrWhiteSpace(request.GradingScale)
+            ? currentScale
+            : GradingScales.Normalize(request.GradingScale);
+
+        var issuedCertCount = await _dbContext.Certificates
+            .AsNoTracking()
+            .CountAsync(c => c.CourseId == courseId, cancellationToken);
+
+        if (issuedCertCount > 0 && !string.Equals(currentScale, nextScale, StringComparison.OrdinalIgnoreCase))
+        {
+            return QuizServiceResult<AdminCourseCertificateConfigResponse>.Conflict(
+                $"Khóa học đã cấp {issuedCertCount} chứng chỉ theo {GradingScales.GetLabel(currentScale)} nên không thể chuyển sang thang điểm khác để đảm bảo tính nhất quán.");
+        }
+
+        var (defA, defB, defC, defD) = GradingScales.GetDefaultThresholds(nextScale);
+        var scaleChanged = !string.Equals(currentScale, nextScale, StringComparison.OrdinalIgnoreCase);
+
+        var nextGrading = new CourseGradingConfigDto
+        {
+            GradingScale = nextScale,
+            ProgressWeightPercent = request.ProgressWeightPercent ?? currentGrading.ProgressWeightPercent,
+            ProcessExamWeightPercent = request.ProcessExamWeightPercent ?? currentGrading.ProcessExamWeightPercent,
+            FinalExamWeightPercent = request.FinalExamWeightPercent ?? currentGrading.FinalExamWeightPercent,
+            GradeAMinScore = request.GradeAMinScore ?? (scaleChanged ? defA : currentGrading.GradeAMinScore),
+            GradeBMinScore = request.GradeBMinScore ?? (scaleChanged ? defB : currentGrading.GradeBMinScore),
+            GradeCMinScore = request.GradeCMinScore ?? (scaleChanged ? defC : currentGrading.GradeCMinScore),
+            GradeDMinScore = request.GradeDMinScore ?? (scaleChanged ? defD : currentGrading.GradeDMinScore),
+            ShowGradeOnCertificate = request.ShowGradeOnCertificate ?? currentGrading.ShowGradeOnCertificate
+        };
+
+        var weightSum = nextGrading.ProgressWeightPercent + nextGrading.ProcessExamWeightPercent + nextGrading.FinalExamWeightPercent;
+        if (weightSum != 100)
+        {
+            return QuizServiceResult<AdminCourseCertificateConfigResponse>.BadRequest(
+                $"Tổng 3 trọng số đánh giá (Tiến độ + Thi quá trình + Thi cuối khóa) bắt buộc bằng 100% (hiện tại {weightSum}%).");
+        }
+
+        var scaleMax = GradingScales.GetMaxScore(nextScale);
+        if (string.Equals(nextScale, GradingScales.PassFail, StringComparison.OrdinalIgnoreCase))
+        {
+            if (nextGrading.GradeDMinScore <= 0m || nextGrading.GradeDMinScore > 100m)
+            {
+                return QuizServiceResult<AdminCourseCertificateConfigResponse>.BadRequest(
+                    "Mức điểm Đạt tối thiểu cho thang Đạt / Chưa đạt phải nằm trong khoảng 1 đến 100%.");
+            }
+        }
+        else if (!(nextGrading.GradeAMinScore <= scaleMax &&
+                   nextGrading.GradeAMinScore > nextGrading.GradeBMinScore &&
+                   nextGrading.GradeBMinScore > nextGrading.GradeCMinScore &&
+                   nextGrading.GradeCMinScore > nextGrading.GradeDMinScore &&
+                   nextGrading.GradeDMinScore > 0m))
+        {
+            return QuizServiceResult<AdminCourseCertificateConfigResponse>.BadRequest(
+                $"Mốc điểm xếp loại theo {GradingScales.GetLabel(nextScale)} phải giảm dần hợp lệ: {scaleMax:0.#} ≥ Loại A > Loại B > Loại C > Loại D > 0.");
+        }
+
         var requestedSignerName = NormalizeOptional(request.SignerName) ?? NormalizeOptional(request.CertificateSignerName);
 
         var nextTemplate = new CertificateTemplateTextConfig
@@ -2268,7 +2372,16 @@ public class CourseService : ICourseService
                     nextTemplate.CompletionText,
                     nextTemplate.SignerName,
                     nextTemplate.SignerTitle,
-                    nextTemplate.ShowQrCode
+                    nextTemplate.ShowQrCode,
+                    nextGrading.GradingScale,
+                    nextGrading.ProgressWeightPercent,
+                    nextGrading.ProcessExamWeightPercent,
+                    nextGrading.FinalExamWeightPercent,
+                    nextGrading.GradeAMinScore,
+                    nextGrading.GradeBMinScore,
+                    nextGrading.GradeCMinScore,
+                    nextGrading.GradeDMinScore,
+                    nextGrading.ShowGradeOnCertificate
                 },
                 ct);
 
@@ -2283,6 +2396,7 @@ public class CourseService : ICourseService
         }
 
         await _certificateTemplateStore.SaveForCourseAsync(courseId, nextTemplate, cancellationToken);
+        await _gradingConfigStore.SaveForCourseAsync(courseId, nextGrading, cancellationToken);
 
         if (!string.IsNullOrWhiteSpace(oldTemplateToDelete))
         {

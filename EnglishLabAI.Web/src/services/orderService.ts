@@ -53,6 +53,16 @@ export const orderService = {
     );
   },
 
+  applyOrderVoucher(
+    orderId: number,
+    code?: string | null,
+  ): Promise<OrderDetailResponse> {
+    return apiClient.post<OrderDetailResponse>(
+      `/api/v1/orders/${orderId}/voucher`,
+      { code: code ?? null },
+    );
+  },
+
   getAdminOrders(params?: AdminOrdersFilterParams): Promise<AdminOrderListResponse> {
     const qs = buildQueryString(params ? { ...params } : undefined);
     return apiClient.get<AdminOrderListResponse>(`/api/v1/admin/orders${qs}`);

@@ -174,6 +174,14 @@ public class AdminCoursesController : ControllerBase
 
         if (!result.Succeeded || result.Data is null)
         {
+            if (result.Status == QuizServiceStatus.Conflict)
+            {
+                return Problem(
+                    title: "Không thể đổi thang điểm khóa học",
+                    detail: result.ErrorMessage ?? "Khóa học đã cấp chứng chỉ nên không thể thay đổi thang điểm.",
+                    statusCode: StatusCodes.Status409Conflict);
+            }
+
             return MapServiceFailure("Không thể cập nhật cấu hình chứng chỉ khóa học", result.ErrorMessage);
         }
 

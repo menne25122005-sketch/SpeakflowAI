@@ -188,7 +188,8 @@ export default function AdminUsersPage() {
           <AdminButton
             type="button"
             variant="secondary"
-            size="md"
+            size="sm"
+            className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
             loading={loading}
             onClick={() => void loadUsers(search, statusFilter, page)}
           >

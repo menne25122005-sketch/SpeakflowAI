@@ -14,6 +14,7 @@ export const DEFAULT_CERTIFICATE_TEXT = {
 } as const;
 
 export interface CertificateSheetProps {
+  certificateNumber?: string | null;
   certificateCode: string;
   studentName: string;
   certificateTitle: string;
@@ -35,6 +36,13 @@ export interface CertificateSheetProps {
   verifyUrl?: string | null;
   showQrCode?: boolean;
   compact?: boolean;
+  gradingScale?: string | null;
+  finalScore?: number | null;
+  formattedFinalScore?: string | null;
+  gradeLetter?: string | null;
+  gradeLabel?: string | null;
+  gradeDisplay?: string | null;
+  showGradeOnCertificate?: boolean;
 }
 
 function formatVietnameseDate(iso: string): string {
@@ -59,6 +67,7 @@ function replaceCertificatePlaceholders(
 }
 
 export function CertificateSheet({
+  certificateNumber,
   certificateCode,
   studentName,
   certificateTitle,
@@ -79,6 +88,13 @@ export function CertificateSheet({
   verifyUrl: verifyUrlProp,
   showQrCode = true,
   compact = false,
+  gradingScale,
+  finalScore,
+  formattedFinalScore,
+  gradeLetter,
+  gradeLabel,
+  gradeDisplay,
+  showGradeOnCertificate = true,
 }: CertificateSheetProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [verifyUrl, setVerifyUrl] = useState<string>("");
@@ -94,28 +110,61 @@ export function CertificateSheet({
   const rawSignerTitle = signerTitle?.trim() || DEFAULT_CERTIFICATE_TEXT.signerTitle;
   const hasTemplate = Boolean(certificateTemplateUrl && certificateTemplateUrl.trim().length > 0);
 
+  const resolvedCertificateNumber = certificateNumber?.trim() || "000001";
+  const normalizedScale = (gradingScale ?? "Scale100").trim().toLowerCase();
+  const resolvedGradeDisplay =
+    gradeDisplay?.trim() ||
+    (gradeLabel && gradeLetter ? `${gradeLabel} (Loại ${gradeLetter})` : "");
+  const resolvedFinalScoreText =
+    formattedFinalScore?.trim() ||
+    (typeof finalScore === "number" && !Number.isNaN(finalScore)
+      ? `${Number.isInteger(finalScore) ? finalScore : finalScore.toFixed(1)}/100`
+      : "88.5/100");
+
+  const certificateGradeBadgeText = useMemo(() => {
+    if (!resolvedGradeDisplay) return "";
+    if (normalizedScale === "passfail") {
+      return `Kết quả: ${resolvedGradeDisplay}`;
+    }
+    if (normalizedScale === "ieltsband" || normalizedScale === "toeic990") {
+      return `Kết quả: ${resolvedFinalScoreText}${gradeLabel ? ` · ${gradeLabel}` : ""}`;
+    }
+    const scoreSuffix =
+      formattedFinalScore?.trim() ||
+      (typeof finalScore === "number" && !Number.isNaN(finalScore)
+        ? `${Number.isInteger(finalScore) ? finalScore : finalScore.toFixed(1)}/100`
+        : "");
+    return `Xếp loại: ${resolvedGradeDisplay}${scoreSuffix ? ` · ${scoreSuffix}` : ""}`;
+  }, [resolvedGradeDisplay, normalizedScale, resolvedFinalScoreText, gradeLabel, formattedFinalScore, finalScore]);
+
   const placeholderValues = useMemo<Record<string, string>>(
     () => ({
       studentname: studentName || "Nguyễn Minh Anh",
       coursetitle: rawCourseTitle,
       certificatetitle: rawCertificateTitle,
       courselevel: courseLevel || "Intermediate",
+      certificatenumber: resolvedCertificateNumber,
       certificatecode: certificateCode || "EL-IELTS-202612-YZCX",
       issuedat: formattedDate,
       signername: rawSignerName.replace(/\{\{\s*signername\s*\}\}/gi, DEFAULT_CERTIFICATE_TEXT.signerName),
       signertitle: rawSignerTitle.replace(/\{\{\s*signertitle\s*\}\}/gi, DEFAULT_CERTIFICATE_TEXT.signerTitle),
       platformname: platformName || "English Lab AI",
+      graduationgrade: resolvedGradeDisplay || "Xuất sắc (Loại A)",
+      finalscore: resolvedFinalScoreText,
     }),
     [
       studentName,
       rawCourseTitle,
       rawCertificateTitle,
       courseLevel,
+      resolvedCertificateNumber,
       certificateCode,
       formattedDate,
       rawSignerName,
       rawSignerTitle,
       platformName,
+      resolvedGradeDisplay,
+      resolvedFinalScoreText,
     ],
   );
 
@@ -370,6 +419,11 @@ export function CertificateSheet({
               <span className="rounded border border-blue-200 bg-blue-50 px-2.5 py-0.5 font-semibold text-blue-800">
                 Trình độ: {courseLevel}
               </span>
+              {showGradeOnCertificate && certificateGradeBadgeText && (
+                <span className="rounded border border-amber-300 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-900 tabular-nums">
+                  {certificateGradeBadgeText}
+                </span>
+              )}
             </div>
           </div>
 
@@ -381,7 +435,7 @@ export function CertificateSheet({
                 : "sm:grid-cols-2 print:grid-cols-2"
             } ${compact ? "pt-3 sm:pt-2.5" : "pt-4 sm:pt-5"}`}
           >
-            {/* Cột trái: Ngày cấp & Mã chứng chỉ */}
+            {/* Cột trái: Ngày cấp, Số chứng chỉ & Mã xác thực */}
             <div className="order-2 text-left sm:order-1 print:order-1">
               <p
                 className={`font-semibold uppercase tracking-[0.06em] text-slate-500 ${
@@ -398,8 +452,15 @@ export function CertificateSheet({
                 {formattedDate}
               </p>
               <p
-                className={`mt-1 font-mono font-bold break-all text-blue-800 ${
-                  compact ? "text-[10px] sm:text-[8px]" : "text-[11px] sm:text-xs"
+                className={`mt-1 whitespace-nowrap font-mono font-bold text-amber-800 tabular-nums ${
+                  compact ? "text-[10px] sm:text-[9px]" : "text-[11px] sm:text-xs"
+                }`}
+              >
+                Số: {resolvedCertificateNumber}
+              </p>
+              <p
+                className={`mt-0.5 font-mono font-semibold break-all text-blue-800 ${
+                  compact ? "text-[9px] sm:text-[8px]" : "text-[10px] sm:text-[11px]"
                 }`}
               >
                 {certificateCode}

@@ -196,16 +196,28 @@ export default function CertificateDetailPage() {
             </p>
           </div>
           <div className="px-4 py-2.5 sm:px-5">
-            <p className="text-[11px] text-slate-500">Mã xác thực</p>
-            <p className="mt-0.5 font-mono font-bold text-blue-800">
+            <p className="text-[11px] text-slate-500">Số &amp; Mã chứng chỉ</p>
+            <p className="mt-0.5 font-mono font-bold text-amber-800 tabular-nums">
+              Số {certificate.certificateNumber || "000001"}
+            </p>
+            <p className="font-mono text-[11px] font-semibold text-blue-800 break-all">
               {certificate.certificateCode}
             </p>
           </div>
           <div className="px-4 py-2.5 sm:px-5">
-            <p className="text-[11px] text-slate-500">Ngày cấp</p>
+            <p className="text-[11px] text-slate-500">Ngày cấp &amp; Xếp loại</p>
             <p className="mt-0.5 font-semibold text-slate-900">
               {formatDateTime(certificate.issuedAt)}
             </p>
+            {certificate.showGradeOnCertificate !== false && certificate.gradeDisplay && (
+              <p className="mt-0.5 text-[11px] font-semibold text-amber-800 tabular-nums">
+                {certificate.gradingScale === "PassFail"
+                  ? certificate.gradeDisplay
+                  : certificate.gradingScale === "IeltsBand" || certificate.gradingScale === "Toeic990"
+                    ? `${certificate.formattedFinalScore || ""}${certificate.gradeLabel ? ` · ${certificate.gradeLabel}` : ""}`
+                    : `${certificate.gradeDisplay}${certificate.formattedFinalScore ? ` · ${certificate.formattedFinalScore}` : ""}`}
+              </p>
+            )}
           </div>
         </div>
       </section>
@@ -278,6 +290,7 @@ export default function CertificateDetailPage() {
 
       {/* Phôi chứng chỉ A4 ngang + QR xác thực */}
       <CertificateSheet
+        certificateNumber={certificate.certificateNumber}
         certificateCode={certificate.certificateCode}
         studentName={certificate.studentName}
         certificateTitle={certificate.certificateTitle}
@@ -298,6 +311,13 @@ export default function CertificateDetailPage() {
         signerTitle={certificate.signerTitle}
         verifyUrl={certificate.verifyUrl}
         showQrCode={certificate.showQrCode ?? true}
+        gradingScale={certificate.gradingScale}
+        finalScore={certificate.finalScore}
+        formattedFinalScore={certificate.formattedFinalScore}
+        gradeLetter={certificate.gradeLetter}
+        gradeLabel={certificate.gradeLabel}
+        gradeDisplay={certificate.gradeDisplay}
+        showGradeOnCertificate={certificate.showGradeOnCertificate ?? true}
       />
     </div>
   );

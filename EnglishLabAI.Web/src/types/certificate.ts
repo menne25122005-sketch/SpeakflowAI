@@ -1,5 +1,9 @@
+import type { AcademicEvaluationSummary } from "./evaluation";
+
 export interface CertificateItemResponse {
   certificateId: number;
+  certificateSequenceNumber: number;
+  certificateNumber: string;
   certificateCode: string;
   userId: number;
   studentName: string;
@@ -9,6 +13,9 @@ export interface CertificateItemResponse {
   certificateTitle: string;
   courseSlug: string;
   courseLevel: string;
+  programDetailId?: number | null;
+  programCode?: string | null;
+  programName?: string | null;
   totalDurationSeconds: number;
   issuedAt: string;
   status: "Valid" | "Revoked" | string;
@@ -24,6 +31,16 @@ export interface CertificateItemResponse {
   signerName?: string;
   signerTitle?: string;
   showQrCode?: boolean;
+  gradingScale?: string | null;
+  gradingScaleLabel?: string | null;
+  finalScore?: number | null;
+  scaledFinalScore?: number | null;
+  scaleMaxScore?: number | null;
+  formattedFinalScore?: string | null;
+  gradeLetter?: string | null;
+  gradeLabel?: string | null;
+  gradeDisplay?: string | null;
+  showGradeOnCertificate?: boolean;
 }
 
 export interface ClaimCertificateResponse {
@@ -68,6 +85,7 @@ export interface StudentCourseCertificateEligibilityResponse {
   existingCertificateCode: string | null;
   existingCertificateStatus: "Valid" | "Revoked" | string | null;
   continueLessonId: number | null;
+  evaluation?: AcademicEvaluationSummary | null;
 }
 
 export interface StudentEnrolledCertificateProgressItem {
@@ -85,6 +103,7 @@ export interface StudentEnrolledCertificateProgressItem {
   totalRequiredQuizzes: number;
   isEligible: boolean;
   missingRequirements: string[];
+  evaluation?: AcademicEvaluationSummary | null;
 }
 
 export interface MyCertificatesDashboardResponse {
@@ -103,11 +122,38 @@ export interface AdminCertificateListResponse {
   revokedCount: number;
   topCourseTitle: string | null;
   topCourseCount: number;
+  nextCertificateSequenceNumber?: number;
+  nextCertificateNumber?: string;
   page: number;
   pageSize: number;
   totalFilteredCount: number;
   totalPages: number;
+  programGroups?: AdminCertificateProgramGroupSummary[];
   certificates: CertificateItemResponse[];
+}
+
+export interface AdminCertificateCourseGroupSummary {
+  courseId: number;
+  courseTitle: string;
+  courseLevel: string;
+  gradingScale: string;
+  gradingScaleLabel: string;
+  totalCount: number;
+  validCount: number;
+  revokedCount: number;
+  latestIssuedAt: string | null;
+  latestCertificateNumber: string | null;
+}
+
+export interface AdminCertificateProgramGroupSummary {
+  programDetailId: number | null;
+  programCode: string | null;
+  programName: string;
+  courseCount: number;
+  totalCount: number;
+  validCount: number;
+  revokedCount: number;
+  courses: AdminCertificateCourseGroupSummary[];
 }
 
 export interface AdminCourseStudentEligibilityItem {
@@ -125,6 +171,8 @@ export interface AdminCourseStudentEligibilityItem {
   totalRequiredQuizzes: number;
   isEligible: boolean;
   certificateId: number | null;
+  certificateSequenceNumber?: number | null;
+  certificateNumber?: string | null;
   certificateCode: string | null;
   certificateStatus: "Valid" | "Revoked" | string | null;
   issuedAt: string | null;
@@ -139,6 +187,8 @@ export interface AdminCourseCertificateEligibilityResponse {
   requireFinalQuizPass: boolean;
   hasActiveQuizzes: boolean;
   totalCountedLessons: number;
+  nextCertificateSequenceNumber?: number;
+  nextCertificateNumber?: string;
   students: AdminCourseStudentEligibilityItem[];
 }
 

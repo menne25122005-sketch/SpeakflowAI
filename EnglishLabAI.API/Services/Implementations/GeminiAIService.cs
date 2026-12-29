@@ -218,16 +218,58 @@ Hãy trả về đúng JSON hợp lệ sau, không kèm văn bản bên ngoài:
 
         try
         {
-            var prompt = BuildExplainWrongAnswersPrompt(input.WrongAnswers);
-            var callResult = await InvokeGenerateContentAsync(
-                requestType: "ExplainWrongAnswers",
-                relatedId: input.AttemptId,
-                requestedByUserId: input.StudentUserId,
-                prompt: prompt,
-                temperature: 0.3,
-                cancellationToken: cancellationToken);
+            const int maxBatchSize = 5;
+            var allExplanations = new Dictionary<int, string>();
+            var batches = input.WrongAnswers
+                .Take(30)
+                .Chunk(maxBatchSize)
+                .ToList();
 
-            if (!callResult.Succeeded || string.IsNullOrWhiteSpace(callResult.RawJsonText))
+            var systemInstruction = BuildExplainWrongAnswersSystemInstruction();
+            var responseSchema = BuildExplainWrongAnswersResponseSchema();
+
+            foreach (var batch in batches)
+            {
+                var prompt = BuildExplainWrongAnswersPrompt(batch);
+                var callResult = await InvokeGenerateContentAsync(
+                    requestType: "ExplainWrongAnswers",
+                    relatedId: input.AttemptId,
+                    requestedByUserId: input.StudentUserId,
+                    prompt: prompt,
+                    temperature: 0.2,
+                    cancellationToken: cancellationToken,
+                    systemInstruction: systemInstruction,
+                    responseSchema: responseSchema,
+                    maxOutputTokens: 6144);
+
+                // Fallback tự động nếu model/endpoint không hỗ trợ responseSchema (HTTP 400)
+                if (!callResult.Succeeded && callResult.HttpStatusCode == StatusCodes.Status400BadRequest)
+                {
+                    callResult = await InvokeGenerateContentAsync(
+                        requestType: "ExplainWrongAnswers",
+                        relatedId: input.AttemptId,
+                        requestedByUserId: input.StudentUserId,
+                        prompt: prompt,
+                        temperature: 0.2,
+                        cancellationToken: cancellationToken,
+                        systemInstruction: systemInstruction,
+                        responseSchema: null,
+                        maxOutputTokens: 6144);
+                }
+
+                if (!callResult.Succeeded || string.IsNullOrWhiteSpace(callResult.RawJsonText))
+                {
+                    continue;
+                }
+
+                var batchParsed = ParseWrongAnswerExplanations(callResult.RawJsonText);
+                foreach (var kv in batchParsed)
+                {
+                    allExplanations[kv.Key] = kv.Value;
+                }
+            }
+
+            if (allExplanations.Count == 0)
             {
                 return new GeminiExplainWrongAnswersResult
                 {
@@ -237,22 +279,11 @@ Hãy trả về đúng JSON hợp lệ sau, không kèm văn bản bên ngoài:
                 };
             }
 
-            var explanations = ParseWrongAnswerExplanations(callResult.RawJsonText);
-            if (explanations.Count == 0)
-            {
-                return new GeminiExplainWrongAnswersResult
-                {
-                    Succeeded = false,
-                    Status = "Unavailable",
-                    Notice = "Điểm bài kiểm tra của bạn đã được lưu an toàn. Phần giải thích AI tạm thời chưa khả dụng."
-                };
-            }
-
             return new GeminiExplainWrongAnswersResult
             {
                 Succeeded = true,
                 Status = "Success",
-                ExplanationsByQuestionId = explanations
+                ExplanationsByQuestionId = allExplanations
             };
         }
         catch (Exception ex)
@@ -342,7 +373,10 @@ Hãy trả về đúng JSON hợp lệ sau, không kèm văn bản bên ngoài:
         int? requestedByUserId,
         string prompt,
         double temperature,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? systemInstruction = null,
+        object? responseSchema = null,
+        int? maxOutputTokens = null)
     {
         var opts = _options.Value;
         var model = string.IsNullOrWhiteSpace(opts.Model) ? "gemini-3.5-flash-lite" : opts.Model.Trim();
@@ -359,9 +393,23 @@ Hãy trả về đúng JSON hợp lệ sau, không kèm văn bản bên ngoài:
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
-            var payload = new
+            var generationConfig = new Dictionary<string, object?>
             {
-                contents = new[]
+                ["temperature"] = temperature,
+                ["responseMimeType"] = "application/json"
+            };
+            if (maxOutputTokens.HasValue && maxOutputTokens.Value > 0)
+            {
+                generationConfig["maxOutputTokens"] = maxOutputTokens.Value;
+            }
+            if (responseSchema is not null)
+            {
+                generationConfig["responseSchema"] = responseSchema;
+            }
+
+            var payload = new Dictionary<string, object?>
+            {
+                ["contents"] = new[]
                 {
                     new
                     {
@@ -369,12 +417,16 @@ Hãy trả về đúng JSON hợp lệ sau, không kèm văn bản bên ngoài:
                         parts = new[] { new { text = prompt } }
                     }
                 },
-                generationConfig = new
-                {
-                    temperature,
-                    responseMimeType = "application/json"
-                }
+                ["generationConfig"] = generationConfig
             };
+
+            if (!string.IsNullOrWhiteSpace(systemInstruction))
+            {
+                payload["systemInstruction"] = new
+                {
+                    parts = new[] { new { text = systemInstruction } }
+                };
+            }
 
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
             request.Headers.Add("x-goog-api-key", opts.ApiKey.Trim());
@@ -552,34 +604,116 @@ Yêu cầu bắt buộc:
 """;
     }
 
+    private static string BuildExplainWrongAnswersSystemInstruction()
+    {
+        return """
+Bạn là Giảng viên Ngôn ngữ Anh cấp cao (chuẩn TESOL / IELTS 8.5 / TOEIC 990) đang chữa bài 1-kèm-1 cho học viên Việt Nam trên nền tảng English Lab AI.
+
+NGUYÊN TẮC CHUYÊN MÔN BẮT BUỘC (KHÔNG ĐƯỢC VI PHẠM):
+1. CHẨN ĐOÁN CHÍNH XÁC NGÔN NGỮ HỌC — TUYỆT ĐỐI CẤM viết nhận xét chung chung như "không phù hợp ngữ cảnh", "chưa đúng ngữ pháp", "cần ôn thêm từ vựng" hoặc chỉ chép lại giải thích tham khảo.
+2. Mọi nhận định ĐỀU PHẢI TRÍCH DẪN TRỰC TIẾP từ/cụm từ cụ thể trong đề bài (đặt trong dấu nháy đơn '...') để chỉ rõ dấu hiệu nhận biết (signal words, vị trí từ loại, cấu trúc mệnh đề, bằng chứng đọc hiểu).
+3. Phân tích chuyên sâu theo đúng bản chất mảng kiến thức:
+   - Grammar (Ngữ pháp): gọi đích danh chủ điểm (VD: Past Perfect, Word Form, Relative Clause, Gerund/Infinitive, Passive Voice, Subject-Verb Agreement, Preposition...), phân tích thành phần câu (S / V / O / vị trí chỗ trống cần loại từ hoặc thì gì), viết công thức chuẩn, chứng minh phương án học viên chọn vi phạm đúng quy tắc nào và loại trừ nhanh các phương án sai còn lại.
+   - Vocabulary / Pronunciation (Từ vựng / Phát âm): nêu rõ từ loại (n/v/adj/adv), nghĩa tiếng Việt, sắc thái/collocation chuẩn (hoặc phiên âm IPA /.../ và trọng âm nếu là câu phát âm) của CẢ phương án chọn sai lẫn đáp án đúng để thấy sự khác biệt rõ ràng.
+   - Reading (Đọc hiểu): trích dẫn nguyên cụm/câu bằng chứng từ đề bài, chỉ đích danh loại bẫy nhiễu (distractor: suy diễn quá mức, trái nghĩa, sai chủ thể/thời gian, bẫy lặp từ bề mặt) và hướng dẫn kỹ thuật scanning/paraphrase.
+4. Viết bằng tiếng Việt học thuật chuẩn xác, dễ hiểu, súc tích nhưng ĐỦ SÂU — mỗi trường phân tích tối thiểu 2-3 câu giàu thông tin chuyên môn, không cắt xén hời hợt.
+5. Phần hướng dẫn lần sau BẮT BUỘC viết thành quy trình thực chiến 3 bước cụ thể (Bước 1 -> Bước 2 -> Bước 3) và luôn kèm 1 ví dụ tiếng Anh MỚI hoàn toàn có dịch tiếng Việt để học viên áp dụng ngay.
+""";
+    }
+
+    private static object BuildExplainWrongAnswersResponseSchema()
+    {
+        return new
+        {
+            type = "OBJECT",
+            properties = new
+            {
+                explanations = new
+                {
+                    type = "ARRAY",
+                    items = new
+                    {
+                        type = "OBJECT",
+                        properties = new
+                        {
+                            questionId = new { type = "INTEGER" },
+                            skillPoint = new { type = "STRING" },
+                            whereWrong = new { type = "STRING" },
+                            whySelectedWrong = new { type = "STRING" },
+                            correctAnalysis = new { type = "STRING" },
+                            howToFixNextTime = new { type = "STRING" }
+                        },
+                        required = new[]
+                        {
+                            "questionId",
+                            "skillPoint",
+                            "whereWrong",
+                            "whySelectedWrong",
+                            "correctAnalysis",
+                            "howToFixNextTime"
+                        }
+                    }
+                }
+            },
+            required = new[] { "explanations" }
+        };
+    }
+
     private static string BuildExplainWrongAnswersPrompt(IReadOnlyList<WrongAnswerForAIInput> wrongAnswers)
     {
         var itemsJson = JsonSerializer.Serialize(
-            wrongAnswers.Take(30).Select(w => new
+            wrongAnswers.Select(w =>
             {
-                questionId = w.QuestionId,
-                question = w.QuestionContent,
-                options = w.Options,
-                studentSelected = string.IsNullOrWhiteSpace(w.SelectedAnswer) ? "(Bỏ trống)" : w.SelectedAnswer,
-                correctAnswer = w.CorrectAnswer,
-                referenceExplanation = w.ReferenceExplanation
+                var selectedKey = string.IsNullOrWhiteSpace(w.SelectedAnswer) ? null : w.SelectedAnswer.Trim().ToUpperInvariant();
+                var correctKey = (w.CorrectAnswer ?? string.Empty).Trim().ToUpperInvariant();
+                var selectedText = selectedKey is not null && w.Options.TryGetValue(selectedKey, out var selVal)
+                    ? $"{selectedKey}. {selVal}"
+                    : "(Học viên bỏ trống chưa chọn)";
+                var correctText = w.Options.TryGetValue(correctKey, out var corVal)
+                    ? $"{correctKey}. {corVal}"
+                    : correctKey;
+
+                return new
+                {
+                    questionId = w.QuestionId,
+                    topic = string.IsNullOrWhiteSpace(w.Topic) ? "General" : w.Topic,
+                    courseTitle = w.CourseTitle,
+                    courseLevel = w.CourseLevel,
+                    lessonTitle = w.LessonTitle,
+                    lessonObjectives = Truncate(w.LessonObjectives, 240),
+                    question = w.QuestionContent,
+                    options = w.Options,
+                    studentSelected = selectedText,
+                    correctAnswer = correctText,
+                    referenceExplanation = w.ReferenceExplanation
+                };
             }),
             JsonOptions);
 
         return $$"""
-Bạn là trợ giảng tiếng Anh tận tâm của nền tảng English Lab AI.
-Học viên vừa hoàn thành bài kiểm tra và làm sai các câu hỏi trong danh sách JSON dưới đây.
-Với MỖI câu hỏi (giữ nguyên đúng "questionId"), hãy viết giải thích bằng tiếng Việt ngắn gọn, rõ ràng đúng theo cấu trúc 3 ý xuống dòng:
-1. Vì sao đáp án bạn chọn chưa đúng: (chỉ rõ lỗi sai của lựa chọn học viên hoặc trường hợp bỏ trống)
-2. Vì sao đáp án đúng chính xác: (giải thích ngắn gọn ngữ pháp, từ vựng hoặc ngữ cảnh)
-3. Mẹo ghi nhớ nhanh: (1 câu mẹo ngắn dễ áp dụng ngay)
+Hãy chữa bài CHUYÊN SÂU cho từng câu hỏi học viên làm sai trong danh sách JSON bên dưới.
 
-Chỉ trả về JSON hợp lệ đúng cấu trúc sau, không thêm văn bản ngoài JSON:
+Với MỖI câu (giữ nguyên chính xác "questionId"), bắt buộc điền ĐẦY ĐỦ 5 trường chuyên môn sau (KHÔNG bỏ trống, KHÔNG viết hời hợt 1 câu):
+1. "skillPoint": Tên chính xác chủ điểm kiến thức tiếng Anh bị hổng (VD: "Thì Quá khứ hoàn thành (Past Perfect) với 'before'", "Từ loại (Word Form): Phân biệt Tính từ & Trạng từ", "Collocation động từ trong Email công sở", "Đọc hiểu — Nhận diện Paraphrase & bẫy suy diễn").
+2. "whereWrong": Trả lời thẳng câu hỏi "SAI Ở ĐÂU?" — chỉ rõ lỗ hổng chuyên môn nào bạn đang mắc phải, trích nguyên từ khóa/cấu trúc/dấu hiệu trong câu đề bài (trong dấu '...') mà bạn đã bỏ qua hoặc đọc nhầm.
+3. "whySelectedWrong": Trả lời thẳng câu hỏi "VÌ SAO ĐÁP ÁN BẠN CHỌN SAI?" — mổ xẻ trực tiếp phương án học viên đã chọn (từ loại, thì/dạng động từ, cấu trúc, nghĩa/collocation hoặc IPA), ghép thử vào câu gốc để chứng minh cụ thể vì sao sai ngữ pháp hoặc sai nghĩa (nếu bỏ trống thì chỉ rõ điểm bẫy dễ gây phân vân).
+4. "correctAnalysis": Phân tích chuyên môn đáp án đúng — viết công thức/quy tắc chuẩn hoặc trích dẫn bằng chứng, giải thích vì sao đáp án đúng là lựa chọn duy nhất chính xác, loại trừ nhanh các phương án sai còn lại (A/B/C/D), kèm câu hoàn chỉnh & dịch nghĩa tiếng Việt ngắn gọn.
+5. "howToFixNextTime": Trả lời thẳng câu hỏi "CẦN LÀM NHƯ THẾ NÀO LẦN SAU?" — viết quy trình làm bài từng bước rõ ràng:
+   Bước 1: [Cách đọc & gạch chân dấu hiệu nhận biết trong đề]
+   Bước 2: [Cách suy luận theo quy tắc/loại trừ nhanh 2 đáp án sai]
+   Bước 3: [Cách kiểm tra lại trước khi chốt đáp án]
+   Ví dụ áp dụng: '[1 câu tiếng Anh MỚI đúng quy tắc]' -> [Dịch nghĩa tiếng Việt].
+
+Chỉ trả về JSON hợp lệ đúng cấu trúc:
 {
   "explanations": [
     {
       "questionId": 1,
-      "explanation": "1. Vì sao đáp án bạn chọn chưa đúng: ...\n2. Vì sao đáp án đúng chính xác: ...\n3. Mẹo ghi nhớ nhanh: ..."
+      "skillPoint": "...",
+      "whereWrong": "...",
+      "whySelectedWrong": "...",
+      "correctAnalysis": "...",
+      "howToFixNextTime": "Bước 1: ...\nBước 2: ...\nBước 3: ...\nVí dụ áp dụng: '...' -> ..."
     }
   ]
 }
@@ -735,10 +869,49 @@ Danh sách câu hỏi học viên làm sai:
                     }
                 }
 
-                var explanation = GetStringProperty(item, "explanation", "Explanation", "aiExplanation", "AIExplanation")?.Trim();
-                if (questionId > 0 && !string.IsNullOrWhiteSpace(explanation))
+                var skillPoint = GetStringProperty(item, "skillPoint", "SkillPoint")?.Trim();
+                var whereWrong = GetStringProperty(item, "whereWrong", "WhereWrong")?.Trim();
+                var whySelectedWrong = GetStringProperty(item, "whySelectedWrong", "WhySelectedWrong")?.Trim();
+                var correctAnalysis = GetStringProperty(item, "correctAnalysis", "CorrectAnalysis")?.Trim();
+                var howToFixNextTime = GetStringProperty(item, "howToFixNextTime", "HowToFixNextTime")?.Trim();
+
+                string? formatted = null;
+                if (!string.IsNullOrWhiteSpace(whereWrong) ||
+                    !string.IsNullOrWhiteSpace(whySelectedWrong) ||
+                    !string.IsNullOrWhiteSpace(correctAnalysis) ||
+                    !string.IsNullOrWhiteSpace(howToFixNextTime))
                 {
-                    map[questionId] = explanation;
+                    var lines = new List<string>(5);
+                    if (!string.IsNullOrWhiteSpace(skillPoint))
+                    {
+                        lines.Add($"Chủ điểm kiến thức: {skillPoint}");
+                    }
+                    if (!string.IsNullOrWhiteSpace(whereWrong))
+                    {
+                        lines.Add($"1. Sai ở đâu (Chẩn đoán lỗi): {whereWrong}");
+                    }
+                    if (!string.IsNullOrWhiteSpace(whySelectedWrong))
+                    {
+                        lines.Add($"2. Vì sao đáp án bạn chọn sai: {whySelectedWrong}");
+                    }
+                    if (!string.IsNullOrWhiteSpace(correctAnalysis))
+                    {
+                        lines.Add($"3. Phân tích chuyên môn đáp án đúng: {correctAnalysis}");
+                    }
+                    if (!string.IsNullOrWhiteSpace(howToFixNextTime))
+                    {
+                        lines.Add($"4. Cần làm như thế nào lần sau: {howToFixNextTime}");
+                    }
+                    formatted = string.Join("\n", lines);
+                }
+                else
+                {
+                    formatted = GetStringProperty(item, "explanation", "Explanation", "aiExplanation", "AIExplanation")?.Trim();
+                }
+
+                if (questionId > 0 && !string.IsNullOrWhiteSpace(formatted))
+                {
+                    map[questionId] = formatted;
                 }
             }
         }
@@ -780,7 +953,7 @@ Phạm vi hỗ trợ của bạn:
 2. Hướng dẫn sử dụng hệ thống English Lab AI:
    - Thanh toán QR Sandbox: Vào chi tiết khóa học -> bấm "Mua khóa học ngay" (hoặc "Đăng ký học miễn phí ngay" nếu 0 đ) -> quét mã QR / bấm giả lập thanh toán thành công trên trang đơn hàng -> hệ thống tự động mở khóa học ngay lập tức.
    - Xem tiến độ học: Vào "Khóa học của tôi" (/my-courses) hoặc "Lịch sử học tập" (/learning-history); video tự lưu vị trí xem (lastPosition) và tự đánh dấu hoàn thành khi xem từ 85% trở lên.
-   - Làm bài kiểm tra & AI giải thích câu sai: Vào tab "Bài kiểm tra" trong phòng học hoặc mục "Thi & Ôn luyện" (/my-exams); sau khi nộp bài hệ thống tự chấm điểm và English Lab AI sẽ giải thích chi tiết từng câu sai theo 3 ý.
+   - Làm bài kiểm tra & AI giải thích câu sai: Vào tab "Bài kiểm tra" trong phòng học hoặc mục "Thi & Ôn luyện" (/my-exams); sau khi nộp bài hệ thống tự chấm điểm và English Lab AI sẽ phân tích chuyên sâu từng câu sai theo 4 mục (Sai ở đâu, Vì sao chọn sai, Phân tích chuyên môn đáp án đúng, Cần làm như thế nào lần sau).
    - Điều kiện nhận chứng chỉ PDF: Hoàn thành tỷ lệ bài học tối thiểu theo quy định khóa (mặc định 100%) và đạt các bài kiểm tra bắt buộc; sau đó vào "Chứng chỉ của tôi" (/my-certificates) để nhận chứng chỉ PDF A4 kèm mã QR xác thực.
 
 RÀO CHẮN BẮT BUỘC (KHÔNG ĐƯỢC VI PHẠM):

@@ -18,7 +18,7 @@ import type {
 } from "@/types";
 import { IconBell, IconClose } from "./AdminIcons";
 import { useAdminToast } from "./AdminToast";
-import { AdminBadge, AdminButton, type AdminBadgeVariant } from "./AdminUI";
+import { AdminBadge, AdminButton, AdminSelect, type AdminBadgeVariant } from "./AdminUI";
 
 const EVENT_META: Record<
   AdminNotificationEventType,
@@ -68,6 +68,31 @@ const EVENT_META: Record<
     label: "Cập nhật hỗ trợ",
     badgeVariant: "emerald",
     avatarClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  DISCUSSION_POSTED: {
+    label: "Câu hỏi thảo luận",
+    badgeVariant: "indigo",
+    avatarClass: "bg-blue-50 text-blue-700 border-blue-200",
+  },
+  DISCUSSION_REPLIED: {
+    label: "Phản hồi thảo luận",
+    badgeVariant: "indigo",
+    avatarClass: "bg-blue-50 text-blue-700 border-blue-200",
+  },
+  REFUND_REQUESTED: {
+    label: "Yêu cầu hoàn tiền",
+    badgeVariant: "amber",
+    avatarClass: "bg-amber-100 text-amber-800 border-amber-200",
+  },
+  REFUND_APPROVED: {
+    label: "Đã duyệt hoàn tiền",
+    badgeVariant: "emerald",
+    avatarClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  REFUND_REJECTED: {
+    label: "Từ chối hoàn tiền",
+    badgeVariant: "rose",
+    avatarClass: "bg-red-50 text-red-700 border-red-200",
   },
 };
 
@@ -581,14 +606,14 @@ export function AdminNotificationsBell() {
                   >
                     Lọc theo khóa học
                   </label>
-                  <select
+                  <AdminSelect
                     id="notif-drawer-course"
                     value={courseFilter}
                     onChange={(e) => {
                       setLoadingDrawer(true);
                       setCourseFilter(e.target.value);
                     }}
-                    className="h-10 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-700/15"
+                    triggerClassName="text-xs font-medium"
                   >
                     <option value="">Tất cả khóa học</option>
                     {courseOptions.map((c) => (
@@ -596,7 +621,7 @@ export function AdminNotificationsBell() {
                         {c.title}
                       </option>
                     ))}
-                  </select>
+                  </AdminSelect>
                 </div>
 
                 <div>
@@ -606,14 +631,14 @@ export function AdminNotificationsBell() {
                   >
                     Loại sự kiện
                   </label>
-                  <select
+                  <AdminSelect
                     id="notif-drawer-type"
                     value={typeFilter}
                     onChange={(e) => {
                       setLoadingDrawer(true);
                       setTypeFilter(e.target.value as AdminNotificationEventType | "");
                     }}
-                    className="h-10 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-900 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-700/15"
+                    triggerClassName="text-xs font-medium"
                   >
                     <option value="">Tất cả sự kiện</option>
                     <option value="ENROLLMENT_ACTIVATED">Đã mở khóa</option>
@@ -621,7 +646,7 @@ export function AdminNotificationsBell() {
                     <option value="ORDER_PAID">Đã thanh toán</option>
                     <option value="CERTIFICATE_ISSUED">Cấp chứng chỉ</option>
                     <option value="SUPPORT_TICKET_CREATED">Phiếu hỗ trợ mới</option>
-                  </select>
+                  </AdminSelect>
                 </div>
               </div>
 

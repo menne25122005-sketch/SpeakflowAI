@@ -1,35 +1,116 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { AdminBadge, AdminButton, AdminSearchInput } from "@/components/admin";
-import type { AdminQuestionAllocationResponse } from "@/types";
+import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from "react";
+import { AlertMessage } from "@/components/AlertMessage";
+import {
+  AdminBadge,
+  AdminButton,
+  AdminPagination,
+  AdminRowActionMenu,
+  AdminSearchInput,
+  AdminSelect,
+} from "@/components/admin";
+import { formatDateTime, formatLessonTitle, formatSectionTitle, parseApiError } from "@/lib/format";
+import { quizService } from "@/services";
+import type {
+  AdminQuestionAllocationResponse,
+  QuestionItemResponse,
+  QuestionOptionKey,
+} from "@/types";
+
+export interface AllocationScopeSelection {
+  kind: "course" | "section" | "lesson" | "unassigned";
+  courseId?: number;
+  courseTitle?: string;
+  sectionId?: number;
+  sectionTitle?: string;
+  lessonId?: number;
+  lessonTitle?: string;
+}
+
+export interface AllocationExpandControlState {
+  isAllExpanded: boolean;
+  disabled: boolean;
+  hidden: boolean;
+}
 
 interface AdminQuestionAllocationTabProps {
   allocation: AdminQuestionAllocationResponse | null;
   loading: boolean;
-  onFilterByScope: (scope: {
-    courseId?: string;
-    sectionId?: string;
-    lessonId?: string;
-    unassignedOnly?: boolean;
-  }) => void;
+  refreshKey?: number;
+  busyQuestionId?: number | null;
+  topicOptions: { value: string; label: string }[];
+  toggleExpandAllRef?: MutableRefObject<(() => void) | null>;
+  onExpandControlStateChange?: (state: AllocationExpandControlState) => void;
   onQuickCreateForLesson: (courseId: number, sectionId: number, lessonId: number) => void;
   onQuickAiForLesson: (courseId: number, sectionId: number, lessonId: number) => void;
+  onViewQuestionDetail: (question: QuestionItemResponse) => void;
+  onEditQuestion: (question: QuestionItemResponse) => void;
+  onToggleQuestionStatus: (
+    question: QuestionItemResponse,
+    nextStatus: "Active" | "Inactive",
+  ) => void;
+  onRequestDeleteQuestion: (question: QuestionItemResponse, stt: number) => void;
+}
+
+const OPTION_KEYS: QuestionOptionKey[] = ["A", "B", "C", "D"];
+const SCOPE_PAGE_SIZE = 10;
+
+function getQuestionStatusMeta(status: string): {
+  label: string;
+  variant: "emerald" | "neutral";
+} {
+  if (status === "Active") {
+    return { label: "Đang dùng", variant: "emerald" };
+  }
+  return { label: "Đang ẩn", variant: "neutral" };
 }
 
 export function AdminQuestionAllocationTab({
   allocation,
   loading,
-  onFilterByScope,
+  refreshKey = 0,
+  busyQuestionId = null,
+  topicOptions,
+  toggleExpandAllRef,
+  onExpandControlStateChange,
   onQuickCreateForLesson,
   onQuickAiForLesson,
+  onViewQuestionDetail,
+  onEditQuestion,
+  onToggleQuestionStatus,
+  onRequestDeleteQuestion,
 }: AdminQuestionAllocationTabProps) {
+  // Tree state (giữ nguyên trạng thái mở rộng khi vào xem chi tiết rồi quay lại)
   const [treeSearch, setTreeSearch] = useState("");
   const [onlyMissingLessons, setOnlyMissingLessons] = useState(false);
   const [expandedCourses, setExpandedCourses] = useState<Record<number, boolean>>({});
   const [expandedSections, setExpandedSections] = useState<Record<number, boolean>>({});
 
+  // In-place Drill-down state (ở nguyên trong Tab Phân bổ, KHÔNG nhảy về Tab Ngân hàng)
+  const [selectedScope, setSelectedScope] = useState<AllocationScopeSelection | null>(null);
+  const [scopeQuestions, setScopeQuestions] = useState<QuestionItemResponse[]>([]);
+  const [scopeLoading, setScopeLoading] = useState(false);
+  const [scopeError, setScopeError] = useState<string | null>(null);
+  const [scopeSearch, setScopeSearch] = useState("");
+  const [scopeTopic, setScopeTopic] = useState("");
+  const [scopeStatus, setScopeStatus] = useState("");
+  const [scopePage, setScopePage] = useState(1);
+
   const normalizedQuery = treeSearch.trim().toLowerCase();
+
+  const topicLabelMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of topicOptions) {
+      map.set(item.value.toLowerCase(), item.label);
+    }
+    return map;
+  }, [topicOptions]);
+
+  const getTopicLabel = useCallback(
+    (topic: string) => topicLabelMap.get(topic.toLowerCase()) ?? topic,
+    [topicLabelMap],
+  );
 
   const filteredCourses = useMemo(() => {
     const courses = allocation?.courses ?? [];
@@ -81,17 +162,74 @@ export function AdminQuestionAllocationTab({
       .filter((c): c is NonNullable<typeof c> => c !== null);
   }, [allocation, normalizedQuery, onlyMissingLessons]);
 
-  function isCourseExpanded(courseId: number, idx: number): boolean {
-    if (normalizedQuery || onlyMissingLessons) return true;
-    if (courseId in expandedCourses) return expandedCourses[courseId];
-    return idx === 0;
+  const fetchScopeQuestions = useCallback(
+    async (scope: AllocationScopeSelection) => {
+      setScopeLoading(true);
+      setScopeError(null);
+      try {
+        const list = await quizService.getAdminQuestions({
+          courseId: scope.kind === "unassigned" ? undefined : scope.courseId,
+          sectionId:
+            scope.kind === "section" || scope.kind === "lesson" ? scope.sectionId : undefined,
+          lessonId: scope.kind === "lesson" ? scope.lessonId : undefined,
+          unassignedOnly: scope.kind === "unassigned" ? true : undefined,
+          search: scopeSearch.trim() || undefined,
+          topic: scopeTopic || undefined,
+          status: scopeStatus || undefined,
+        });
+        setScopeQuestions(list);
+      } catch (err) {
+        setScopeError(parseApiError(err, "Không thể tải danh sách câu hỏi theo phạm vi đã chọn.").message);
+      } finally {
+        setScopeLoading(false);
+      }
+    },
+    [scopeSearch, scopeTopic, scopeStatus],
+  );
+
+  useEffect(() => {
+    if (!selectedScope) return;
+    const timer = window.setTimeout(
+      () => {
+        void fetchScopeQuestions(selectedScope);
+      },
+      scopeSearch.trim() ? 300 : 0,
+    );
+    return () => window.clearTimeout(timer);
+  }, [selectedScope, fetchScopeQuestions, scopeSearch, refreshKey]);
+
+  function openScopeView(scope: AllocationScopeSelection) {
+    setSelectedScope(scope);
+    setScopeSearch("");
+    setScopeTopic("");
+    setScopeStatus("");
+    setScopePage(1);
+    setScopeError(null);
   }
 
-  function isSectionExpanded(sectionId: number, courseIdx: number, sectionIdx: number): boolean {
-    if (normalizedQuery || onlyMissingLessons) return true;
-    if (sectionId in expandedSections) return expandedSections[sectionId];
-    return courseIdx === 0 && sectionIdx === 0;
+  function closeScopeView() {
+    setSelectedScope(null);
+    setScopeQuestions([]);
+    setScopeError(null);
   }
+
+  const isCourseExpanded = useCallback(
+    (courseId: number, idx: number): boolean => {
+      if (normalizedQuery || onlyMissingLessons) return true;
+      if (courseId in expandedCourses) return expandedCourses[courseId];
+      return idx === 0;
+    },
+    [expandedCourses, normalizedQuery, onlyMissingLessons],
+  );
+
+  const isSectionExpanded = useCallback(
+    (sectionId: number, courseIdx: number, sectionIdx: number): boolean => {
+      if (normalizedQuery || onlyMissingLessons) return true;
+      if (sectionId in expandedSections) return expandedSections[sectionId];
+      return courseIdx === 0 && sectionIdx === 0;
+    },
+    [expandedSections, normalizedQuery, onlyMissingLessons],
+  );
 
   function toggleCourse(courseId: number, currentOpen: boolean) {
     setExpandedCourses((prev) => ({ ...prev, [courseId]: !currentOpen }));
@@ -101,7 +239,7 @@ export function AdminQuestionAllocationTab({
     setExpandedSections((prev) => ({ ...prev, [sectionId]: !currentOpen }));
   }
 
-  function handleExpandAll() {
+  const handleExpandAll = useCallback(() => {
     const nextCourses: Record<number, boolean> = {};
     const nextSections: Record<number, boolean> = {};
     for (const c of allocation?.courses ?? []) {
@@ -112,9 +250,9 @@ export function AdminQuestionAllocationTab({
     }
     setExpandedCourses(nextCourses);
     setExpandedSections(nextSections);
-  }
+  }, [allocation?.courses]);
 
-  function handleCollapseAll() {
+  const handleCollapseAll = useCallback(() => {
     const nextCourses: Record<number, boolean> = {};
     const nextSections: Record<number, boolean> = {};
     for (const c of allocation?.courses ?? []) {
@@ -125,8 +263,421 @@ export function AdminQuestionAllocationTab({
     }
     setExpandedCourses(nextCourses);
     setExpandedSections(nextSections);
+  }, [allocation?.courses]);
+
+  const isAutoExpandedByFilter = Boolean(normalizedQuery || onlyMissingLessons);
+
+  const isAllExpanded = useMemo(
+    () =>
+      filteredCourses.length > 0 &&
+      filteredCourses.every((course, courseIdx) => {
+        if (!isCourseExpanded(course.courseId, courseIdx)) return false;
+        return course.sections.every((sec, secIdx) =>
+          isSectionExpanded(sec.sectionId, courseIdx, secIdx),
+        );
+      }),
+    [filteredCourses, isCourseExpanded, isSectionExpanded],
+  );
+
+  const handleToggleExpandAll = useCallback(() => {
+    if (isAllExpanded) {
+      handleCollapseAll();
+    } else {
+      handleExpandAll();
+    }
+  }, [handleCollapseAll, handleExpandAll, isAllExpanded]);
+
+  useEffect(() => {
+    if (!toggleExpandAllRef) return;
+    toggleExpandAllRef.current = handleToggleExpandAll;
+    return () => {
+      toggleExpandAllRef.current = null;
+    };
+  }, [handleToggleExpandAll, toggleExpandAllRef]);
+
+  useEffect(() => {
+    onExpandControlStateChange?.({
+      isAllExpanded,
+      disabled: loading || filteredCourses.length === 0 || isAutoExpandedByFilter,
+      hidden: Boolean(selectedScope),
+    });
+  }, [
+    filteredCourses.length,
+    isAllExpanded,
+    isAutoExpandedByFilter,
+    loading,
+    onExpandControlStateChange,
+    selectedScope,
+  ]);
+
+  // =========================================================================
+  // CHẾ ĐỘ XEM CÂU HỎI TRỰC TIẾP TRONG TAB PHÂN BỔ (IN-PLACE DRILL-DOWN)
+  // =========================================================================
+  if (selectedScope) {
+    const scopeTotalPages = Math.max(1, Math.ceil(scopeQuestions.length / SCOPE_PAGE_SIZE));
+    const safeScopePage = Math.min(scopePage, scopeTotalPages);
+    const pagedScopeQuestions = scopeQuestions.slice(
+      (safeScopePage - 1) * SCOPE_PAGE_SIZE,
+      safeScopePage * SCOPE_PAGE_SIZE,
+    );
+    const hasScopeFilters = Boolean(scopeSearch.trim() || scopeTopic || scopeStatus);
+
+    const scopeHeading =
+      selectedScope.kind === "unassigned"
+        ? "Câu hỏi chưa phân bổ vào bài học"
+        : selectedScope.kind === "lesson"
+          ? selectedScope.lessonTitle || "Câu hỏi của bài học"
+          : selectedScope.kind === "section"
+            ? selectedScope.sectionTitle || "Câu hỏi của chương học"
+            : selectedScope.courseTitle || "Câu hỏi của khóa học";
+
+    const scopeSubline =
+      selectedScope.kind === "unassigned"
+        ? "Danh sách câu hỏi chính thức chưa gắn vào bài học cụ thể."
+        : selectedScope.kind === "lesson"
+          ? `${selectedScope.courseTitle ?? ""} · ${selectedScope.sectionTitle ?? ""}`
+          : selectedScope.kind === "section"
+            ? selectedScope.courseTitle ?? ""
+            : "Toàn bộ câu hỏi đang gắn vào các bài học thuộc khóa này";
+
+    return (
+      <div>
+        {/* Thanh tiêu đề & Breadcrumb điều hướng ngay trong Tab Phân bổ */}
+        <div className="flex flex-col gap-3 border-b border-slate-200/75 bg-blue-50/35 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <AdminButton
+                type="button"
+                variant="secondary"
+                size="xs"
+                onClick={closeScopeView}
+              >
+                ← Quay lại cây Khóa / Chương / Bài
+              </AdminButton>
+              <AdminBadge variant="indigo">
+                {scopeQuestions.length} câu hỏi
+              </AdminBadge>
+            </div>
+            <h3 className="font-heading text-sm font-bold text-slate-900 sm:text-base">
+              {scopeHeading}
+            </h3>
+            {scopeSubline && (
+              <p className="text-xs text-slate-600">{scopeSubline}</p>
+            )}
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            {selectedScope.kind === "lesson" &&
+              selectedScope.courseId &&
+              selectedScope.sectionId &&
+              selectedScope.lessonId && (
+                <>
+                  <AdminButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
+                    onClick={() =>
+                      onQuickAiForLesson(
+                        selectedScope.courseId!,
+                        selectedScope.sectionId!,
+                        selectedScope.lessonId!,
+                      )
+                    }
+                  >
+                    Sinh AI cho bài này
+                  </AdminButton>
+                  <AdminButton
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
+                    onClick={() =>
+                      onQuickCreateForLesson(
+                        selectedScope.courseId!,
+                        selectedScope.sectionId!,
+                        selectedScope.lessonId!,
+                      )
+                    }
+                  >
+                    + Thêm câu cho bài này
+                  </AdminButton>
+                </>
+              )}
+          </div>
+        </div>
+
+        {/* Bộ lọc gọn bên trong phạm vi đang xem */}
+        <div className="flex flex-col gap-2 border-b border-slate-200/75 bg-white/30 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:px-5">
+          <div className="w-full sm:min-w-[220px] sm:flex-1">
+            <AdminSearchInput
+              value={scopeSearch}
+              onChange={(e) => {
+                setScopeSearch(e.target.value);
+                setScopePage(1);
+              }}
+              onClear={() => {
+                setScopeSearch("");
+                setScopePage(1);
+              }}
+              placeholder="Tìm nội dung câu hỏi trong phạm vi này..."
+              aria-label="Tìm câu hỏi trong phạm vi đang xem"
+            />
+          </div>
+
+          <div className="w-full sm:w-48">
+            <AdminSelect
+              value={scopeTopic}
+              onChange={(e) => {
+                setScopeTopic(e.target.value);
+                setScopePage(1);
+              }}
+              aria-label="Lọc theo chủ đề"
+            >
+              <option value="">Tất cả chủ đề</option>
+              {topicOptions.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </AdminSelect>
+          </div>
+
+          <div className="w-full sm:w-44">
+            <AdminSelect
+              value={scopeStatus}
+              onChange={(e) => {
+                setScopeStatus(e.target.value);
+                setScopePage(1);
+              }}
+              aria-label="Lọc theo trạng thái"
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="Active">Đang dùng</option>
+              <option value="Inactive">Đang ẩn</option>
+            </AdminSelect>
+          </div>
+
+          {hasScopeFilters && (
+            <AdminButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="w-full shrink-0 sm:w-auto"
+              onClick={() => {
+                setScopeSearch("");
+                setScopeTopic("");
+                setScopeStatus("");
+                setScopePage(1);
+              }}
+            >
+              Đặt lại
+            </AdminButton>
+          )}
+        </div>
+
+        {scopeError && (
+          <div className="px-4 pt-3 sm:px-5">
+            <AlertMessage
+              variant="error"
+              message={scopeError}
+              onClose={() => setScopeError(null)}
+            />
+          </div>
+        )}
+
+        {/* Danh sách câu hỏi chi tiết ngay trong Tab Phân bổ (0 lồng card) */}
+        {scopeLoading ? (
+          <div className="divide-y divide-slate-200/75 bg-white/35 p-4 sm:p-5">
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <div key={idx} className="animate-pulse space-y-2 py-4">
+                <div className="h-4 w-3/4 rounded bg-slate-200/80" />
+                <div className="h-3 w-1/2 rounded bg-slate-200/60" />
+              </div>
+            ))}
+          </div>
+        ) : pagedScopeQuestions.length === 0 ? (
+          <div className="px-4 py-12 text-center">
+            <p className="font-heading text-sm font-semibold text-slate-900">
+              {hasScopeFilters
+                ? "Không có câu hỏi nào khớp bộ lọc trong phạm vi này"
+                : "Chưa có câu hỏi nào trong phạm vi này"}
+            </p>
+            <p className="mt-1 text-xs text-slate-600">
+              {hasScopeFilters
+                ? "Thử xóa từ khóa hoặc đổi chủ đề/trạng thái lọc."
+                : selectedScope.kind === "lesson"
+                  ? "Bạn có thể thêm câu hỏi thủ công hoặc dùng Gemini AI để sinh câu hỏi cho bài học này."
+                  : "Hãy mở từng bài học bên trong để thêm câu hỏi thủ công hoặc sinh câu hỏi bằng Gemini AI."}
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-200/75 bg-white/35">
+            {pagedScopeQuestions.map((q, idx) => {
+              const stt = (safeScopePage - 1) * SCOPE_PAGE_SIZE + idx + 1;
+              const statusMeta = getQuestionStatusMeta(q.status);
+              const isActive = q.status === "Active";
+
+              return (
+                <div
+                  key={q.questionId}
+                  className="px-4 py-4 transition-colors hover:bg-blue-50/30 sm:px-5"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 tabular-nums">
+                          #{stt}
+                        </span>
+                        <AdminBadge variant="indigo">{getTopicLabel(q.topic)}</AdminBadge>
+                        <AdminBadge variant={q.sourceType === "AI" ? "amber" : "neutral"}>
+                          {q.sourceType === "AI" ? "Gemini AI" : "Thủ công"}
+                        </AdminBadge>
+                        <AdminBadge variant={statusMeta.variant} dot>
+                          {statusMeta.label}
+                        </AdminBadge>
+                        {q.quizUsageCount > 0 && (
+                          <span className="text-[11px] font-medium text-blue-700 tabular-nums">
+                            · Dùng trong {q.quizUsageCount} đề thi
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Ngữ cảnh vị trí khi xem ở cấp Khóa hoặc Chương */}
+                      {selectedScope.kind !== "lesson" &&
+                        selectedScope.kind !== "unassigned" &&
+                        (q.sourceSectionTitle || q.sourceLessonTitle) && (
+                          <p className="text-[11px] font-medium text-slate-500">
+                            {q.sourceSectionTitle ? `${q.sourceSectionTitle}` : ""}
+                            {q.sourceSectionTitle && q.sourceLessonTitle ? " · " : ""}
+                            {q.sourceLessonTitle ? (
+                              <span className="text-blue-700">{q.sourceLessonTitle}</span>
+                            ) : null}
+                          </p>
+                        )}
+
+                      <p className="text-sm leading-relaxed font-semibold text-slate-900">
+                        {q.content}
+                      </p>
+
+                      {/* 4 phương án A/B/C/D phẳng, tô rõ đáp án đúng */}
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                        {OPTION_KEYS.map((key) => {
+                          const text = q.options?.[key];
+                          if (!text) return null;
+                          const isCorrect = q.correctAnswer?.toUpperCase() === key;
+                          return (
+                            <div
+                              key={key}
+                              className={`flex items-start gap-2 rounded border px-2.5 py-1.5 text-xs ${
+                                isCorrect
+                                  ? "border-emerald-300 bg-emerald-50/85 font-semibold text-emerald-900"
+                                  : "border-slate-200/80 bg-white/70 text-slate-700"
+                              }`}
+                            >
+                              <span
+                                className={`shrink-0 font-bold ${
+                                  isCorrect ? "text-emerald-700" : "text-slate-500"
+                                }`}
+                              >
+                                {key}.
+                              </span>
+                              <span className="min-w-0 flex-1">{text}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {q.explanation && (
+                        <p className="text-xs leading-relaxed text-slate-600">
+                          <strong className="font-semibold text-slate-700">Giải thích:</strong>{" "}
+                          {q.explanation}
+                        </p>
+                      )}
+
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        Tạo bởi {q.createdByName} · {formatDateTime(q.createdAt)}
+                      </p>
+                    </div>
+
+                    <div className="shrink-0">
+                      <AdminRowActionMenu
+                        ariaLabel={`Thao tác câu hỏi số ${stt}`}
+                        disabled={busyQuestionId === q.questionId}
+                        widthClass="w-48"
+                      >
+                        {(close) => (
+                          <div className="space-y-0.5 text-left text-xs">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                close();
+                                onViewQuestionDetail(q);
+                              }}
+                              className="flex w-full items-center rounded-md px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
+                            >
+                              Xem chi tiết
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                close();
+                                onEditQuestion(q);
+                              }}
+                              className="flex w-full items-center rounded-md px-3 py-2 font-medium text-blue-700 transition hover:bg-blue-50"
+                            >
+                              Chỉnh sửa
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                close();
+                                onToggleQuestionStatus(q, isActive ? "Inactive" : "Active");
+                              }}
+                              className="flex w-full items-center rounded-md px-3 py-2 font-medium text-slate-700 transition hover:bg-slate-100"
+                            >
+                              {isActive ? "Ẩn câu hỏi" : "Hiển thị lại"}
+                            </button>
+                            <div className="my-1 border-t border-slate-200/80" />
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                close();
+                                onRequestDeleteQuestion(q, stt);
+                              }}
+                              className="flex w-full items-center rounded-md px-3 py-2 font-semibold text-red-600 transition hover:bg-red-50"
+                            >
+                              Xóa câu hỏi
+                            </button>
+                          </div>
+                        )}
+                      </AdminRowActionMenu>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <AdminPagination
+          page={safeScopePage}
+          totalPages={scopeTotalPages}
+          totalItems={scopeQuestions.length}
+          itemLabel="câu hỏi"
+          onPageChange={setScopePage}
+        />
+      </div>
+    );
   }
 
+  // =========================================================================
+  // CHẾ ĐỘ CÂY PHÂN BỔ 3 CẤP: KHÓA HỌC → CHƯƠNG → BÀI HỌC
+  // =========================================================================
   if (loading && !allocation) {
     return (
       <div className="divide-y divide-slate-200/75 bg-white/35 p-4 sm:p-5">
@@ -166,13 +717,6 @@ export function AdminQuestionAllocationTab({
             />
             <span>Chỉ hiện bài thiếu câu hỏi (0 câu)</span>
           </label>
-
-          <AdminButton type="button" variant="secondary" size="sm" onClick={handleCollapseAll}>
-            Thu gọn
-          </AdminButton>
-          <AdminButton type="button" variant="secondary" size="sm" onClick={handleExpandAll}>
-            Mở rộng hết
-          </AdminButton>
         </div>
       </div>
 
@@ -184,8 +728,7 @@ export function AdminQuestionAllocationTab({
               Có {unassignedCount.toLocaleString("vi-VN")} câu hỏi chưa phân bổ vào bài học.
             </strong>{" "}
             <span className="text-amber-800">
-              Bạn có thể lọc nhóm này ở tab Ngân hàng chính thức và chọn phân bổ hàng loạt vào từng
-              bài học (hệ thống tự suy ra Chương và Khóa học).
+              Bấm xem ngay danh sách các câu chưa gắn bài học để chỉnh sửa hoặc gán vào từng bài học.
             </span>
           </div>
           <AdminButton
@@ -193,7 +736,7 @@ export function AdminQuestionAllocationTab({
             variant="secondary"
             size="xs"
             className="w-full shrink-0 sm:w-auto"
-            onClick={() => onFilterByScope({ unassignedOnly: true })}
+            onClick={() => openScopeView({ kind: "unassigned" })}
           >
             Xem {unassignedCount} câu chưa phân bổ
           </AdminButton>
@@ -280,7 +823,13 @@ export function AdminQuestionAllocationTab({
                       type="button"
                       variant="secondary"
                       size="xs"
-                      onClick={() => onFilterByScope({ courseId: String(course.courseId) })}
+                      onClick={() =>
+                        openScopeView({
+                          kind: "course",
+                          courseId: course.courseId,
+                          courseTitle: course.title,
+                        })
+                      }
                     >
                       Xem câu hỏi khóa
                     </AdminButton>
@@ -327,7 +876,7 @@ export function AdminQuestionAllocationTab({
                                 </svg>
                                 <div className="min-w-0">
                                   <p className="text-xs font-semibold text-slate-800">
-                                    Chương {section.sortOrder}: {section.title}
+                                    {formatSectionTitle(section.sortOrder, section.title)}
                                   </p>
                                   <p className="mt-0.5 text-[11px] text-slate-600 tabular-nums">
                                     {section.coveredLessonCount}/{section.lessonCount} bài có câu
@@ -352,13 +901,19 @@ export function AdminQuestionAllocationTab({
                                   variant="secondary"
                                   size="xs"
                                   onClick={() =>
-                                    onFilterByScope({
-                                      courseId: String(course.courseId),
-                                      sectionId: String(section.sectionId),
+                                    openScopeView({
+                                      kind: "section",
+                                      courseId: course.courseId,
+                                      courseTitle: course.title,
+                                      sectionId: section.sectionId,
+                                      sectionTitle: formatSectionTitle(
+                                        section.sortOrder,
+                                        section.title,
+                                      ),
                                     })
                                   }
                                 >
-                                  Lọc chương
+                                  Xem câu hỏi chương
                                 </AdminButton>
                               </div>
                             </div>
@@ -380,7 +935,7 @@ export function AdminQuestionAllocationTab({
                                       >
                                         <div className="min-w-0 flex-1 border-l-2 border-blue-700/20 pl-3">
                                           <p className="text-xs font-medium text-slate-900">
-                                            Bài {lesson.sortOrder}: {lesson.title}
+                                            {formatLessonTitle(lesson.sortOrder, lesson.title)}
                                           </p>
                                           <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-600 tabular-nums">
                                             <span>
@@ -415,10 +970,20 @@ export function AdminQuestionAllocationTab({
                                             variant="secondary"
                                             size="xs"
                                             onClick={() =>
-                                              onFilterByScope({
-                                                courseId: String(course.courseId),
-                                                sectionId: String(section.sectionId),
-                                                lessonId: String(lesson.lessonId),
+                                              openScopeView({
+                                                kind: "lesson",
+                                                courseId: course.courseId,
+                                                courseTitle: course.title,
+                                                sectionId: section.sectionId,
+                                                sectionTitle: formatSectionTitle(
+                                                  section.sortOrder,
+                                                  section.title,
+                                                ),
+                                                lessonId: lesson.lessonId,
+                                                lessonTitle: formatLessonTitle(
+                                                  lesson.sortOrder,
+                                                  lesson.title,
+                                                ),
                                               })
                                             }
                                           >

@@ -63,6 +63,7 @@ export interface AdminDraftsFilterParams {
 
 export interface AdminQuizzesFilterParams {
   courseId?: number;
+  sectionId?: number;
   lessonId?: number;
   status?: string;
   assessmentType?: string;
@@ -339,9 +340,13 @@ export const quizService = {
     return apiClient.get<QuizAttemptDetailResponse>(`/api/v1/quizzes/attempts/${attemptId}`);
   },
 
-  retryAttemptAiExplanation(attemptId: number): Promise<QuizAttemptDetailResponse> {
+  retryAttemptAiExplanation(
+    attemptId: number,
+    options?: { force?: boolean },
+  ): Promise<QuizAttemptDetailResponse> {
+    const qs = options?.force ? "?force=true" : "";
     return apiClient.post<QuizAttemptDetailResponse>(
-      `/api/v1/quizzes/attempts/${attemptId}/retry-ai-explanation`,
+      `/api/v1/quizzes/attempts/${attemptId}/retry-ai-explanation${qs}`,
       {},
     );
   },

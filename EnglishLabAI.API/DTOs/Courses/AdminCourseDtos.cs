@@ -78,6 +78,22 @@ public class AdminCourseCertificateConfigResponse
     public string SignerName { get; set; } = "TS. Lê Quang Huy";
     public string SignerTitle { get; set; } = "GIÁM ĐỐC ĐÀO TẠO · ENGLISH LAB AI";
     public bool ShowQrCode { get; set; } = true;
+    public int NextCertificateSequenceNumber { get; set; }
+    public string NextCertificateNumber { get; set; } = string.Empty;
+
+    // Cấu hình trọng số & thang xếp loại tốt nghiệp (App_Data/course-grading-config.json)
+    public string GradingScale { get; set; } = "Scale100";
+    public string GradingScaleLabel { get; set; } = "Thang điểm 100 (A, B, C, D)";
+    public int IssuedCertificateCount { get; set; }
+    public bool IsGradingScaleLocked { get; set; }
+    public int ProgressWeightPercent { get; set; } = 20;
+    public int ProcessExamWeightPercent { get; set; } = 30;
+    public int FinalExamWeightPercent { get; set; } = 50;
+    public decimal GradeAMinScore { get; set; } = 85m;
+    public decimal GradeBMinScore { get; set; } = 75m;
+    public decimal GradeCMinScore { get; set; } = 65m;
+    public decimal GradeDMinScore { get; set; } = 50m;
+    public bool ShowGradeOnCertificate { get; set; } = true;
 }
 
 public class AdminUpdateCourseCertificateConfigRequest
@@ -117,6 +133,32 @@ public class AdminUpdateCourseCertificateConfigRequest
     public string? SignerTitle { get; set; }
 
     public bool? ShowQrCode { get; set; }
+
+    [StringLength(30, ErrorMessage = "Thang điểm đánh giá không hợp lệ.")]
+    public string? GradingScale { get; set; }
+
+    [Range(0, 100, ErrorMessage = "Trọng số tiến độ học phải từ 0% đến 100%.")]
+    public int? ProgressWeightPercent { get; set; }
+
+    [Range(0, 100, ErrorMessage = "Trọng số thi quá trình phải từ 0% đến 100%.")]
+    public int? ProcessExamWeightPercent { get; set; }
+
+    [Range(0, 100, ErrorMessage = "Trọng số thi cuối khóa phải từ 0% đến 100%.")]
+    public int? FinalExamWeightPercent { get; set; }
+
+    [Range(0.5, 990, ErrorMessage = "Mốc điểm Loại A nằm ngoài phạm vi hợp lệ.")]
+    public decimal? GradeAMinScore { get; set; }
+
+    [Range(0.5, 990, ErrorMessage = "Mốc điểm Loại B nằm ngoài phạm vi hợp lệ.")]
+    public decimal? GradeBMinScore { get; set; }
+
+    [Range(0.5, 990, ErrorMessage = "Mốc điểm Loại C nằm ngoài phạm vi hợp lệ.")]
+    public decimal? GradeCMinScore { get; set; }
+
+    [Range(0.5, 990, ErrorMessage = "Mốc điểm Loại D nằm ngoài phạm vi hợp lệ.")]
+    public decimal? GradeDMinScore { get; set; }
+
+    public bool? ShowGradeOnCertificate { get; set; }
 }
 
 public class AdminUploadCertificateTemplateResponse

@@ -53,6 +53,7 @@ public class QuizService : IQuizService
 
     public async Task<AdminExamSessionsListResponse> GetQuizzesForAdminAsync(
         int? courseId,
+        int? sectionId,
         int? lessonId,
         string? status,
         string? assessmentType,
@@ -64,6 +65,7 @@ public class QuizService : IQuizService
             .AsNoTracking()
             .Include(q => q.Course)
             .Include(q => q.Lesson)
+                .ThenInclude(l => l!.Section)
             .Include(q => q.QuizQuestions)
             .Include(q => q.QuizAttempts)
             .OrderByDescending(q => q.CreatedAt)
@@ -74,6 +76,19 @@ public class QuizService : IQuizService
             allEntities.Select(q => (q.QuizId, q.IsRequiredForCertificate, q.ShowAnswersAfterSubmit)),
             cancellationToken);
 
+        var configSectionIds = configs.Values
+            .Where(c => c.SectionId.HasValue && c.SectionId.Value > 0)
+            .Select(c => c.SectionId!.Value)
+            .Distinct()
+            .ToList();
+
+        var sectionTitleMap = configSectionIds.Count == 0
+            ? new Dictionary<int, (int CourseId, string Title)>()
+            : await _dbContext.CourseSections
+                .AsNoTracking()
+                .Where(s => configSectionIds.Contains(s.SectionId))
+                .ToDictionaryAsync(s => s.SectionId, s => (s.CourseId, s.Title), cancellationToken);
+
         var utcNow = DateTime.UtcNow;
         var allMapped = allEntities.Select(q =>
         {
@@ -81,7 +96,8 @@ public class QuizService : IQuizService
                 ? c
                 : ExamSessionConfig.CreateDefault(q.IsRequiredForCertificate, q.ShowAnswersAfterSubmit);
             var state = _examSessionConfigService.ComputeSessionState(q.Status, cfg, utcNow);
-            return MapQuizListItem(q, cfg, state);
+            var (resolvedSectionId, resolvedSectionTitle) = ResolveSectionInfo(q, cfg, sectionTitleMap);
+            return MapQuizListItem(q, cfg, state, resolvedSectionId, resolvedSectionTitle);
         }).ToList();
 
         var kpi = new AdminExamSessionsKpiResponse
@@ -99,6 +115,11 @@ public class QuizService : IQuizService
         if (courseId.HasValue)
         {
             filtered = filtered.Where(q => q.CourseId == courseId.Value);
+        }
+
+        if (sectionId.HasValue)
+        {
+            filtered = filtered.Where(q => q.SectionId == sectionId.Value);
         }
 
         if (lessonId.HasValue)
@@ -130,7 +151,8 @@ public class QuizService : IQuizService
             filtered = filtered.Where(q =>
                 q.Title.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                 (q.Description != null && q.Description.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
-                q.CourseTitle.Contains(kw, StringComparison.OrdinalIgnoreCase));
+                q.CourseTitle.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                (q.SectionTitle != null && q.SectionTitle.Contains(kw, StringComparison.OrdinalIgnoreCase)));
         }
 
         return new AdminExamSessionsListResponse
@@ -448,6 +470,7 @@ public class QuizService : IQuizService
             .AsNoTracking()
             .Include(q => q.Course)
             .Include(q => q.Lesson)
+                .ThenInclude(l => l!.Section)
             .Include(q => q.QuizAttempts)
             .Include(q => q.QuizQuestions)
                 .ThenInclude(qq => qq.Question)
@@ -464,7 +487,22 @@ public class QuizService : IQuizService
             quiz.ShowAnswersAfterSubmit,
             cancellationToken);
         var state = _examSessionConfigService.ComputeSessionState(quiz.Status, config);
-        return MapQuizDetail(quiz, config, state);
+        var sectionTitleMap = new Dictionary<int, (int CourseId, string Title)>();
+        if (config.SectionId.HasValue && config.SectionId.Value > 0)
+        {
+            var sec = await _dbContext.CourseSections
+                .AsNoTracking()
+                .Where(s => s.SectionId == config.SectionId.Value)
+                .Select(s => new { s.SectionId, s.CourseId, s.Title })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (sec is not null)
+            {
+                sectionTitleMap[sec.SectionId] = (sec.CourseId, sec.Title);
+            }
+        }
+
+        var (resolvedSectionId, resolvedSectionTitle) = ResolveSectionInfo(quiz, config, sectionTitleMap);
+        return MapQuizDetail(quiz, config, state, resolvedSectionId, resolvedSectionTitle);
     }
 
     public async Task<QuizServiceResult<AdminQuizDetailResponse>> CreateQuizAsync(
@@ -499,8 +537,14 @@ public class QuizService : IQuizService
         _dbContext.Quizzes.Add(quiz);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
+        var effectiveSectionId = await ResolveEffectiveSectionIdAsync(request.SectionId, request.LessonId, cancellationToken);
+        var normalizedSourceSections = effectiveSectionId.HasValue
+            ? [effectiveSectionId.Value]
+            : (request.SourceSectionIds ?? []).Where(id => id > 0).Distinct().ToList();
         var config = new ExamSessionConfig
         {
+            SectionId = effectiveSectionId,
+            SourceSectionIds = normalizedSourceSections,
             AssessmentType = ExamAssessmentTypes.Normalize(request.AssessmentType),
             OpenAt = NormalizeUtcNullable(request.OpenAt),
             CloseAt = NormalizeUtcNullable(request.CloseAt),
@@ -519,6 +563,7 @@ public class QuizService : IQuizService
             new
             {
                 quiz.CourseId,
+                config.SectionId,
                 quiz.LessonId,
                 quiz.Title,
                 quiz.Status,
@@ -581,8 +626,14 @@ public class QuizService : IQuizService
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
+        var effectiveSectionId = await ResolveEffectiveSectionIdAsync(request.SectionId, request.LessonId, cancellationToken);
+        var normalizedSourceSections = effectiveSectionId.HasValue
+            ? [effectiveSectionId.Value]
+            : (request.SourceSectionIds ?? []).Where(id => id > 0).Distinct().ToList();
         var config = new ExamSessionConfig
         {
+            SectionId = effectiveSectionId,
+            SourceSectionIds = normalizedSourceSections,
             AssessmentType = ExamAssessmentTypes.Normalize(request.AssessmentType),
             OpenAt = NormalizeUtcNullable(request.OpenAt),
             CloseAt = NormalizeUtcNullable(request.CloseAt),
@@ -601,6 +652,7 @@ public class QuizService : IQuizService
             new
             {
                 quiz.CourseId,
+                config.SectionId,
                 quiz.LessonId,
                 quiz.Title,
                 quiz.Status,
@@ -932,7 +984,23 @@ public class QuizService : IQuizService
             .AsNoTracking()
             .Where(q => q.Status == "Active" || q.Status == "Approved");
 
-        if (request.CourseId.HasValue && request.CourseId.Value > 0)
+        var selectedSectionIds = (request.SectionIds ?? [])
+            .Where(id => id > 0)
+            .Distinct()
+            .ToList();
+
+        if (selectedSectionIds.Count > 0)
+        {
+            bankQuery = bankQuery.Where(q =>
+                q.SourceLesson != null && selectedSectionIds.Contains(q.SourceLesson.SectionId));
+        }
+        else if (request.SectionId.HasValue && request.SectionId.Value > 0)
+        {
+            var sid = request.SectionId.Value;
+            bankQuery = bankQuery.Where(q =>
+                q.SourceLesson != null && q.SourceLesson.SectionId == sid);
+        }
+        else if (request.CourseId.HasValue && request.CourseId.Value > 0)
         {
             var cid = request.CourseId.Value;
             bankQuery = bankQuery.Where(q =>
@@ -1116,6 +1184,7 @@ public class QuizService : IQuizService
 
         var clonedConfig = new ExamSessionConfig
         {
+            SectionId = sourceConfig.SectionId,
             AssessmentType = sourceConfig.AssessmentType,
             OpenAt = newOpenAt,
             CloseAt = newCloseAt,
@@ -1184,21 +1253,40 @@ public class QuizService : IQuizService
             .GroupBy(a => a.UserId)
             .Select(g =>
             {
-                var ordered = g.OrderByDescending(a => a.SubmittedAt ?? a.StartedAt).ThenByDescending(a => a.AttemptId).ToList();
-                var latest = ordered[0];
-                var bestScore = ordered.Max(a => a.ScorePercent);
-                var isPassed = ordered.Any(a => string.Equals(a.ResultStatus, "Passed", StringComparison.OrdinalIgnoreCase));
+                var orderedDesc = g
+                    .OrderByDescending(a => a.SubmittedAt ?? a.StartedAt)
+                    .ThenByDescending(a => a.AttemptId)
+                    .ToList();
+                var totalCount = orderedDesc.Count;
+                var latest = orderedDesc[0];
+                var bestScore = orderedDesc.Max(a => a.ScorePercent);
+                var isPassed = orderedDesc.Any(a => string.Equals(a.ResultStatus, "Passed", StringComparison.OrdinalIgnoreCase));
+
+                var attemptItems = orderedDesc
+                    .Select((a, idx) => new AdminExamSessionAttemptItem
+                    {
+                        AttemptId = a.AttemptId,
+                        AttemptNumber = totalCount - idx,
+                        Score = a.TotalScore,
+                        MaxScore = a.MaxScore,
+                        ScorePercent = a.ScorePercent,
+                        IsPassed = string.Equals(a.ResultStatus, "Passed", StringComparison.OrdinalIgnoreCase),
+                        StartedAt = a.StartedAt,
+                        SubmittedAt = a.SubmittedAt
+                    })
+                    .ToList();
 
                 return new AdminExamSessionParticipantItem
                 {
                     UserId = g.Key,
                     StudentName = latest.User.FullName,
                     StudentEmail = latest.User.Email,
-                    AttemptsUsed = ordered.Count,
+                    AttemptsUsed = totalCount,
                     BestScorePercent = bestScore,
                     LatestAttemptId = latest.AttemptId,
                     LatestSubmittedAt = latest.SubmittedAt,
-                    IsPassed = isPassed
+                    IsPassed = isPassed,
+                    Attempts = attemptItems
                 };
             })
             .OrderByDescending(p => p.BestScorePercent)
@@ -1335,8 +1423,11 @@ public class QuizService : IQuizService
         }
 
         var data = resultsRes.Data;
+        var attemptRuleLabel = data.MaxAttempts > 0
+            ? $"Tối đa {data.MaxAttempts} lượt"
+            : "Không giới hạn lượt";
         var sb = new StringBuilder();
-        sb.AppendLine("STT,Họ tên,Email,Số lượt thi,Điểm cao nhất (%),Trạng thái,Thời điểm nộp gần nhất");
+        sb.AppendLine("STT,Họ tên,Email,Số lượt đã thi,Quy chế lượt thi,Điểm cao nhất (%),Trạng thái,Thời điểm nộp gần nhất");
 
         for (var i = 0; i < data.Participants.Count; i++)
         {
@@ -1352,6 +1443,7 @@ public class QuizService : IQuizService
                 EscapeCsvField(p.StudentName),
                 EscapeCsvField(p.StudentEmail),
                 p.AttemptsUsed,
+                EscapeCsvField(attemptRuleLabel),
                 p.BestScorePercent.ToString("0.##", CultureInfo.InvariantCulture),
                 EscapeCsvField(p.IsPassed ? "Đạt" : "Chưa đạt"),
                 EscapeCsvField(submittedVn)));
@@ -1538,6 +1630,7 @@ public class QuizService : IQuizService
         var quizzes = await _dbContext.Quizzes
             .AsNoTracking()
             .Include(q => q.Lesson)
+                .ThenInclude(l => l!.Section)
             .Include(q => q.QuizQuestions)
             .Where(q => q.CourseId == courseId && q.Status == "Published")
             .OrderBy(q => q.LessonId.HasValue ? 0 : 1)
@@ -1560,6 +1653,10 @@ public class QuizService : IQuizService
         var configs = await _examSessionConfigService.GetManyAsync(
             quizzes.Select(q => (q.QuizId, q.IsRequiredForCertificate, q.ShowAnswersAfterSubmit)),
             cancellationToken);
+        var sectionTitleMap = await _dbContext.CourseSections
+            .AsNoTracking()
+            .Where(s => s.CourseId == courseId)
+            .ToDictionaryAsync(s => s.SectionId, s => (s.CourseId, s.Title), cancellationToken);
         var utcNow = DateTime.UtcNow;
 
         var items = quizzes.Select(q =>
@@ -1578,6 +1675,7 @@ public class QuizService : IQuizService
                 ? c
                 : ExamSessionConfig.CreateDefault(q.IsRequiredForCertificate, q.ShowAnswersAfterSubmit);
             var sessionState = _examSessionConfigService.ComputeSessionState(q.Status, cfg, utcNow);
+            var (resolvedSectionId, resolvedSectionTitle) = ResolveSectionInfo(q, cfg, sectionTitleMap);
             var (canStart, blockReason, remainingAttempts) = EvaluateStudentStartEligibility(
                 q.Status,
                 q.QuizQuestions.Count,
@@ -1592,6 +1690,8 @@ public class QuizService : IQuizService
             {
                 QuizId = q.QuizId,
                 CourseId = q.CourseId,
+                SectionId = resolvedSectionId,
+                SectionTitle = resolvedSectionTitle,
                 LessonId = q.LessonId,
                 LessonTitle = q.Lesson?.Title,
                 Title = q.Title,
@@ -2102,7 +2202,8 @@ public class QuizService : IQuizService
 
         var courseCertificateCode = await GetValidCertificateCodeAsync(userId, quiz.CourseId, cancellationToken);
 
-        var attemptItems = submittedAttempts.Select(a =>
+        var totalSubmittedCount = submittedAttempts.Count;
+        var attemptItems = submittedAttempts.Select((a, idx) =>
         {
             var answers = a.AttemptAnswers;
             var correctCount = answers.Count(x => x.IsCorrect);
@@ -2112,6 +2213,7 @@ public class QuizService : IQuizService
             return new StudentQuizAttemptSummaryItemResponse
             {
                 AttemptId = a.AttemptId,
+                AttemptNumber = totalSubmittedCount - idx,
                 StartedAt = a.StartedAt,
                 SubmittedAt = a.SubmittedAt,
                 Score = a.TotalScore,
@@ -2165,6 +2267,7 @@ public class QuizService : IQuizService
         int attemptId,
         int userId,
         bool isAdmin,
+        bool forceRegenerate = false,
         CancellationToken cancellationToken = default)
     {
         var attempt = await _dbContext.QuizAttempts
@@ -2208,17 +2311,17 @@ public class QuizService : IQuizService
                 "Đợt đánh giá này hiện không bật chế độ hiển thị giải thích AI sau khi nộp bài.");
         }
 
-        var missingWrongAnswers = attempt.AttemptAnswers
-            .Where(a => !a.IsCorrect && string.IsNullOrWhiteSpace(a.AIExplanation))
+        var targetWrongAnswers = attempt.AttemptAnswers
+            .Where(a => !a.IsCorrect && (forceRegenerate || string.IsNullOrWhiteSpace(a.AIExplanation)))
             .OrderBy(a => a.SortOrderSnapshot)
             .ToList();
 
         string? retryNotice = null;
-        if (missingWrongAnswers.Count > 0)
+        if (targetWrongAnswers.Count > 0)
         {
             var (_, notice) = await PopulateAiExplanationsAsync(
                 attempt,
-                missingWrongAnswers,
+                targetWrongAnswers,
                 userId,
                 cancellationToken);
             retryNotice = notice;
@@ -2289,21 +2392,85 @@ public class QuizService : IQuizService
             return "Khóa học được chọn không tồn tại.";
         }
 
-        if (request.LessonId.HasValue)
+        if (request.SectionId.HasValue)
         {
-            var lessonMatchesCourse = await _dbContext.Lessons
+            var sectionMatchesCourse = await _dbContext.CourseSections
                 .AsNoTracking()
                 .AnyAsync(
-                    l => l.LessonId == request.LessonId.Value && l.Section.CourseId == request.CourseId,
+                    s => s.SectionId == request.SectionId.Value && s.CourseId == request.CourseId,
                     cancellationToken);
 
-            if (!lessonMatchesCourse)
+            if (!sectionMatchesCourse)
+            {
+                return "Chương học được chọn không thuộc khóa học này.";
+            }
+        }
+
+        if (request.LessonId.HasValue)
+        {
+            var lesson = await _dbContext.Lessons
+                .AsNoTracking()
+                .Where(l => l.LessonId == request.LessonId.Value)
+                .Select(l => new { l.LessonId, l.SectionId, l.Section.CourseId })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (lesson is null || lesson.CourseId != request.CourseId)
             {
                 return "Bài học được chọn không thuộc khóa học này.";
+            }
+
+            if (request.SectionId.HasValue && lesson.SectionId != request.SectionId.Value)
+            {
+                return "Bài học được chọn không thuộc chương học đã chọn.";
             }
         }
 
         return null;
+    }
+
+    private async Task<int?> ResolveEffectiveSectionIdAsync(
+        int? requestedSectionId,
+        int? requestedLessonId,
+        CancellationToken cancellationToken)
+    {
+        if (requestedLessonId.HasValue && requestedLessonId.Value > 0)
+        {
+            var lessonSectionId = await _dbContext.Lessons
+                .AsNoTracking()
+                .Where(l => l.LessonId == requestedLessonId.Value)
+                .Select(l => (int?)l.SectionId)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (lessonSectionId.HasValue)
+            {
+                return lessonSectionId.Value;
+            }
+        }
+
+        return requestedSectionId.HasValue && requestedSectionId.Value > 0
+            ? requestedSectionId.Value
+            : null;
+    }
+
+    private static (int? SectionId, string? SectionTitle) ResolveSectionInfo(
+        Quiz quiz,
+        ExamSessionConfig config,
+        IReadOnlyDictionary<int, (int CourseId, string Title)> sectionTitleMap)
+    {
+        if (config.SectionId.HasValue &&
+            config.SectionId.Value > 0 &&
+            sectionTitleMap.TryGetValue(config.SectionId.Value, out var configuredSec) &&
+            configuredSec.CourseId == quiz.CourseId)
+        {
+            return (config.SectionId.Value, configuredSec.Title);
+        }
+
+        if (quiz.Lesson is not null)
+        {
+            return (quiz.Lesson.SectionId, quiz.Lesson.Section?.Title);
+        }
+
+        return (null, null);
     }
 
     private async Task<bool> HasCourseAccessAsync(
@@ -2470,7 +2637,9 @@ public class QuizService : IQuizService
     private static AdminQuizListItemResponse MapQuizListItem(
         Quiz q,
         ExamSessionConfig config,
-        string sessionState)
+        string sessionState,
+        int? resolvedSectionId = null,
+        string? resolvedSectionTitle = null)
     {
         var submitted = q.QuizAttempts.Where(a => a.Status == "Submitted").ToList();
         var groupedStudents = submitted.GroupBy(a => a.UserId).ToList();
@@ -2489,6 +2658,9 @@ public class QuizService : IQuizService
             QuizId = q.QuizId,
             CourseId = q.CourseId,
             CourseTitle = q.Course?.Title ?? string.Empty,
+            SectionId = resolvedSectionId ?? q.Lesson?.SectionId ?? config.SectionId,
+            SectionTitle = resolvedSectionTitle ?? q.Lesson?.Section?.Title,
+            SourceSectionIds = config.SourceSectionIds?.ToList() ?? [],
             LessonId = q.LessonId,
             LessonTitle = q.Lesson?.Title,
             Title = q.Title,
@@ -2520,14 +2692,19 @@ public class QuizService : IQuizService
     private static AdminQuizDetailResponse MapQuizDetail(
         Quiz q,
         ExamSessionConfig config,
-        string sessionState)
+        string sessionState,
+        int? resolvedSectionId = null,
+        string? resolvedSectionTitle = null)
     {
-        var summary = MapQuizListItem(q, config, sessionState);
+        var summary = MapQuizListItem(q, config, sessionState, resolvedSectionId, resolvedSectionTitle);
         return new AdminQuizDetailResponse
         {
             QuizId = summary.QuizId,
             CourseId = summary.CourseId,
             CourseTitle = summary.CourseTitle,
+            SectionId = summary.SectionId,
+            SectionTitle = summary.SectionTitle,
+            SourceSectionIds = summary.SourceSectionIds,
             LessonId = summary.LessonId,
             LessonTitle = summary.LessonTitle,
             Title = summary.Title,
@@ -2602,18 +2779,52 @@ public class QuizService : IQuizService
 
         try
         {
+            var questionIds = targetWrongAnswers.Select(w => w.QuestionId).Distinct().ToList();
+            var questionMetaMap = await _dbContext.Questions
+                .AsNoTracking()
+                .Where(q => questionIds.Contains(q.QuestionId))
+                .Select(q => new
+                {
+                    q.QuestionId,
+                    q.Topic,
+                    LessonTitle = q.SourceLesson != null ? q.SourceLesson.Title : null,
+                    LessonObjectives = q.SourceLesson != null ? q.SourceLesson.Objectives : null
+                })
+                .ToDictionaryAsync(x => x.QuestionId, cancellationToken);
+
+            var courseContext = await _dbContext.Quizzes
+                .AsNoTracking()
+                .Where(q => q.QuizId == attempt.QuizId)
+                .Select(q => new
+                {
+                    CourseTitle = q.Course.Title,
+                    CourseLevel = q.Course.Level,
+                    LessonTitle = q.Lesson != null ? q.Lesson.Title : null,
+                    LessonObjectives = q.Lesson != null ? q.Lesson.Objectives : null
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+
             var aiInput = new GeminiExplainWrongAnswersInput
             {
                 AttemptId = attempt.AttemptId,
                 StudentUserId = userId,
-                WrongAnswers = targetWrongAnswers.Select(w => new WrongAnswerForAIInput
+                WrongAnswers = targetWrongAnswers.Select(w =>
                 {
-                    QuestionId = w.QuestionId,
-                    QuestionContent = w.QuestionContentSnapshot,
-                    Options = QuestionOptionsHelper.ParseOptions(w.OptionsJsonSnapshot),
-                    SelectedAnswer = w.SelectedAnswer,
-                    CorrectAnswer = w.CorrectAnswerSnapshot,
-                    ReferenceExplanation = w.ExplanationSnapshot
+                    questionMetaMap.TryGetValue(w.QuestionId, out var qMeta);
+                    return new WrongAnswerForAIInput
+                    {
+                        QuestionId = w.QuestionId,
+                        Topic = qMeta?.Topic,
+                        CourseTitle = courseContext?.CourseTitle,
+                        CourseLevel = courseContext?.CourseLevel,
+                        LessonTitle = qMeta?.LessonTitle ?? courseContext?.LessonTitle,
+                        LessonObjectives = qMeta?.LessonObjectives ?? courseContext?.LessonObjectives,
+                        QuestionContent = w.QuestionContentSnapshot,
+                        Options = QuestionOptionsHelper.ParseOptions(w.OptionsJsonSnapshot),
+                        SelectedAnswer = w.SelectedAnswer,
+                        CorrectAnswer = w.CorrectAnswerSnapshot,
+                        ReferenceExplanation = w.ExplanationSnapshot
+                    };
                 }).ToList()
             };
 

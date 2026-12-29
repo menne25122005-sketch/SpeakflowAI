@@ -30,6 +30,7 @@ public class AdminQuizzesController : ControllerBase
     [ProducesResponseType(typeof(AdminExamSessionsListResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetQuizzes(
         [FromQuery] int? courseId,
+        [FromQuery] int? sectionId,
         [FromQuery] int? lessonId,
         [FromQuery] string? status,
         [FromQuery] string? assessmentType,
@@ -38,7 +39,7 @@ public class AdminQuizzesController : ControllerBase
         CancellationToken cancellationToken)
     {
         var response = await _quizService.GetQuizzesForAdminAsync(
-            courseId, lessonId, status, assessmentType, sessionState, search, cancellationToken);
+            courseId, sectionId, lessonId, status, assessmentType, sessionState, search, cancellationToken);
         return Ok(response);
     }
 

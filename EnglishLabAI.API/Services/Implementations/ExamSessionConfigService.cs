@@ -217,6 +217,8 @@ public sealed class ExamSessionConfigService : IExamSessionConfigService
 
         return new ExamSessionConfig
         {
+            SectionId = source.SectionId.HasValue && source.SectionId.Value > 0 ? source.SectionId.Value : null,
+            SourceSectionIds = (source.SourceSectionIds ?? []).Where(id => id > 0).Distinct().ToList(),
             AssessmentType = ExamAssessmentTypes.Normalize(source.AssessmentType),
             OpenAt = source.OpenAt.HasValue ? NormalizeUtc(source.OpenAt.Value) : null,
             CloseAt = source.CloseAt.HasValue ? NormalizeUtc(source.CloseAt.Value) : null,
@@ -229,6 +231,8 @@ public sealed class ExamSessionConfigService : IExamSessionConfigService
 
     private static ExamSessionConfig Clone(ExamSessionConfig source) => new()
     {
+        SectionId = source.SectionId,
+        SourceSectionIds = (source.SourceSectionIds ?? []).ToList(),
         AssessmentType = source.AssessmentType,
         OpenAt = source.OpenAt,
         CloseAt = source.CloseAt,

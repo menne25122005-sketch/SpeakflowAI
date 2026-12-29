@@ -11,16 +11,20 @@ namespace EnglishLabAI.Controllers;
 public class AuthController : ControllerBase
 {
     private const string AccessTokenCookieName = "EnglishLabAI.AccessToken";
+    private const string RefreshTokenCookieName = "EnglishLabAI.RefreshToken";
 
     private readonly IAuthService _authService;
     private readonly IJwtTokenService _jwtTokenService;
+    private readonly IRefreshTokenService _refreshTokenService;
 
     public AuthController(
         IAuthService authService,
-        IJwtTokenService jwtTokenService)
+        IJwtTokenService jwtTokenService,
+        IRefreshTokenService refreshTokenService)
     {
         _authService = authService;
         _jwtTokenService = jwtTokenService;
+        _refreshTokenService = refreshTokenService;
     }
 
     [AllowAnonymous]
@@ -114,7 +118,10 @@ public class AuthController : ControllerBase
         }
 
         var tokenResponse = _jwtTokenService.GenerateToken(result.User);
-        SetAccessTokenCookie(tokenResponse);
+        var refresh = await _refreshTokenService.IssueAsync(result.User.UserId, cancellationToken);
+        tokenResponse.RefreshToken = refresh.Token;
+        tokenResponse.RefreshTokenExpiresAtUtc = refresh.ExpiresAtUtc;
+        SetAuthCookies(tokenResponse);
 
         return StatusCode(StatusCodes.Status201Created, tokenResponse);
     }
@@ -138,7 +145,60 @@ public class AuthController : ControllerBase
         }
 
         var tokenResponse = _jwtTokenService.GenerateToken(result.User);
-        SetAccessTokenCookie(tokenResponse);
+        var refresh = await _refreshTokenService.IssueAsync(result.User.UserId, cancellationToken);
+        tokenResponse.RefreshToken = refresh.Token;
+        tokenResponse.RefreshTokenExpiresAtUtc = refresh.ExpiresAtUtc;
+        SetAuthCookies(tokenResponse);
+
+        return Ok(tokenResponse);
+    }
+
+    [AllowAnonymous]
+    [HttpPost("refresh")]
+    [ProducesResponseType(typeof(AuthTokenResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> Refresh(
+        [FromBody] RefreshTokenRequest? request,
+        CancellationToken cancellationToken)
+    {
+        var rawRefreshToken = !string.IsNullOrWhiteSpace(request?.RefreshToken)
+            ? request.RefreshToken.Trim()
+            : Request.Cookies[RefreshTokenCookieName];
+
+        if (string.IsNullOrWhiteSpace(rawRefreshToken))
+        {
+            ClearAuthCookies();
+            return Problem(
+                title: "Phiên đăng nhập đã hết hạn",
+                detail: "Không tìm thấy Refresh Token hợp lệ. Vui lòng đăng nhập lại.",
+                statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        var rotation = await _refreshTokenService.RotateAsync(rawRefreshToken, cancellationToken);
+        if (!rotation.Succeeded || string.IsNullOrWhiteSpace(rotation.NewToken))
+        {
+            ClearAuthCookies();
+            return Problem(
+                title: "Phiên đăng nhập đã hết hạn",
+                detail: rotation.ErrorMessage ?? "Refresh Token không hợp lệ hoặc đã hết hạn.",
+                statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        var activeUserResult = await _authService.GetActiveAuthUserAsync(rotation.UserId, cancellationToken);
+        if (!activeUserResult.Succeeded || activeUserResult.User is null)
+        {
+            await _refreshTokenService.RevokeAllForUserAsync(rotation.UserId, cancellationToken);
+            ClearAuthCookies();
+            return Problem(
+                title: "Không thể gia hạn phiên",
+                detail: activeUserResult.ErrorMessage ?? "Tài khoản không còn hoạt động.",
+                statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        var tokenResponse = _jwtTokenService.GenerateToken(activeUserResult.User);
+        tokenResponse.RefreshToken = rotation.NewToken;
+        tokenResponse.RefreshTokenExpiresAtUtc = rotation.NewExpiresAtUtc;
+        SetAuthCookies(tokenResponse);
 
         return Ok(tokenResponse);
     }
@@ -146,17 +206,20 @@ public class AuthController : ControllerBase
     [AllowAnonymous]
     [HttpPost("logout")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public IActionResult Logout()
+    public async Task<IActionResult> Logout(
+        [FromBody] LogoutRequest? request,
+        CancellationToken cancellationToken)
     {
-        var isHttps = Request.IsHttps;
-        Response.Cookies.Delete(AccessTokenCookieName, new CookieOptions
-        {
-            HttpOnly = true,
-            SameSite = isHttps ? SameSiteMode.None : SameSiteMode.Lax,
-            Secure = isHttps,
-            Path = "/"
-        });
+        var rawRefreshToken = !string.IsNullOrWhiteSpace(request?.RefreshToken)
+            ? request.RefreshToken.Trim()
+            : Request.Cookies[RefreshTokenCookieName];
 
+        if (!string.IsNullOrWhiteSpace(rawRefreshToken))
+        {
+            await _refreshTokenService.RevokeAsync(rawRefreshToken, cancellationToken);
+        }
+
+        ClearAuthCookies();
         return Ok(new { message = "Đăng xuất thành công." });
     }
 
@@ -225,7 +288,7 @@ public class AuthController : ControllerBase
         return Ok(new { message = "Đổi mật khẩu thành công." });
     }
 
-    private void SetAccessTokenCookie(AuthTokenResponse tokenResponse)
+    private void SetAuthCookies(AuthTokenResponse tokenResponse)
     {
         var isHttps = Request.IsHttps;
         Response.Cookies.Append(AccessTokenCookieName, tokenResponse.AccessToken, new CookieOptions
@@ -236,5 +299,31 @@ public class AuthController : ControllerBase
             Expires = tokenResponse.ExpiresAtUtc,
             Path = "/"
         });
+
+        if (!string.IsNullOrWhiteSpace(tokenResponse.RefreshToken))
+        {
+            Response.Cookies.Append(RefreshTokenCookieName, tokenResponse.RefreshToken, new CookieOptions
+            {
+                HttpOnly = true,
+                SameSite = isHttps ? SameSiteMode.None : SameSiteMode.Lax,
+                Secure = isHttps,
+                Expires = tokenResponse.RefreshTokenExpiresAtUtc,
+                Path = "/"
+            });
+        }
+    }
+
+    private void ClearAuthCookies()
+    {
+        var isHttps = Request.IsHttps;
+        var deleteOptions = new CookieOptions
+        {
+            HttpOnly = true,
+            SameSite = isHttps ? SameSiteMode.None : SameSiteMode.Lax,
+            Secure = isHttps,
+            Path = "/"
+        };
+        Response.Cookies.Delete(AccessTokenCookieName, deleteOptions);
+        Response.Cookies.Delete(RefreshTokenCookieName, deleteOptions);
     }
 }

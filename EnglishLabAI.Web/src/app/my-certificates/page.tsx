@@ -269,9 +269,16 @@ function MyCertificatesContent() {
                             </span>
                           </div>
 
-                          <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-800">
-                            {cert.certificateCode}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {cert.certificateNumber && (
+                              <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-800 tabular-nums">
+                                Số {cert.certificateNumber}
+                              </span>
+                            )}
+                            <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-blue-800">
+                              {cert.certificateCode}
+                            </span>
+                          </div>
                         </div>
 
                         <div className="space-y-1">
@@ -288,6 +295,18 @@ function MyCertificatesContent() {
                               {formatDateTime(cert.issuedAt)}
                             </strong>
                           </p>
+                          {cert.showGradeOnCertificate !== false && cert.gradeDisplay && (
+                            <p className="text-xs text-slate-600 tabular-nums">
+                              Xếp loại tốt nghiệp:{" "}
+                              <strong className="font-semibold text-amber-800">
+                                {cert.gradingScale === "PassFail"
+                                  ? cert.gradeDisplay
+                                  : cert.gradingScale === "IeltsBand" || cert.gradingScale === "Toeic990"
+                                    ? `${cert.formattedFinalScore || ""}${cert.gradeLabel ? ` · ${cert.gradeLabel}` : ""}`
+                                    : `${cert.gradeDisplay}${cert.formattedFinalScore ? ` (${cert.formattedFinalScore})` : ""}`}
+                              </strong>
+                            </p>
+                          )}
                           {!isValid && cert.revokeReason && (
                             <p className="text-xs font-medium text-red-600">
                               Lý do thu hồi: {cert.revokeReason}

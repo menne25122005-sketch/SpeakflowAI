@@ -35,6 +35,7 @@ public class AuthService : IAuthService
     private readonly IAuditLogService _auditLogService;
     private readonly IMemoryCache _memoryCache;
     private readonly IEmailService _emailService;
+    private readonly IRefreshTokenService _refreshTokenService;
     private readonly EmailOptions _emailOptions;
 
     public AuthService(
@@ -44,6 +45,7 @@ public class AuthService : IAuthService
         IAuditLogService auditLogService,
         IMemoryCache memoryCache,
         IEmailService emailService,
+        IRefreshTokenService refreshTokenService,
         IOptions<EmailOptions> emailOptions)
     {
         _dbContext = dbContext;
@@ -52,6 +54,7 @@ public class AuthService : IAuthService
         _auditLogService = auditLogService;
         _memoryCache = memoryCache;
         _emailService = emailService;
+        _refreshTokenService = refreshTokenService;
         _emailOptions = emailOptions.Value;
     }
 
@@ -283,6 +286,7 @@ public class AuthService : IAuthService
         user.UpdatedAt = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(cancellationToken);
         _memoryCache.Remove(cacheKey);
+        await _refreshTokenService.RevokeAllForUserAsync(user.UserId, cancellationToken);
 
         await _auditLogService.LogAsync(
             user.UserId,
@@ -390,6 +394,25 @@ public class AuthService : IAuthService
         return AuthResult.Ok(MapToAuthUserDto(user));
     }
 
+    public async Task<AuthResult> GetActiveAuthUserAsync(int userId, CancellationToken cancellationToken = default)
+    {
+        var user = await _dbContext.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.UserId == userId, cancellationToken);
+
+        if (user is null)
+        {
+            return AuthResult.Fail("Tài khoản không tồn tại.");
+        }
+
+        if (!string.Equals(user.Status, "Active", StringComparison.OrdinalIgnoreCase))
+        {
+            return AuthResult.Fail("Tài khoản của bạn hiện đang bị khóa. Vui lòng liên hệ quản trị viên.");
+        }
+
+        return AuthResult.Ok(MapToAuthUserDto(user));
+    }
+
     public async Task<bool> IsUserActiveAsync(int userId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Users
@@ -451,6 +474,7 @@ public class AuthService : IAuthService
         user.UpdatedAt = DateTime.UtcNow;
 
         await _dbContext.SaveChangesAsync(cancellationToken);
+        await _refreshTokenService.RevokeAllForUserAsync(user.UserId, cancellationToken);
         return ServiceResult.Ok();
     }
 
@@ -782,6 +806,11 @@ public class AuthService : IAuthService
                 user.UserId,
                 new { user.Email, OldStatus = oldStatus, NewStatus = newStatus },
                 ct);
+
+            if (newStatus == "Locked")
+            {
+                await _refreshTokenService.RevokeAllForUserAsync(user.UserId, ct);
+            }
 
             return ServiceResult.Ok();
         }, cancellationToken: cancellationToken);

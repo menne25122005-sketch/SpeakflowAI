@@ -11,6 +11,13 @@ public static class AdminNotificationTypes
     public const string SupportTicketCreated = "SUPPORT_TICKET_CREATED";
     public const string SupportTicketReplied = "SUPPORT_TICKET_REPLIED";
     public const string SupportTicketStatusUpdated = "SUPPORT_TICKET_STATUS_UPDATED";
+    public const string CourseReviewCreated = "COURSE_REVIEW_CREATED";
+    public const string CourseReviewReplied = "COURSE_REVIEW_REPLIED";
+    public const string DiscussionPosted = "DISCUSSION_POSTED";
+    public const string DiscussionReplied = "DISCUSSION_REPLIED";
+    public const string RefundRequested = "REFUND_REQUESTED";
+    public const string RefundApproved = "REFUND_APPROVED";
+    public const string RefundRejected = "REFUND_REJECTED";
 }
 
 public class RealtimeNotificationDto

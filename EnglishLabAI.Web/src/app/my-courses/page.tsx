@@ -5,6 +5,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { formatDateTime, formatDuration, parseApiError } from "@/lib/format";
+import {
+  getFormattedEvaluationScore,
+  getGradeBadgeClassName,
+  getShortGradeBadgeLabel,
+} from "@/lib/evaluation";
 import { learningService } from "@/services";
 import type { MyCourseItemResponse } from "@/types";
 
@@ -355,14 +360,34 @@ function MyCoursesContent() {
                     </div>
                   </div>
 
-                  {/* Quick link to Exam & Practice Hub for this course */}
-                  <div className="mt-3 flex items-center justify-between border-t border-slate-200/75 pt-3">
-                    <Link
-                      href={`/my-exams?courseId=${course.courseId}`}
-                      className="text-xs font-semibold text-blue-700 transition-colors hover:text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
-                    >
-                      Thi &amp; Ôn luyện khóa này
-                    </Link>
+                  {/* Quick link to Exam & Practice Hub + Evaluation summary */}
+                  <div className="mt-3 space-y-2 border-t border-slate-200/75 pt-3">
+                    {course.evaluation && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-slate-600 tabular-nums">
+                          Tổng kết:{" "}
+                          <strong className="font-semibold text-slate-900">
+                            {getFormattedEvaluationScore(course.evaluation)}
+                          </strong>
+                        </span>
+                        <span
+                          className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${getGradeBadgeClassName(
+                            course.evaluation.gradeLetter,
+                            course.evaluation.isGraduated,
+                          )}`}
+                        >
+                          {getShortGradeBadgeLabel(course.evaluation)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between">
+                      <Link
+                        href={`/my-exams?courseId=${course.courseId}`}
+                        className="text-xs font-semibold text-blue-700 transition-colors hover:text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                      >
+                        Thi &amp; Ôn luyện khóa này
+                      </Link>
+                    </div>
                   </div>
 
                   {/* Strict Button Order: [Secondary left] -> [Primary rightmost] */}

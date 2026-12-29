@@ -10,6 +10,7 @@ import type {
 import { apiClient, buildQueryString } from "./apiClient";
 
 export interface AdminCertificatesFilterParams {
+  programDetailId?: number;
   courseId?: number;
   status?: string;
   fromDate?: string;

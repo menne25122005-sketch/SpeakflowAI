@@ -4,6 +4,9 @@ export {
   addResponseErrorInterceptor,
   apiClient,
   buildQueryString,
+  ensureFreshAccessToken,
+  refreshAccessToken,
+  subscribeTokenRefreshed,
   subscribeUnauthorized,
 } from "./apiClient";
 export type {
@@ -24,3 +27,7 @@ export { categoryService } from "./categoryService";
 export { emailTemplateService } from "./emailTemplateService";
 export { notificationService } from "./notificationService";
 export { supportService } from "./supportService";
+export { reviewService } from "./reviewService";
+export { discussionService } from "./discussionService";
+export { voucherService } from "./voucherService";
+export { refundService } from "./refundService";

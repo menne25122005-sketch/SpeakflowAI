@@ -22,7 +22,8 @@ public sealed record CertificateIssuedEmailData(
     string CourseTitle,
     string CertificateTitle,
     string CertificateCode,
-    DateTime IssuedAtUtc);
+    DateTime IssuedAtUtc,
+    string? CertificateNumber = null);
 
 public sealed record CourseAnnouncementEmailData(
     string StudentEmail,
@@ -42,6 +43,17 @@ public sealed record SupportTicketReplyEmailData(
     string ReplyContent,
     string AdminName,
     string TicketStatusLabel);
+
+public sealed record RefundDecisionEmailData(
+    string StudentEmail,
+    string StudentName,
+    int OrderId,
+    string OrderCode,
+    string CourseTitle,
+    decimal RefundAmount,
+    bool IsApproved,
+    string AdminNote,
+    string? TransferReference = null);
 
 public interface IEmailService
 {
@@ -75,6 +87,10 @@ public interface IEmailService
 
     Task<EmailSendResult> SendSupportTicketReplyEmailAsync(
         SupportTicketReplyEmailData data,
+        CancellationToken cancellationToken = default);
+
+    Task<EmailSendResult> SendRefundDecisionEmailAsync(
+        RefundDecisionEmailData data,
         CancellationToken cancellationToken = default);
 
     Task<AdminTestSendEmailResponse> SendTestTemplateEmailAsync(

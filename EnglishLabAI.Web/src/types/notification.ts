@@ -7,7 +7,12 @@ export type AdminNotificationEventType =
   | "EXAM_REMINDER"
   | "SUPPORT_TICKET_CREATED"
   | "SUPPORT_TICKET_REPLIED"
-  | "SUPPORT_TICKET_STATUS_UPDATED";
+  | "SUPPORT_TICKET_STATUS_UPDATED"
+  | "DISCUSSION_POSTED"
+  | "DISCUSSION_REPLIED"
+  | "REFUND_REQUESTED"
+  | "REFUND_APPROVED"
+  | "REFUND_REJECTED";
 
 export interface RealtimeNotificationPayload {
   id: string;

@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { AiExplanationPanel } from "@/components/AiExplanationPanel";
 import { AlertMessage } from "@/components/AlertMessage";
+import { CourseDiscussionPanel } from "@/components/CourseDiscussionPanel";
 import {
   AdminBadge,
   AdminButton,
@@ -38,7 +41,7 @@ import type {
   QuizAttemptDetailResponse,
 } from "@/types";
 
-type ResultsTabKey = "participants" | "nonParticipants" | "hardest";
+type ResultsTabKey = "participants" | "nonParticipants" | "hardest" | "discussion";
 
 const OPTION_KEYS: QuestionOptionKey[] = ["A", "B", "C", "D"];
 const PAGE_SIZE = 10;
@@ -49,6 +52,7 @@ export default function AdminExamSessionResultsPage() {
   const toast = useAdminToast();
 
   const [activeTab, setActiveTab] = useState<ResultsTabKey>("participants");
+  const [discussionCount, setDiscussionCount] = useState<number | null>(null);
   const [data, setData] = useState<AdminExamSessionResultsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +66,8 @@ export default function AdminExamSessionResultsPage() {
   // Export CSV state
   const [exportingCsv, setExportingCsv] = useState(false);
 
-  // Attempt Detail Modal
+  // Attempt Detail Modal & Expanded Student Attempt History
+  const [expandedParticipantIds, setExpandedParticipantIds] = useState<Record<number, boolean>>({});
   const [attemptModalOpen, setAttemptModalOpen] = useState(false);
   const [attemptLoading, setAttemptLoading] = useState(false);
   const [attemptDetail, setAttemptDetail] = useState<QuizAttemptDetailResponse | null>(null);
@@ -152,7 +157,7 @@ export default function AdminExamSessionResultsPage() {
 
   function handleTabKeyDown(e: ReactKeyboardEvent<HTMLButtonElement>, idx: number) {
     if (e.nativeEvent.isComposing) return;
-    const keys: ResultsTabKey[] = ["participants", "nonParticipants", "hardest"];
+    const keys: ResultsTabKey[] = ["participants", "nonParticipants", "hardest", "discussion"];
     if (e.key === "ArrowRight") {
       e.preventDefault();
       setActiveTab(keys[(idx + 1) % keys.length]);
@@ -226,10 +231,11 @@ export default function AdminExamSessionResultsPage() {
   const typeMeta = getAssessmentTypeMeta(data.assessmentType);
   const stateMeta = getSessionStateMeta(data.sessionState);
 
-  const tabs: Array<{ key: ResultsTabKey; label: string; count: number }> = [
+  const tabs: Array<{ key: ResultsTabKey; label: string; count: number | null }> = [
     { key: "participants", label: "Bảng điểm thí sinh", count: participants.length },
     { key: "nonParticipants", label: "Học viên chưa dự thi", count: nonParticipants.length },
     { key: "hardest", label: "Câu hỏi hay sai nhất", count: hardestQuestions.length },
+    { key: "discussion", label: "Thảo luận đề thi", count: discussionCount },
   ];
 
   const remindTargetCount =
@@ -244,16 +250,18 @@ export default function AdminExamSessionResultsPage() {
           data.openAt ? formatDateTime(data.openAt) : "Mở ngay"
         } · Đóng: ${data.closeAt ? formatDateTime(data.closeAt) : "Không giới hạn"}`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
             <Link
               href="/admin/quizzes"
-              className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white/85 px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+              className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-md border border-slate-300 bg-white/85 px-3 text-xs font-semibold text-slate-700 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:h-9 sm:min-h-9"
             >
               Quay lại danh sách
             </Link>
             <AdminButton
               type="button"
               variant="primary"
+              size="sm"
+              className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
               loading={exportingCsv}
               onClick={() => void handleExportCsv()}
             >
@@ -341,13 +349,15 @@ export default function AdminExamSessionResultsPage() {
               }`}
             >
               <span>{tab.label}</span>
-              <span
-                className={`rounded px-1.5 py-0.5 text-[11px] tabular-nums ${
-                  active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700"
-                }`}
-              >
-                {tab.count}
-              </span>
+              {tab.count !== null && (
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[11px] tabular-nums ${
+                    active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              )}
             </button>
           );
         })}
@@ -434,42 +444,131 @@ export default function AdminExamSessionResultsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/70">
-                  {pagedParticipants.map((p, idx) => (
-                    <tr key={p.userId} className="transition-colors hover:bg-white/60">
-                      <td className="px-4 py-3.5 text-center text-xs font-semibold text-slate-600 tabular-nums">
-                        {(safeParticipantPage - 1) * PAGE_SIZE + idx + 1}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <p className="font-semibold text-slate-900">{p.studentName}</p>
-                        <p className="text-xs text-slate-600">{p.studentEmail}</p>
-                      </td>
-                      <td className="px-4 py-3.5 text-center font-medium text-slate-800 tabular-nums">
-                        {p.attemptsUsed}
-                      </td>
-                      <td className="px-4 py-3.5 font-heading font-bold text-slate-900 tabular-nums">
-                        {p.bestScorePercent}%
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <AdminBadge variant={p.isPassed ? "emerald" : "rose"} dot>
-                          {p.isPassed ? "Đạt" : "Chưa đạt"}
-                        </AdminBadge>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-700 tabular-nums">
-                        {p.latestSubmittedAt ? formatDateTime(p.latestSubmittedAt) : "—"}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right">
-                        <AdminButton
-                          type="button"
-                          variant="secondary"
-                          onClick={() =>
-                            void handleOpenAttemptDetail(p.latestAttemptId, p.studentName)
-                          }
-                        >
-                          Xem bài làm
-                        </AdminButton>
-                      </td>
-                    </tr>
-                  ))}
+                  {pagedParticipants.map((p, idx) => {
+                    const studentAttempts = p.attempts ?? [];
+                    const hasMultiple = studentAttempts.length > 1;
+                    const isExpanded = Boolean(expandedParticipantIds[p.userId]);
+
+                    return (
+                      <Fragment key={p.userId}>
+                        <tr className="transition-colors hover:bg-white/60">
+                          <td className="px-4 py-3.5 text-center text-xs font-semibold text-slate-600 tabular-nums">
+                            {(safeParticipantPage - 1) * PAGE_SIZE + idx + 1}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <p className="font-semibold text-slate-900">{p.studentName}</p>
+                            <p className="text-xs text-slate-600">{p.studentEmail}</p>
+                          </td>
+                          <td className="px-4 py-3.5 text-center tabular-nums">
+                            <span className="font-semibold text-slate-900">
+                              {data.maxAttempts > 0
+                                ? `${p.attemptsUsed} / ${data.maxAttempts}`
+                                : `${p.attemptsUsed} lần`}
+                            </span>
+                            <p className="text-[11px] text-slate-500">
+                              {data.maxAttempts > 0 ? "Giới hạn lượt" : "Không giới hạn"}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3.5 font-heading font-bold text-slate-900 tabular-nums">
+                            {p.bestScorePercent}%
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <AdminBadge variant={p.isPassed ? "emerald" : "rose"} dot>
+                              {p.isPassed ? "Đạt" : "Chưa đạt"}
+                            </AdminBadge>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-700 tabular-nums">
+                            {p.latestSubmittedAt ? formatDateTime(p.latestSubmittedAt) : "—"}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {hasMultiple && (
+                                <AdminButton
+                                  type="button"
+                                  variant="secondary"
+                                  size="xs"
+                                  aria-expanded={isExpanded}
+                                  onClick={() =>
+                                    setExpandedParticipantIds((prev) => ({
+                                      ...prev,
+                                      [p.userId]: !prev[p.userId],
+                                    }))
+                                  }
+                                >
+                                  {isExpanded ? "Thu gọn" : `Lịch sử (${p.attemptsUsed})`}
+                                </AdminButton>
+                              )}
+                              <AdminButton
+                                type="button"
+                                variant="secondary"
+                                size="xs"
+                                onClick={() =>
+                                  void handleOpenAttemptDetail(p.latestAttemptId, p.studentName)
+                                }
+                              >
+                                {hasMultiple ? "Xem lần mới nhất" : "Xem bài làm"}
+                              </AdminButton>
+                            </div>
+                          </td>
+                        </tr>
+
+                        {isExpanded && studentAttempts.length > 0 && (
+                          <tr className="bg-slate-50/70">
+                            <td colSpan={7} className="px-5 py-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-xs">
+                                <span className="font-semibold text-slate-800">
+                                  Lịch sử đầy đủ {studentAttempts.length} lần thi của {p.studentName}
+                                </span>
+                                <span className="text-[11px] text-slate-500">
+                                  Điểm xét kết quả: cao nhất ({p.bestScorePercent}%)
+                                </span>
+                              </div>
+                              <div className="divide-y divide-slate-200/80 rounded-md border border-slate-200/80 bg-white/80">
+                                {studentAttempts.map((att) => (
+                                  <div
+                                    key={att.attemptId}
+                                    className="flex flex-col gap-2 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+                                  >
+                                    <div className="flex flex-wrap items-center gap-2.5 tabular-nums">
+                                      <span className="rounded bg-blue-50 px-2 py-0.5 font-semibold text-blue-800">
+                                        Lần {att.attemptNumber}
+                                      </span>
+                                      <span className="font-heading font-bold text-slate-900">
+                                        {att.scorePercent}%
+                                      </span>
+                                      <span className="text-slate-500">
+                                        ({att.score}/{att.maxScore} điểm)
+                                      </span>
+                                      <AdminBadge variant={att.isPassed ? "emerald" : "rose"} dot>
+                                        {att.isPassed ? "Đạt" : "Chưa đạt"}
+                                      </AdminBadge>
+                                      <span className="text-slate-600">
+                                        Nộp: {att.submittedAt ? formatDateTime(att.submittedAt) : "—"}
+                                      </span>
+                                    </div>
+
+                                    <AdminButton
+                                      type="button"
+                                      variant="secondary"
+                                      size="xs"
+                                      onClick={() =>
+                                        void handleOpenAttemptDetail(
+                                          att.attemptId,
+                                          `${p.studentName} (Lần ${att.attemptNumber})`,
+                                        )
+                                      }
+                                    >
+                                      Xem bài lần {att.attemptNumber}
+                                    </AdminButton>
+                                  </div>
+                                ))}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </AdminTableContainer>
@@ -641,6 +740,16 @@ export default function AdminExamSessionResultsPage() {
         </section>
       )}
 
+      {/* TAB 4: THẢO LUẬN ĐỀ THI (MỞ SAU KHI ĐỀ ĐÃ ĐÓNG/BỊ KHÓA) */}
+      {activeTab === "discussion" && (
+        <CourseDiscussionPanel
+          scopeType="Quiz"
+          courseId={data.courseId}
+          quizId={data.quizId}
+          onCountChange={setDiscussionCount}
+        />
+      )}
+
       {/* Modal Xem chi tiết bài làm của học viên */}
       <AdminModal
         open={attemptModalOpen}
@@ -729,12 +838,7 @@ export default function AdminExamSessionResultsPage() {
                   </div>
 
                   {!ans.isCorrect && ans.aiExplanation && (
-                    <div className="border-l-2 border-blue-700 bg-blue-50/75 py-2.5 pl-3.5 pr-3 text-xs leading-relaxed text-slate-800">
-                      <p className="font-bold uppercase tracking-[0.06em] text-blue-800">
-                        Giải thích từ English Lab AI
-                      </p>
-                      <p className="mt-1 whitespace-pre-line">{ans.aiExplanation}</p>
-                    </div>
+                    <AiExplanationPanel explanation={ans.aiExplanation} />
                   )}
                 </div>
               ))}

@@ -125,7 +125,7 @@ export default function AdminAIQuestionsPage() {
   const [loadingTranscript, setLoadingTranscript] = useState(false);
   const [genTopic, setGenTopic] = useState<QuestionTopic>("Vocabulary");
   const [genDifficulty, setGenDifficulty] = useState<QuestionDifficulty>("Medium");
-  const [genCount, setGenCount] = useState(5);
+  const [genCountInput, setGenCountInput] = useState("5");
   const [generating, setGenerating] = useState(false);
 
   // Drafts list & filters
@@ -291,7 +291,9 @@ export default function AdminAIQuestionsPage() {
 
   async function handleGenerate(e: FormEvent) {
     e.preventDefault();
-    const safeCount = Math.max(1, Math.min(MAX_QUESTIONS_PER_CALL, genCount || 5));
+    const parsedCount = Number.parseInt(genCountInput, 10);
+    const safeCount = Math.max(1, Math.min(MAX_QUESTIONS_PER_CALL, Number.isNaN(parsedCount) ? 1 : parsedCount));
+    setGenCountInput(String(safeCount));
     const trimmedSource = genSourceText.trim();
     const trimmedExtra = genExtraInstruction.trim();
     const combinedSourceText =
@@ -459,11 +461,12 @@ export default function AdminAIQuestionsPage() {
         title="Quản lý AI (Google Gemini)"
         description="Sinh câu hỏi trắc nghiệm từ nội dung/transcript bài học, kiểm duyệt bản nháp AI và giám sát lịch sử gọi Gemini API."
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
             <AdminButton
               type="button"
               variant="secondary"
-              size="md"
+              size="sm"
+              className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
               loading={activeTab === "drafts" ? loadingDrafts : loadingLogs}
               onClick={() => void Promise.all([loadDrafts(), loadLogs()])}
             >
@@ -472,7 +475,8 @@ export default function AdminAIQuestionsPage() {
             <AdminButton
               type="button"
               variant="secondary"
-              size="md"
+              size="sm"
+              className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
               loading={testingConnection}
               onClick={() => void handleTestGeminiConnection()}
             >
@@ -480,12 +484,12 @@ export default function AdminAIQuestionsPage() {
             </AdminButton>
             <Link
               href="/admin/questions"
-              className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition hover:bg-blue-800"
+              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-blue-700 px-3 text-xs font-semibold text-white transition hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 sm:h-9 sm:min-h-9"
             >
-              <IconQuestionBank className="h-4 w-4" />
-              <span>Ngân hàng câu hỏi chính thức</span>
+              <IconQuestionBank className="h-3.5 w-3.5" />
+              <span>Ngân hàng câu hỏi</span>
             </Link>
-          </>
+          </div>
         }
       />
 
@@ -742,14 +746,30 @@ export default function AdminAIQuestionsPage() {
                   </label>
                   <AdminInput
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     max={MAX_QUESTIONS_PER_CALL}
-                    value={genCount}
-                    onChange={(e) =>
-                      setGenCount(
-                        Math.max(1, Math.min(MAX_QUESTIONS_PER_CALL, Number(e.target.value) || 1)),
-                      )
-                    }
+                    value={genCountInput}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === "") {
+                        setGenCountInput("");
+                        return;
+                      }
+                      const parsed = Number.parseInt(raw, 10);
+                      if (!Number.isNaN(parsed)) {
+                        setGenCountInput(
+                          String(Math.min(MAX_QUESTIONS_PER_CALL, Math.max(0, parsed))),
+                        );
+                      }
+                    }}
+                    onBlur={() => {
+                      const parsed = Number.parseInt(genCountInput, 10);
+                      const clamped = Number.isNaN(parsed)
+                        ? 1
+                        : Math.max(1, Math.min(MAX_QUESTIONS_PER_CALL, parsed));
+                      setGenCountInput(String(clamped));
+                    }}
                   />
                 </div>
               </div>
@@ -963,6 +983,7 @@ export default function AdminAIQuestionsPage() {
               <table className="min-w-full divide-y divide-slate-200/80 text-left text-xs">
                 <thead className="bg-slate-50/75 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-700">
                   <tr>
+                    <th className="w-14 whitespace-nowrap px-3 py-3 text-center">STT</th>
                     <th className="min-w-[280px] px-5 py-3">Nội dung câu hỏi</th>
                     <th className="whitespace-nowrap px-4 py-3">Chủ đề</th>
                     <th
@@ -981,6 +1002,9 @@ export default function AdminAIQuestionsPage() {
                   {loadingDrafts ? (
                     Array.from({ length: 5 }).map((_, idx) => (
                       <tr key={idx} className="animate-pulse">
+                        <td className="px-3 py-3.5 text-center">
+                          <div className="mx-auto h-4 w-6 rounded bg-slate-200/70" />
+                        </td>
                         <td className="px-5 py-3.5">
                           <div className="h-4 w-64 rounded bg-slate-200/80" />
                           <div className="mt-1.5 h-3 w-40 rounded bg-slate-200/60" />
@@ -1007,7 +1031,7 @@ export default function AdminAIQuestionsPage() {
                     ))
                   ) : filteredDrafts.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-4 py-12 text-center">
+                      <td colSpan={8} className="px-4 py-12 text-center">
                         <p className="font-heading text-sm font-semibold text-slate-800">
                           Không có bản nháp câu hỏi AI nào khớp bộ lọc
                         </p>
@@ -1029,12 +1053,16 @@ export default function AdminAIQuestionsPage() {
                       </td>
                     </tr>
                   ) : (
-                    pagedDrafts.map((d) => {
+                    pagedDrafts.map((d, idx) => {
+                      const rowNumber = (safeDraftPage - 1) * DRAFT_PAGE_SIZE + idx + 1;
                       const badge = getReviewBadge(d.reviewStatus);
                       const isPending = d.reviewStatus === "Pending";
 
                       return (
                         <tr key={d.draftId} className="transition-colors hover:bg-blue-50/40">
+                          <td className="whitespace-nowrap px-3 py-3.5 text-center text-xs font-semibold text-slate-500 tabular-nums">
+                            {rowNumber}
+                          </td>
                           <td className="max-w-[360px] px-5 py-3.5">
                             <button
                               type="button"

@@ -13,6 +13,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
+import { AppSelect } from "@/components/ui/AppSelect";
 import { useToast } from "@/contexts/ToastContext";
 import { useAuth } from "@/hooks/useAuth";
 import { USER_NOTIFICATION_RECEIVED_EVENT } from "@/hooks/useRealtimeNotifications";
@@ -991,18 +992,17 @@ function SupportCenterContent() {
                   >
                     Chủ đề hỗ trợ <span className="text-red-600">*</span>
                   </label>
-                  <select
+                  <AppSelect
                     id="ticket-category"
                     value={createCategory}
                     onChange={(e) => setCreateCategory(e.target.value as SupportTicketCategory)}
-                    className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
                   >
                     {CATEGORY_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </div>
 
                 <div>
@@ -1033,11 +1033,10 @@ function SupportCenterContent() {
                     >
                       Khóa học liên quan (tùy chọn)
                     </label>
-                    <select
+                    <AppSelect
                       id="ticket-course"
                       value={createCourseId}
                       onChange={(e) => setCreateCourseId(e.target.value)}
-                      className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
                     >
                       <option value="">Không chọn</option>
                       {myCourses.map((c) => (
@@ -1045,7 +1044,7 @@ function SupportCenterContent() {
                           {c.title}
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                   </div>
 
                   <div>
@@ -1055,11 +1054,10 @@ function SupportCenterContent() {
                     >
                       Đơn hàng liên quan (tùy chọn)
                     </label>
-                    <select
+                    <AppSelect
                       id="ticket-order"
                       value={createOrderCode}
                       onChange={(e) => setCreateOrderCode(e.target.value)}
-                      className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
                     >
                       <option value="">Không chọn</option>
                       {myOrders.map((o) => (
@@ -1067,7 +1065,7 @@ function SupportCenterContent() {
                           {o.orderCode} ({o.courseTitle})
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                   </div>
                 </div>
 

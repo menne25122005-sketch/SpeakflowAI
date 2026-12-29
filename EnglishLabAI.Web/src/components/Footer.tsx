@@ -15,9 +15,15 @@ export function Footer() {
             tiếng Anh trực tuyến qua video, tích hợp AI hỗ trợ kiểm tra và đánh giá.
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-4 text-xs text-slate-700">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-slate-700 sm:shrink-0 sm:justify-end">
           <Link href="/courses" className="transition-colors hover:text-blue-700">
             Danh mục khóa học
+          </Link>
+          <Link href="/about" className="transition-colors hover:text-blue-700">
+            Về chúng tôi
+          </Link>
+          <Link href="/reviews" className="transition-colors hover:text-blue-700">
+            Đánh giá học viên
           </Link>
           <Link href="/support" className="transition-colors hover:text-blue-700">
             Trung tâm Trợ giúp

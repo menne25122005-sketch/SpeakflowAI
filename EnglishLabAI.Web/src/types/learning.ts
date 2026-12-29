@@ -4,6 +4,7 @@ import type {
   ResourceType,
   VideoSourceType,
 } from "./course";
+import type { AcademicEvaluationSummary } from "./evaluation";
 
 export interface MyCourseItemResponse {
   courseId: number;
@@ -26,6 +27,7 @@ export interface MyCourseItemResponse {
   lastAccessedAt: string | null;
   activatedAt: string | null;
   certificateCode: string | null;
+  evaluation?: AcademicEvaluationSummary | null;
 }
 
 export interface LearnCourseQuizSummaryResponse {

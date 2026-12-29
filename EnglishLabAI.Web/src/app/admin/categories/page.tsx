@@ -595,29 +595,29 @@ export default function AdminCategoriesPage() {
         title="Quản lý danh mục"
         description="Quản trị tập trung các nhóm danh mục và danh mục chi tiết cho khóa học, câu hỏi và hệ thống LMS."
         actions={
-          <>
+          <div className="flex items-center gap-2">
             <AdminButton
               type="button"
               variant="secondary"
-              size="md"
+              size="sm"
               onClick={() => void handleRefreshAll()}
               disabled={catLoading}
-              className="w-full sm:w-auto"
+              className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
             >
               Làm mới
             </AdminButton>
             <AdminButton
               type="button"
               variant="primary"
-              size="md"
+              size="sm"
               onClick={openCreateCategoryModal}
               title="Thêm danh mục mới (Alt+N)"
-              className="w-full sm:w-auto"
+              className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
             >
-              <IconPlus className="h-4 w-4" />
+              <IconPlus className="h-3.5 w-3.5" />
               <span>Thêm danh mục</span>
             </AdminButton>
-          </>
+          </div>
         }
       />
 

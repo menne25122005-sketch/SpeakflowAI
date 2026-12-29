@@ -64,6 +64,8 @@ export interface AuthTokenResponse {
   accessToken: string;
   tokenType: string;
   expiresAtUtc: string;
+  refreshToken?: string;
+  refreshTokenExpiresAtUtc?: string;
   user: AuthUserDto;
 }
 

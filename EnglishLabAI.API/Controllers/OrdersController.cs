@@ -1,5 +1,6 @@
 using EnglishLabAI.Common;
 using EnglishLabAI.DTOs.Orders;
+using EnglishLabAI.DTOs.Vouchers;
 using EnglishLabAI.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -123,6 +124,30 @@ public class OrdersController : ControllerBase
         if (!result.Succeeded || result.Data is null)
         {
             return MapError("Không thể hủy đơn hàng", result);
+        }
+
+        return Ok(result.Data);
+    }
+
+    [HttpPost("{orderId:int}/voucher")]
+    [ProducesResponseType(typeof(OrderDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ApplyOrRemoveVoucher(
+        int orderId,
+        [FromBody] ApplyOrderVoucherRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _orderService.ApplyOrderVoucherAsync(
+            orderId,
+            User.GetRequiredUserId(),
+            request?.Code,
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            return MapError("Không thể áp dụng mã voucher cho đơn hàng", result);
         }
 
         return Ok(result.Data);

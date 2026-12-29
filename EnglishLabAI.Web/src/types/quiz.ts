@@ -1,3 +1,5 @@
+import type { AcademicEvaluationSummary } from "./evaluation";
+
 export type QuestionTopic = string;
 export type QuestionDifficulty = string;
 export type QuestionOptionKey = "A" | "B" | "C" | "D";
@@ -176,7 +178,13 @@ export interface AdminBulkAssignQuestionsResponse {
 // ADMIN QUIZZES
 // =========================================================================
 
-export type ExamAssessmentType = "Placement" | "Midterm" | "Final" | "Practice" | string;
+export type ExamAssessmentType =
+  | "Placement"
+  | "Progress"
+  | "Midterm"
+  | "Final"
+  | "Practice"
+  | string;
 export type ExamResultDisplayPolicy = "FullWithAI" | "ScoreAndAnswers" | "ScoreOnly" | string;
 export type ExamSessionState = "Draft" | "Upcoming" | "Open" | "Closed" | string;
 
@@ -184,6 +192,9 @@ export interface AdminQuizListItemResponse {
   quizId: number;
   courseId: number;
   courseTitle: string;
+  sectionId: number | null;
+  sectionTitle: string | null;
+  sourceSectionIds?: number[];
   lessonId: number | null;
   lessonTitle: string | null;
   title: string;
@@ -244,6 +255,8 @@ export interface AdminQuizDetailResponse extends AdminQuizListItemResponse {
 
 export interface AdminUpsertQuizRequest {
   courseId: number;
+  sectionId?: number | null;
+  sourceSectionIds?: number[];
   lessonId?: number | null;
   title: string;
   description?: string | null;
@@ -262,6 +275,8 @@ export interface AdminUpsertQuizRequest {
 
 export interface AdminAutoPickQuestionsRequest {
   courseId?: number | null;
+  sectionId?: number | null;
+  sectionIds?: number[] | null;
   vocabularyCount: number;
   grammarCount: number;
   readingCount: number;
@@ -274,6 +289,17 @@ export interface AdminCloneQuizRequest {
   closeAt?: string | null;
 }
 
+export interface AdminExamSessionAttemptItem {
+  attemptId: number;
+  attemptNumber: number;
+  score: number;
+  maxScore: number;
+  scorePercent: number;
+  isPassed: boolean;
+  startedAt: string;
+  submittedAt: string | null;
+}
+
 export interface AdminExamSessionParticipantItem {
   userId: number;
   studentName: string;
@@ -283,6 +309,7 @@ export interface AdminExamSessionParticipantItem {
   latestAttemptId: number;
   latestSubmittedAt: string | null;
   isPassed: boolean;
+  attempts?: AdminExamSessionAttemptItem[];
 }
 
 export interface AdminExamSessionNonParticipantItem {
@@ -358,6 +385,8 @@ export interface AdminSyncQuizQuestionsRequest {
 export interface StudentCourseQuizItemResponse {
   quizId: number;
   courseId: number;
+  sectionId?: number | null;
+  sectionTitle?: string | null;
   lessonId: number | null;
   lessonTitle: string | null;
   title: string;
@@ -413,6 +442,7 @@ export interface StartQuizAttemptResponse {
 
 export interface StudentQuizAttemptSummaryItemResponse {
   attemptId: number;
+  attemptNumber?: number;
   startedAt: string;
   submittedAt: string | null;
   score: number;
@@ -607,6 +637,9 @@ export interface StudentExamHubSummaryResponse {
 export interface StudentExamSessionItemResponse {
   quizId: number;
   courseId: number;
+  sectionId?: number | null;
+  sectionTitle?: string | null;
+  sourceSectionIds?: number[];
   lessonId: number | null;
   lessonTitle: string | null;
   title: string;
@@ -647,6 +680,7 @@ export interface StudentCourseExamHubResponse {
   officialSessions: StudentExamSessionItemResponse[];
   practiceQuizzes: StudentExamSessionItemResponse[];
   topicAvailability: StudentExamTopicAvailabilityResponse;
+  evaluation?: AcademicEvaluationSummary | null;
 }
 
 export interface StudentCourseAttemptHistoryItemResponse {

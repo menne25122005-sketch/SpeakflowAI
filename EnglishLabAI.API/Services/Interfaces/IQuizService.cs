@@ -10,6 +10,7 @@ public interface IQuizService
 
     Task<AdminExamSessionsListResponse> GetQuizzesForAdminAsync(
         int? courseId,
+        int? sectionId,
         int? lessonId,
         string? status,
         string? assessmentType,
@@ -125,5 +126,6 @@ public interface IQuizService
         int attemptId,
         int userId,
         bool isAdmin,
+        bool forceRegenerate = false,
         CancellationToken cancellationToken = default);
 }

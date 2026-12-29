@@ -38,24 +38,31 @@ export const authService = {
   async register(payload: RegisterRequest): Promise<AuthTokenResponse> {
     const response = await apiClient.post<AuthTokenResponse>(`${AUTH_BASE}/register`, payload, {
       skipAuthHeader: true,
+      skipAuthRefresh: true,
     });
-    tokenStorage.setAccessToken(response.accessToken, response.expiresAtUtc);
+    tokenStorage.setTokens(response);
     return response;
   },
 
   async login(payload: LoginRequest): Promise<AuthTokenResponse> {
     const response = await apiClient.post<AuthTokenResponse>(`${AUTH_BASE}/login`, payload, {
       skipAuthHeader: true,
+      skipAuthRefresh: true,
     });
-    tokenStorage.setAccessToken(response.accessToken, response.expiresAtUtc);
+    tokenStorage.setTokens(response);
     return response;
   },
 
   async logout(): Promise<MessageResponse> {
+    const refreshToken = tokenStorage.getRefreshToken();
     try {
-      return await apiClient.post<MessageResponse>(`${AUTH_BASE}/logout`);
+      return await apiClient.post<MessageResponse>(
+        `${AUTH_BASE}/logout`,
+        { refreshToken },
+        { skipAuthRefresh: true, suppressUnauthorizedEvent: true },
+      );
     } finally {
-      tokenStorage.clearAccessToken();
+      tokenStorage.clearAllTokens();
     }
   },
 

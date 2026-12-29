@@ -34,6 +34,12 @@ public interface IOrderService
         CancelOrderRequest? request,
         CancellationToken cancellationToken = default);
 
+    Task<QuizServiceResult<OrderDetailResponse>> ApplyOrderVoucherAsync(
+        int orderId,
+        int userId,
+        string? voucherCode,
+        CancellationToken cancellationToken = default);
+
     Task<AdminOrderListResponse> GetOrdersForAdminAsync(
         string? status,
         string? search,

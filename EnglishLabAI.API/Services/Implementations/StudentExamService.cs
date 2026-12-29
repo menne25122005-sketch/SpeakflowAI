@@ -13,17 +13,20 @@ public class StudentExamService : IStudentExamService
     private readonly ApplicationDbContext _dbContext;
     private readonly IExamSessionConfigService _examSessionConfigService;
     private readonly IGeminiAIService _geminiAIService;
+    private readonly IAcademicEvaluationService _academicEvaluationService;
     private readonly ILogger<StudentExamService> _logger;
 
     public StudentExamService(
         ApplicationDbContext dbContext,
         IExamSessionConfigService examSessionConfigService,
         IGeminiAIService geminiAIService,
+        IAcademicEvaluationService academicEvaluationService,
         ILogger<StudentExamService> logger)
     {
         _dbContext = dbContext;
         _examSessionConfigService = examSessionConfigService;
         _geminiAIService = geminiAIService;
+        _academicEvaluationService = academicEvaluationService;
         _logger = logger;
     }
 
@@ -171,10 +174,16 @@ public class StudentExamService : IStudentExamService
         var publishedQuizzes = await _dbContext.Quizzes
             .AsNoTracking()
             .Include(q => q.Lesson)
+                .ThenInclude(l => l!.Section)
             .Include(q => q.QuizQuestions)
             .Where(q => q.CourseId == courseId && q.Status == "Published")
             .OrderBy(q => q.QuizId)
             .ToListAsync(cancellationToken);
+
+        var courseSectionTitleMap = await _dbContext.CourseSections
+            .AsNoTracking()
+            .Where(s => s.CourseId == courseId)
+            .ToDictionaryAsync(s => s.SectionId, s => s.Title, cancellationToken);
 
         var quizIds = publishedQuizzes.Select(q => q.QuizId).ToList();
         var configs = await _examSessionConfigService.GetManyAsync(
@@ -204,7 +213,8 @@ public class StudentExamService : IStudentExamService
                 : ExamSessionConfig.CreateDefault(q.IsRequiredForCertificate, q.ShowAnswersAfterSubmit);
 
             var isPractice = string.Equals(cfg.AssessmentType, ExamAssessmentTypes.Practice, StringComparison.OrdinalIgnoreCase);
-            var effectiveMaxAttempts = isPractice ? 0 : cfg.MaxAttempts;
+            // Tôn trọng đúng cấu hình MaxAttempts của Admin cho mọi loại bài (0 = Không giới hạn, > 0 = Giới hạn N lượt)
+            var effectiveMaxAttempts = Math.Max(0, cfg.MaxAttempts);
             var state = _examSessionConfigService.ComputeSessionState(q.Status, cfg, utcNow);
 
             var qAttempts = attemptsByQuiz.GetValueOrDefault(q.QuizId) ?? [];
@@ -223,10 +233,22 @@ public class StudentExamService : IStudentExamService
                 isAdmin,
                 utcNow);
 
+            var resolvedSectionId = cfg.SectionId ?? q.Lesson?.SectionId;
+            string? resolvedSectionTitle = q.Lesson?.Section?.Title;
+            if (resolvedSectionId.HasValue &&
+                string.IsNullOrWhiteSpace(resolvedSectionTitle) &&
+                courseSectionTitleMap.TryGetValue(resolvedSectionId.Value, out var secTitle))
+            {
+                resolvedSectionTitle = secTitle;
+            }
+
             var item = new StudentExamSessionItemResponse
             {
                 QuizId = q.QuizId,
                 CourseId = q.CourseId,
+                SectionId = resolvedSectionId,
+                SectionTitle = resolvedSectionTitle,
+                SourceSectionIds = cfg.SourceSectionIds?.ToList() ?? [],
                 LessonId = q.LessonId,
                 LessonTitle = q.Lesson?.Title,
                 Title = q.Title,
@@ -311,6 +333,11 @@ public class StudentExamService : IStudentExamService
             UnresolvedWrongQuestionCount = unresolvedWrongIds.Count
         };
 
+        var evaluation = await _academicEvaluationService.EvaluateSingleAsync(
+            userId,
+            courseId,
+            cancellationToken);
+
         return QuizServiceResult<StudentCourseExamHubResponse>.Ok(new StudentCourseExamHubResponse
         {
             CourseId = course.CourseId,
@@ -320,7 +347,8 @@ public class StudentExamService : IStudentExamService
             Summary = summary,
             OfficialSessions = officialSessions,
             PracticeQuizzes = practiceQuizzes,
-            TopicAvailability = topicAvailability
+            TopicAvailability = topicAvailability,
+            Evaluation = evaluation
         });
     }
 
@@ -558,8 +586,15 @@ public class StudentExamService : IStudentExamService
 
         var requestedIds = distinctAnswers.Select(a => a.QuestionId).ToList();
 
+        var courseMeta = await _dbContext.Courses
+            .AsNoTracking()
+            .Where(c => c.CourseId == courseId)
+            .Select(c => new { c.Title, c.Level })
+            .FirstOrDefaultAsync(cancellationToken);
+
         // Xác minh toàn bộ QuestionId đều thuộc courseId và có trạng thái Active/Approved (BR-08, BR-10, NFR-02)
         var validQuestions = await QueryApprovedQuestionsForCourse(courseId)
+            .Include(q => q.SourceLesson)
             .Where(q => requestedIds.Contains(q.QuestionId))
             .ToListAsync(cancellationToken);
 
@@ -604,6 +639,11 @@ public class StudentExamService : IStudentExamService
                 wrongForAi.Add(new WrongAnswerForAIInput
                 {
                     QuestionId = q.QuestionId,
+                    Topic = q.Topic,
+                    CourseTitle = courseMeta?.Title,
+                    CourseLevel = courseMeta?.Level,
+                    LessonTitle = q.SourceLesson?.Title,
+                    LessonObjectives = q.SourceLesson?.Objectives,
                     QuestionContent = q.Content,
                     Options = options,
                     SelectedAnswer = normalizedSelected,
@@ -703,8 +743,15 @@ public class StudentExamService : IStudentExamService
             .Take(20)
             .ToList();
 
+        var courseMeta = await _dbContext.Courses
+            .AsNoTracking()
+            .Where(c => c.CourseId == courseId)
+            .Select(c => new { c.Title, c.Level })
+            .FirstOrDefaultAsync(cancellationToken);
+
         var ids = distinctItems.Select(x => x.QuestionId).ToList();
         var validQuestions = await QueryApprovedQuestionsForCourse(courseId)
+            .Include(q => q.SourceLesson)
             .Where(q => ids.Contains(q.QuestionId))
             .ToListAsync(cancellationToken);
 
@@ -717,6 +764,10 @@ public class StudentExamService : IStudentExamService
             aiInputs.Add(new WrongAnswerForAIInput
             {
                 QuestionId = q.QuestionId,
+                Topic = q.Topic,
+                CourseTitle = courseMeta?.Title,
+                CourseLevel = courseMeta?.Level,
+                LessonTitle = q.SourceLesson?.Title,
                 QuestionContent = q.Content,
                 Options = QuestionOptionsHelper.ParseOptions(q.OptionsJson),
                 SelectedAnswer = QuestionOptionsHelper.NormalizeAnswerKey(item.SelectedAnswer),

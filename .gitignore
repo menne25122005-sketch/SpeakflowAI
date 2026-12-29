@@ -394,6 +394,7 @@ yarn-error.log*
 !.env.example
 *.pem
 *.key
+**/App_Data/refresh-tokens.json
 
 # Uploaded local media files (tránh đẩy video MP4 dung lượng lớn / file test lên Git)
 **/wwwroot/uploads/**

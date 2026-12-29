@@ -291,6 +291,7 @@ public sealed class MailKitEmailService : IEmailService
                 ["StudentName"] = data.StudentName,
                 ["CourseTitle"] = data.CourseTitle,
                 ["CertificateTitle"] = string.IsNullOrWhiteSpace(data.CertificateTitle) ? data.CourseTitle : data.CertificateTitle,
+                ["CertificateNumber"] = string.IsNullOrWhiteSpace(data.CertificateNumber) ? "—" : data.CertificateNumber,
                 ["CertificateCode"] = data.CertificateCode,
                 ["IssuedAt"] = issuedVn,
                 ["VerifyUrl"] = verifyUrl,
@@ -480,6 +481,79 @@ public sealed class MailKitEmailService : IEmailService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Bỏ qua lỗi khi gửi email phản hồi phiếu hỗ trợ cho {Email}.", data.StudentEmail);
+            return new EmailSendResult(Succeeded: false, ErrorMessage: ex.Message);
+        }
+    }
+
+    public async Task<EmailSendResult> SendRefundDecisionEmailAsync(
+        RefundDecisionEmailData data,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (!_settings.Enabled)
+            {
+                return new EmailSendResult(Succeeded: false, ErrorMessage: "Hệ thống gửi email tự động đang tắt.");
+            }
+
+            var baseUrl = GetFrontendBaseUrl();
+            var orderUrl = $"{baseUrl}/orders/{data.OrderId}";
+            var safeBrand = WebUtility.HtmlEncode(PlatformName);
+            var safeStudent = string.IsNullOrWhiteSpace(data.StudentName)
+                ? "Học viên"
+                : WebUtility.HtmlEncode(data.StudentName.Trim());
+            var safeOrderCode = WebUtility.HtmlEncode(data.OrderCode);
+            var safeCourse = WebUtility.HtmlEncode(data.CourseTitle);
+            var safeNote = WebUtility.HtmlEncode(data.AdminNote.Trim())
+                .Replace("\r\n", "<br />")
+                .Replace("\n", "<br />");
+            var amountText = string.Format(CultureInfo.GetCultureInfo("vi-VN"), "{0:N0} ₫", data.RefundAmount);
+            var statusLabel = data.IsApproved ? "Đã duyệt hoàn tiền" : "Từ chối yêu cầu hoàn tiền";
+            var headerBg = data.IsApproved ? "#10B981" : "#1D4ED8";
+            var refLine = !string.IsNullOrWhiteSpace(data.TransferReference)
+                ? $"<p style=\"margin:0 0 12px;font-size:13px;color:#334155;\">Mã tham chiếu chuyển hoàn: <strong>{WebUtility.HtmlEncode(data.TransferReference.Trim())}</strong></p>"
+                : string.Empty;
+
+            var htmlBody = $"""
+                <!DOCTYPE html>
+                <html lang="vi">
+                <head><meta charset="UTF-8" /></head>
+                <body style="margin:0;padding:24px;background-color:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0F172A;">
+                  <div style="max-width:580px;margin:0 auto;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;overflow:hidden;">
+                    <div style="padding:20px 24px;background-color:{headerBg};color:#FFFFFF;">
+                      <div style="font-size:18px;font-weight:700;">{safeBrand}</div>
+                      <div style="font-size:12px;opacity:0.95;margin-top:4px;">{statusLabel} · Đơn hàng {safeOrderCode}</div>
+                    </div>
+                    <div style="padding:24px;">
+                      <p style="margin:0 0 12px;font-size:14px;">Xin chào <strong>{safeStudent}</strong>,</p>
+                      <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#334155;">
+                        Yêu cầu hoàn tiền cho đơn hàng <strong>{safeOrderCode}</strong> — khóa học <strong>{safeCourse}</strong> (số tiền hoàn: <strong>{amountText}</strong>) đã có kết quả: <strong>{statusLabel}</strong>.
+                      </p>
+                      {refLine}
+                      <div style="margin:0 0 20px;padding:14px 16px;background-color:#F8FAFC;border:1px solid #E2E8F0;border-left:4px solid {headerBg};border-radius:6px;font-size:14px;line-height:1.6;">
+                        {safeNote}
+                      </div>
+                      <a href="{orderUrl}" style="display:inline-block;padding:10px 20px;background-color:#1D4ED8;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;border-radius:6px;">
+                        Xem chi tiết đơn hàng
+                      </a>
+                    </div>
+                  </div>
+                </body>
+                </html>
+                """;
+
+            var subject = $"[{PlatformName}] {statusLabel} cho đơn hàng {data.OrderCode}";
+            return await SendWithResolvedSmtpFailSafeAsync(
+                data.StudentEmail,
+                data.StudentName,
+                subject,
+                htmlBody,
+                data.IsApproved ? "REFUND_APPROVED" : "REFUND_REJECTED",
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Bỏ qua lỗi khi gửi email kết quả hoàn tiền cho {Email}.", data.StudentEmail);
             return new EmailSendResult(Succeeded: false, ErrorMessage: ex.Message);
         }
     }

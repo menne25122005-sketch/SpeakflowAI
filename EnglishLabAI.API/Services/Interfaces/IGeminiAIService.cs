@@ -72,6 +72,11 @@ public class GeminiGenerateQuestionsResult
 public class WrongAnswerForAIInput
 {
     public int QuestionId { get; set; }
+    public string? Topic { get; set; }
+    public string? CourseTitle { get; set; }
+    public string? CourseLevel { get; set; }
+    public string? LessonTitle { get; set; }
+    public string? LessonObjectives { get; set; }
     public string QuestionContent { get; set; } = string.Empty;
     public Dictionary<string, string> Options { get; set; } = new();
     public string? SelectedAnswer { get; set; }

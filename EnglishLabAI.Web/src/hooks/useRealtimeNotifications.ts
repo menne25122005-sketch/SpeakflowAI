@@ -8,7 +8,7 @@ import {
   LogLevel,
 } from "@microsoft/signalr";
 import { useAuth } from "@/hooks/useAuth";
-import { tokenStorage } from "@/services";
+import { ensureFreshAccessToken, tokenStorage } from "@/services";
 import type { RealtimeNotificationPayload } from "@/types";
 
 export const ADMIN_NOTIFICATION_RECEIVED_EVENT = "admin:notification-received";
@@ -75,7 +75,8 @@ export function useRealtimeNotifications(options?: UseRealtimeNotificationsOptio
 
     connection = new HubConnectionBuilder()
       .withUrl(hubUrl, {
-        accessTokenFactory: () => tokenStorage.getAccessToken() ?? "",
+        accessTokenFactory: async () =>
+          (await ensureFreshAccessToken()) ?? tokenStorage.getAccessToken() ?? "",
         withCredentials: true,
       })
       .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])

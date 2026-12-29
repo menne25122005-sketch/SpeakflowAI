@@ -2,6 +2,7 @@ export interface CreateOrderRequest {
   courseId: number;
   paymentMethod?: string | null;
   note?: string | null;
+  voucherCode?: string | null;
 }
 
 export interface SimulatePaymentRequest {
@@ -45,13 +46,18 @@ export interface OrderListItemResponse {
   courseThumbnailUrl: string | null;
   courseLevel: string;
   totalAmount: number;
-  status: "Pending" | "Paid" | "Failed" | "Cancelled" | string;
+  originalAmount?: number;
+  voucherCode?: string | null;
+  discountAmount?: number;
+  status: "Pending" | "Paid" | "Failed" | "Cancelled" | "Refunded" | string;
   paymentMethod: string;
   note: string | null;
   createdAt: string;
   expiresAt: string;
   paidAt: string | null;
   isEnrolled: boolean;
+  refundStatus?: string | null;
+  refundId?: string | null;
 }
 
 export interface MyOrderListResponse {
@@ -60,6 +66,7 @@ export interface MyOrderListResponse {
   pendingCount: number;
   failedCount: number;
   cancelledCount: number;
+  refundedCount?: number;
   totalSpent: number;
   orders: OrderListItemResponse[];
 }
@@ -82,6 +89,9 @@ export interface AdminOrderListItemResponse {
   courseId: number;
   courseTitle: string;
   totalAmount: number;
+  originalAmount?: number;
+  voucherCode?: string | null;
+  discountAmount?: number;
   status: "Pending" | "Paid" | "Failed" | "Cancelled" | string;
   paymentMethod: string;
   note: string | null;
@@ -95,6 +105,7 @@ export interface AdminOrderListResponse {
   pendingOrders: number;
   paidOrders: number;
   failedOrders: number;
+  refundedOrders?: number;
   totalPaidRevenue: number;
   orders: AdminOrderListItemResponse[];
 }

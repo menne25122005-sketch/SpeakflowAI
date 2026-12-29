@@ -23,6 +23,7 @@ import type {
   AdminUpsertLessonRequest,
   AdminUpsertSectionRequest,
   CourseCatalogResponse,
+  CourseGradeFilter,
   CourseProgressFilter,
   EnrollmentStatus,
   PublicCourseCatalogQuery,
@@ -272,6 +273,7 @@ export const courseService = {
     params?: {
       status?: EnrollmentStatus | "";
       progressFilter?: CourseProgressFilter | "";
+      gradeFilter?: CourseGradeFilter | "";
       search?: string;
       page?: number;
       pageSize?: number;
@@ -280,6 +282,7 @@ export const courseService = {
     const query = buildQueryString({
       status: params?.status || undefined,
       progressFilter: params?.progressFilter || undefined,
+      gradeFilter: params?.gradeFilter || undefined,
       search: params?.search?.trim() || undefined,
       page: params?.page ?? 1,
       pageSize: params?.pageSize ?? 15,

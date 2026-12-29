@@ -176,3 +176,23 @@ export function getCertificateVerifyUrl(certificateCode: string): string {
   }
   return path;
 }
+
+/**
+ * Định dạng tên Chương học mà không lặp tiền tố "Chương X:" nếu tiêu đề đã có sẵn.
+ */
+export function formatSectionTitle(sortOrder: number | null | undefined, title: string): string {
+  const trimmed = (title ?? "").trim();
+  if (!trimmed) return sortOrder ? `Chương ${sortOrder}` : "";
+  if (/^chương\s+\d+/i.test(trimmed)) return trimmed;
+  return sortOrder ? `Chương ${sortOrder}: ${trimmed}` : trimmed;
+}
+
+/**
+ * Định dạng tên Bài học mà không lặp tiền tố "Bài X:" nếu tiêu đề đã có sẵn.
+ */
+export function formatLessonTitle(sortOrder: number | null | undefined, title: string): string {
+  const trimmed = (title ?? "").trim();
+  if (!trimmed) return sortOrder ? `Bài ${sortOrder}` : "";
+  if (/^bài\s+\d+/i.test(trimmed)) return trimmed;
+  return sortOrder ? `Bài ${sortOrder}: ${trimmed}` : trimmed;
+}

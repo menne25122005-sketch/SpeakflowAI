@@ -33,6 +33,7 @@ public interface ICertificateService
         CancellationToken cancellationToken = default);
 
     Task<AdminCertificateListResponse> GetCertificatesForAdminAsync(
+        int? programDetailId,
         int? courseId,
         string? status,
         DateTime? fromDate,

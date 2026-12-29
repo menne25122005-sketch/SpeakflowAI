@@ -73,10 +73,10 @@ export default function AdminAuditLogsPage() {
           <AdminButton
             type="button"
             variant="secondary"
-            size="md"
+            size="sm"
             disabled={loading}
             onClick={() => void loadLogs()}
-            className="w-full sm:w-auto"
+            className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
           >
             Làm mới
           </AdminButton>

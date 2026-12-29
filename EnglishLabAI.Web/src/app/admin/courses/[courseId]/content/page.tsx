@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import {
   AdminBadge,
@@ -11,8 +11,11 @@ import {
   AdminConfirmDialog,
   AdminCourseStudentsTab,
   AdminEmptyState,
+  AdminExamSessionModal,
   AdminInput,
+  AdminLessonQuestionPickerModal,
   AdminModal,
+  AdminRowActionMenu,
   AdminSelect,
   AdminTableSkeleton,
   IconAlertTriangle,
@@ -22,17 +25,21 @@ import {
   IconPlus,
   useAdminToast,
   type AdminBadgeVariant,
+  type PickerLessonOption,
 } from "@/components/admin";
+import { getAssessmentTypeMeta, getSessionStateMeta } from "@/lib/examSession";
 import {
+  formatDateTime,
   formatDuration,
   formatFileSize,
   getCourseStatusLabel,
   parseApiError,
   readVideoDurationSeconds,
 } from "@/lib/format";
-import { courseService } from "@/services";
+import { courseService, quizService } from "@/services";
 import type {
   AdminCourseContentResponse,
+  AdminQuizListItemResponse,
   CourseStatus,
   ResourceType,
   VideoSourceType,
@@ -79,7 +86,15 @@ type ConfirmDialogState =
   | { type: "deleteSection"; sectionId: number; title: string }
   | { type: "deleteLesson"; lessonId: number; title: string }
   | { type: "deleteResource"; resourceId: number; fileName: string }
+  | { type: "deleteExamSession"; quizId: number; title: string }
   | null;
+
+interface ExamModalTriggerState {
+  open: boolean;
+  quizId: number | null;
+  initialTab: "config" | "questions";
+  defaultSectionId: number | null;
+}
 
 function getCourseStatusVariant(status: string): AdminBadgeVariant {
   if (status === "Published") return "emerald";
@@ -111,7 +126,19 @@ function AdminCourseContentPageInner() {
   );
 
   const [content, setContent] = useState<AdminCourseContentResponse | null>(null);
+  const [courseExams, setCourseExams] = useState<AdminQuizListItemResponse[]>([]);
   const [loading, setLoading] = useState(true);
+  const [busyExamId, setBusyExamId] = useState<number | null>(null);
+  const [examModal, setExamModal] = useState<ExamModalTriggerState>({
+    open: false,
+    quizId: null,
+    initialTab: "config",
+    defaultSectionId: null,
+  });
+  const [questionPicker, setQuestionPicker] = useState<{
+    open: boolean;
+    lessonId: number | null;
+  }>({ open: false, lessonId: null });
   const [feedback, setFeedback] = useState<{
     variant: "success" | "error" | "info";
     message: string;
@@ -126,12 +153,28 @@ function AdminCourseContentPageInner() {
   const [saving, setSaving] = useState(false);
   const [cloning, setCloning] = useState(false);
 
+  const loadCourseExams = useCallback(async () => {
+    if (!courseId || Number.isNaN(courseId)) return;
+    try {
+      const res = await quizService.getAdminQuizzes({ courseId });
+      setCourseExams(res.items);
+    } catch {
+      // Không chặn trang nội dung bài học nếu tải phụ danh sách đợt thi gặp lỗi
+    }
+  }, [courseId]);
+
   const loadContent = useCallback(async () => {
     if (!courseId || Number.isNaN(courseId)) return;
     setLoading(true);
     try {
-      const data = await courseService.getCourseContent(courseId);
+      const [data, examsRes] = await Promise.all([
+        courseService.getCourseContent(courseId),
+        quizService.getAdminQuizzes({ courseId }).catch(() => null),
+      ]);
       setContent(data);
+      if (examsRes) {
+        setCourseExams(examsRes.items);
+      }
     } catch (err) {
       const parsed = parseApiError(err, "Không thể tải nội dung chương trình học.");
       setFeedback({ variant: "error", message: parsed.message, details: parsed.details });
@@ -441,6 +484,91 @@ function AdminCourseContentPageInner() {
     }
   }
 
+  // ==================== EXAM SESSION ACTIONS ====================
+
+  function openCreateExamForSection(sectionId: number | null) {
+    setExamModal({
+      open: true,
+      quizId: null,
+      initialTab: "config",
+      defaultSectionId: sectionId,
+    });
+  }
+
+  function openEditExam(quizId: number, tab: "config" | "questions" = "config") {
+    setExamModal({
+      open: true,
+      quizId,
+      initialTab: tab,
+      defaultSectionId: null,
+    });
+  }
+
+  async function handleQuickToggleExamStatus(item: AdminQuizListItemResponse) {
+    const nextStatus = item.status === "Published" ? "Archived" : "Published";
+    setBusyExamId(item.quizId);
+    try {
+      await quizService.changeAdminQuizStatus(item.quizId, nextStatus);
+      toast.success(
+        nextStatus === "Published"
+          ? `Đã xuất bản đợt đánh giá "${item.title}".`
+          : `Đã đóng (lưu trữ) đợt đánh giá "${item.title}".`,
+      );
+      await loadCourseExams();
+    } catch (err) {
+      toast.error(parseApiError(err, "Không thể thay đổi trạng thái đợt đánh giá.").message);
+    } finally {
+      setBusyExamId(null);
+    }
+  }
+
+  async function handleCloneExamSession(quizId: number) {
+    setBusyExamId(quizId);
+    try {
+      const cloned = await quizService.cloneAdminQuiz(quizId);
+      toast.success(`Đã nhân bản thành "${cloned.title}" (Bản nháp).`);
+      await loadCourseExams();
+    } catch (err) {
+      toast.error(parseApiError(err, "Không thể nhân bản đợt đánh giá.").message);
+    } finally {
+      setBusyExamId(null);
+    }
+  }
+
+  async function executeDeleteExamSession(quizId: number, title: string) {
+    setSaving(true);
+    setBusyExamId(quizId);
+    try {
+      await quizService.deleteAdminQuiz(quizId);
+      setConfirmState(null);
+      toast.success(`Đã xóa đợt đánh giá "${title}".`);
+      await loadCourseExams();
+    } catch (err) {
+      toast.error(parseApiError(err, "Không thể xóa đợt đánh giá.").message);
+    } finally {
+      setSaving(false);
+      setBusyExamId(null);
+    }
+  }
+
+  const { examsBySectionId, courseLevelExams } = useMemo(() => {
+    const sectionIds = new Set((content?.sections ?? []).map((s) => s.sectionId));
+    const grouped = new Map<number, AdminQuizListItemResponse[]>();
+    const courseWide: AdminQuizListItemResponse[] = [];
+
+    for (const exam of courseExams) {
+      if (exam.sectionId && sectionIds.has(exam.sectionId)) {
+        const list = grouped.get(exam.sectionId) ?? [];
+        list.push(exam);
+        grouped.set(exam.sectionId, list);
+      } else {
+        courseWide.push(exam);
+      }
+    }
+
+    return { examsBySectionId: grouped, courseLevelExams: courseWide };
+  }, [content?.sections, courseExams]);
+
   async function handleConfirmDialogAction() {
     if (!confirmState) return;
     if (confirmState.type === "clone") {
@@ -451,7 +579,178 @@ function AdminCourseContentPageInner() {
       await executeDeleteLesson(confirmState.lessonId, confirmState.title);
     } else if (confirmState.type === "deleteResource") {
       await executeDeleteResource(confirmState.resourceId, confirmState.fileName);
+    } else if (confirmState.type === "deleteExamSession") {
+      await executeDeleteExamSession(confirmState.quizId, confirmState.title);
     }
+  }
+
+  function renderExamSessionRow(item: AdminQuizListItemResponse) {
+    const typeMeta = getAssessmentTypeMeta(item.assessmentType);
+    const stateMeta = getSessionStateMeta(item.sessionState);
+    const isBusy = busyExamId === item.quizId;
+
+    return (
+      <div
+        key={item.quizId}
+        className="flex flex-col gap-3 px-5 py-3.5 transition-colors hover:bg-blue-50/35 lg:flex-row lg:items-center lg:justify-between"
+      >
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <AdminBadge variant={typeMeta.variant}>{typeMeta.label}</AdminBadge>
+            <AdminBadge variant={stateMeta.variant} dot>
+              {stateMeta.label}
+            </AdminBadge>
+            {item.isRequiredForCertificate && (
+              <AdminBadge variant="amber">Bắt buộc chứng chỉ</AdminBadge>
+            )}
+            {!item.sectionId && (item.sourceSectionIds?.length ?? 0) > 0 && (
+              <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                Tổng hợp {item.sourceSectionIds!.length} chương
+              </span>
+            )}
+            {item.lessonTitle && (
+              <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                Bài: {item.lessonTitle}
+              </span>
+            )}
+          </div>
+
+          <Link
+            href={`/admin/quizzes/${item.quizId}/results`}
+            className="font-heading block text-sm font-semibold text-slate-900 transition-colors hover:text-blue-700"
+          >
+            {item.title}
+          </Link>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 tabular-nums">
+            <span>
+              <strong className="text-slate-900">{item.questionCount}</strong> câu hỏi
+            </span>
+            <span className="text-slate-300">·</span>
+            <span>
+              {item.durationMinutes ? `${item.durationMinutes} phút` : "Không giới hạn thời gian"}
+            </span>
+            <span className="text-slate-300">·</span>
+            <span>Đạt ≥ {item.passScore}%</span>
+            <span className="text-slate-300">·</span>
+            <span>
+              {item.maxAttempts > 0 ? `Tối đa ${item.maxAttempts} lượt` : "Không giới hạn lượt"}
+            </span>
+            <span className="text-slate-300">·</span>
+            <span>
+              <strong className="text-slate-900">{item.participatedStudentCount}</strong> thí sinh (
+              {item.attemptCount} lượt)
+              {item.participatedStudentCount > 0 ? ` · Đạt ${item.passRatePercent}%` : ""}
+            </span>
+          </div>
+
+          {(item.openAt || item.closeAt) && (
+            <p className="text-[11px] text-slate-500 tabular-nums">
+              Lịch mở: {item.openAt ? formatDateTime(item.openAt) : "Mở ngay"} · Đóng:{" "}
+              {item.closeAt ? formatDateTime(item.closeAt) : "Không giới hạn"}
+            </p>
+          )}
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <Link
+            href={`/admin/quizzes/${item.quizId}/results`}
+            className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white/85 px-2.5 text-xs font-semibold text-slate-700 transition hover:border-blue-700/50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:h-8"
+          >
+            Kết quả
+          </Link>
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => openEditExam(item.quizId, "questions")}
+            className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white/85 px-2.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:h-8"
+          >
+            Soạn đề
+          </button>
+
+          <AdminRowActionMenu
+            ariaLabel={`Thao tác đợt đánh giá ${item.title}`}
+            disabled={isBusy}
+            widthClass="w-52"
+          >
+            {(close) => (
+              <div className="py-1 text-xs">
+                <Link
+                  href={`/admin/quizzes/${item.quizId}/results`}
+                  onClick={close}
+                  className="block w-full px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  Xem kết quả &amp; Thí sinh
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    openEditExam(item.quizId, "config");
+                  }}
+                  className="block w-full px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  Sửa quy chế đợt thi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    openEditExam(item.quizId, "questions");
+                  }}
+                  className="block w-full px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  Dựng đề &amp; Bốc câu hỏi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    void handleCloneExamSession(item.quizId);
+                  }}
+                  className="block w-full px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  Nhân bản sang đợt mới
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    void handleQuickToggleExamStatus(item);
+                  }}
+                  className="block w-full px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  {item.status === "Published"
+                    ? "Đóng đợt nhanh (Lưu trữ)"
+                    : "Mở xuất bản đợt thi"}
+                </button>
+                <div className="my-1 border-t border-slate-200/80" />
+                <button
+                  type="button"
+                  disabled={item.attemptCount > 0}
+                  title={
+                    item.attemptCount > 0
+                      ? "Đợt đã có thí sinh nộp bài nên không thể xóa cứng"
+                      : "Xóa vĩnh viễn đợt đánh giá"
+                  }
+                  onClick={() => {
+                    close();
+                    setConfirmState({
+                      type: "deleteExamSession",
+                      quizId: item.quizId,
+                      title: item.title,
+                    });
+                  }}
+                  className="block w-full px-3 py-2 text-left font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  Xóa đợt đánh giá
+                </button>
+              </div>
+            )}
+          </AdminRowActionMenu>
+        </div>
+      </div>
+    );
   }
 
   if (loading && !content) {
@@ -476,6 +775,19 @@ function AdminCourseContentPageInner() {
   const completedCount = content.completedCount ?? 0;
   const inProgressCount = content.inProgressCount ?? Math.max(0, enrolledCount - completedCount);
   const isEnrolledLocked = enrolledCount > 0;
+  const totalCourseQuestions = content.sections.reduce(
+    (sum, s) => sum + s.lessons.reduce((lSum, l) => lSum + (l.questionCount ?? 0), 0),
+    0,
+  );
+  const pickerLessonOptions: PickerLessonOption[] = content.sections.flatMap((s) =>
+    s.lessons.map((l) => ({
+      lessonId: l.lessonId,
+      lessonTitle: l.title,
+      sectionTitle: s.title,
+      sectionOrder: s.sortOrder,
+      lessonOrder: l.sortOrder,
+    })),
+  );
 
   return (
     <div className="space-y-6">
@@ -507,6 +819,16 @@ function AdminCourseContentPageInner() {
               <span>
                 Học viên đăng ký:{" "}
                 <strong className="text-slate-900 tabular-nums">{enrolledCount}</strong>
+              </span>
+              <span className="text-slate-300">·</span>
+              <span>
+                Câu hỏi đã gắn:{" "}
+                <strong className="text-amber-700 tabular-nums">{totalCourseQuestions}</strong>
+              </span>
+              <span className="text-slate-300">·</span>
+              <span>
+                Đợt thi &amp; đánh giá:{" "}
+                <strong className="text-blue-700 tabular-nums">{courseExams.length}</strong>
               </span>
               {isEnrolledLocked && (
                 <AdminBadge variant="amber">Khóa cấu trúc</AdminBadge>
@@ -628,6 +950,21 @@ function AdminCourseContentPageInner() {
 
           {activeTab === "curriculum" && (
             <div className="flex flex-wrap items-center gap-2">
+              {pickerLessonOptions.length > 0 && (
+                <AdminButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    setQuestionPicker({
+                      open: true,
+                      lessonId: pickerLessonOptions[0].lessonId,
+                    })
+                  }
+                >
+                  <span>Chọn câu hỏi từ kho ({totalCourseQuestions})</span>
+                </AdminButton>
+              )}
               {content.sections.length > 0 && (
                 <AdminButton
                   type="button"
@@ -742,16 +1079,18 @@ function AdminCourseContentPageInner() {
         />
       ) : (
         <div className="space-y-4">
-          {content.sections.map((section) => (
+          {content.sections.map((section) => {
+            const sectionExams = examsBySectionId.get(section.sectionId) ?? [];
+            return (
             <AdminCard key={section.sectionId} className="overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/90 px-5 py-3.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-lg bg-blue-700 px-2.5 py-0.5 text-xs font-bold text-white">
+                  <span className="rounded-md bg-blue-700 px-2.5 py-0.5 text-xs font-bold text-white">
                     Chương {section.sortOrder}
                   </span>
-                  <h2 className="text-sm font-bold text-slate-900">{section.title}</h2>
-                  <span className="text-xs text-slate-400">
-                    ({section.lessons.length} bài)
+                  <h2 className="font-heading text-sm font-bold text-slate-900">{section.title}</h2>
+                  <span className="text-xs text-slate-500 tabular-nums">
+                    ({section.lessons.length} bài · {sectionExams.length} đợt thi)
                   </span>
                   {!section.isActive && <AdminBadge variant="neutral">Đang ẩn</AdminBadge>}
                   {section.hasProgressRecords && (
@@ -774,6 +1113,15 @@ function AdminCourseContentPageInner() {
                   >
                     <IconPlus className="h-3.5 w-3.5 text-blue-700" />
                     <span>Bài học</span>
+                  </AdminButton>
+                  <AdminButton
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => openCreateExamForSection(section.sectionId)}
+                  >
+                    <IconPlus className="h-3.5 w-3.5 text-blue-700" />
+                    <span>Thi quá trình</span>
                   </AdminButton>
                   <AdminButton
                     type="button"
@@ -838,12 +1186,19 @@ function AdminCourseContentPageInner() {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <Link
-                            href={`/admin/questions?courseId=${content.courseId}&lessonId=${lesson.lessonId}`}
-                            className="inline-flex h-9 items-center rounded-md border border-slate-200 bg-white/85 px-2.5 text-xs font-semibold text-slate-800 transition-colors hover:border-blue-700/40 hover:text-blue-700 sm:h-7"
+                          <AdminButton
+                            type="button"
+                            variant="secondary"
+                            size="xs"
+                            onClick={() =>
+                              setQuestionPicker({
+                                open: true,
+                                lessonId: lesson.lessonId,
+                              })
+                            }
                           >
-                            Câu hỏi ({lesson.questionCount ?? 0})
-                          </Link>
+                            Chọn câu hỏi ({lesson.questionCount ?? 0})
+                          </AdminButton>
                           <Link
                             href={`/learn/${content.courseId}/${lesson.lessonId}`}
                             target="_blank"
@@ -966,8 +1321,79 @@ function AdminCourseContentPageInner() {
                   ))}
                 </div>
               )}
+
+              {/* Khu vực Thi quá trình & Đánh giá gắn trực tiếp trong Chương (phẳng, không lồng card) */}
+              <div className="border-t border-slate-200/80">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-blue-50/40 px-5 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-800">
+                      Thi quá trình &amp; Đánh giá chương
+                    </span>
+                    <span className="rounded bg-blue-100/80 px-1.5 py-0.5 text-[11px] font-bold text-blue-800 tabular-nums">
+                      {sectionExams.length}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openCreateExamForSection(section.sectionId)}
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-blue-200 bg-white/90 px-2.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                  >
+                    <IconPlus className="h-3.5 w-3.5" />
+                    <span>Thêm thi quá trình</span>
+                  </button>
+                </div>
+
+                {sectionExams.length === 0 ? (
+                  <div className="bg-white/30 px-5 py-3 text-xs text-slate-500">
+                    Chưa có bài thi quá trình nào gắn với chương này.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-200/70 bg-white/40">
+                    {sectionExams.map((exam) => renderExamSessionRow(exam))}
+                  </div>
+                )}
+              </div>
             </AdminCard>
-          ))}
+            );
+          })}
+
+          {/* Khối Thi cuối khóa & Đánh giá chung toàn khóa */}
+          <AdminCard className="overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/90 px-5 py-3.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-md bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                  Toàn khóa
+                </span>
+                <h2 className="font-heading text-sm font-bold text-slate-900">
+                  Thi cuối khóa &amp; Đánh giá toàn khóa
+                </h2>
+                <span className="text-xs text-slate-500 tabular-nums">
+                  ({courseLevelExams.length} đợt)
+                </span>
+              </div>
+
+              <AdminButton
+                type="button"
+                variant="secondary"
+                size="xs"
+                onClick={() => openCreateExamForSection(null)}
+              >
+                <IconPlus className="h-3.5 w-3.5 text-blue-700" />
+                <span>Thêm thi cuối khóa</span>
+              </AdminButton>
+            </div>
+
+            {courseLevelExams.length === 0 ? (
+              <div className="px-5 py-4 text-xs text-slate-500">
+                Chưa có đợt thi cuối khóa (hoặc đánh giá đầu vào) cho toàn khóa học. Bạn có thể bấm{" "}
+                <strong>Thêm thi cuối khóa</strong> để tổng hợp đề từ tất cả hoặc một số chương trong khóa.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-200/70 bg-white/40">
+                {courseLevelExams.map((exam) => renderExamSessionRow(exam))}
+              </div>
+            )}
+          </AdminCard>
         </div>
       )}
         </div>
@@ -1398,6 +1824,30 @@ function AdminCourseContentPageInner() {
         )}
       </AdminModal>
 
+      {/* ==================== MODAL: EXAM SESSION (PER SECTION / COURSE) ==================== */}
+      <AdminExamSessionModal
+        open={examModal.open}
+        onClose={() => setExamModal((prev) => ({ ...prev, open: false }))}
+        quizId={examModal.quizId}
+        initialTab={examModal.initialTab}
+        lockedCourseId={content.courseId}
+        lockedCourseTitle={content.courseTitle}
+        defaultSectionId={examModal.defaultSectionId}
+        preloadedSections={content.sections}
+        onSaved={loadCourseExams}
+      />
+
+      {/* ==================== POPUP CHỌN CÂU HỎI TỪ NGÂN HÀNG ==================== */}
+      <AdminLessonQuestionPickerModal
+        open={questionPicker.open}
+        courseId={content.courseId}
+        courseTitle={content.courseTitle}
+        lessons={pickerLessonOptions}
+        initialLessonId={questionPicker.lessonId}
+        onClose={() => setQuestionPicker((prev) => ({ ...prev, open: false }))}
+        onSaved={loadContent}
+      />
+
       {/* ==================== CONFIRMATION DIALOG ==================== */}
       <AdminConfirmDialog
         open={confirmState !== null}
@@ -1412,7 +1862,9 @@ function AdminCourseContentPageInner() {
                 ? `Xóa bài học "${confirmState.title}"?`
                 : confirmState?.type === "deleteResource"
                   ? `Xóa tài liệu "${confirmState.fileName}"?`
-                  : ""
+                  : confirmState?.type === "deleteExamSession"
+                    ? `Xóa đợt đánh giá "${confirmState.title}"?`
+                    : ""
         }
         description={
           confirmState?.type === "clone"
@@ -1421,7 +1873,9 @@ function AdminCourseContentPageInner() {
               ? "Toàn bộ bài học bên trong chương này cũng sẽ bị xóa khỏi khóa học."
               : confirmState?.type === "deleteLesson"
                 ? "Bài học và các tài liệu đính kèm bên trong sẽ bị xóa."
-                : "Tài liệu đính kèm này sẽ bị gỡ bỏ khỏi bài học."
+                : confirmState?.type === "deleteResource"
+                  ? "Tài liệu đính kèm này sẽ bị gỡ bỏ khỏi bài học."
+                  : "Bạn có chắc chắn muốn xóa vĩnh viễn đợt đánh giá này? Thao tác không thể hoàn tác."
         }
         confirmLabel={
           confirmState?.type === "clone"
@@ -1430,7 +1884,9 @@ function AdminCourseContentPageInner() {
               ? "Xóa chương"
               : confirmState?.type === "deleteLesson"
                 ? "Xóa bài học"
-                : "Xóa tài liệu"
+                : confirmState?.type === "deleteResource"
+                  ? "Xóa tài liệu"
+                  : "Xóa vĩnh viễn"
         }
         onCancel={() => {
           if (!saving && !cloning) setConfirmState(null);

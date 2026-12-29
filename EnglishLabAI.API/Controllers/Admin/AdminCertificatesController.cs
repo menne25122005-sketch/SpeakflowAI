@@ -21,6 +21,7 @@ public class AdminCertificatesController : ControllerBase
     [HttpGet]
     [ProducesResponseType(typeof(AdminCertificateListResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCertificates(
+        [FromQuery] int? programDetailId,
         [FromQuery] int? courseId,
         [FromQuery] string? status,
         [FromQuery] DateTime? fromDate,
@@ -31,6 +32,7 @@ public class AdminCertificatesController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         var result = await _certificateService.GetCertificatesForAdminAsync(
+            programDetailId,
             courseId,
             status,
             fromDate,

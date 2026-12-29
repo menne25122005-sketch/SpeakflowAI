@@ -1,5 +1,6 @@
 using EnglishLabAI.Data;
 using EnglishLabAI.DTOs.Courses;
+using EnglishLabAI.DTOs.Evaluation;
 using EnglishLabAI.DTOs.Notifications;
 using EnglishLabAI.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +29,8 @@ public sealed class AdminCourseEnrollmentService : IAdminCourseEnrollmentService
     private readonly ICourseAnnouncementStore _announcementStore;
     private readonly IAuditLogService _auditLogService;
     private readonly IRealtimeNotificationService _realtimeNotificationService;
+    private readonly IAcademicEvaluationService _academicEvaluationService;
+    private readonly ICourseGradingConfigStore _gradingConfigStore;
     private readonly ILogger<AdminCourseEnrollmentService> _logger;
 
     public AdminCourseEnrollmentService(
@@ -36,6 +39,8 @@ public sealed class AdminCourseEnrollmentService : IAdminCourseEnrollmentService
         ICourseAnnouncementStore announcementStore,
         IAuditLogService auditLogService,
         IRealtimeNotificationService realtimeNotificationService,
+        IAcademicEvaluationService academicEvaluationService,
+        ICourseGradingConfigStore gradingConfigStore,
         ILogger<AdminCourseEnrollmentService> logger)
     {
         _dbContext = dbContext;
@@ -43,6 +48,8 @@ public sealed class AdminCourseEnrollmentService : IAdminCourseEnrollmentService
         _announcementStore = announcementStore;
         _auditLogService = auditLogService;
         _realtimeNotificationService = realtimeNotificationService;
+        _academicEvaluationService = academicEvaluationService;
+        _gradingConfigStore = gradingConfigStore;
         _logger = logger;
     }
 
@@ -50,6 +57,7 @@ public sealed class AdminCourseEnrollmentService : IAdminCourseEnrollmentService
         int courseId,
         string? status,
         string? progressFilter,
+        string? gradeFilter,
         string? search,
         int page,
         int pageSize,
@@ -83,6 +91,21 @@ public sealed class AdminCourseEnrollmentService : IAdminCourseEnrollmentService
             ? Math.Round(activeItems.Average(x => x.ProgressPercent), 1, MidpointRounding.AwayFromZero)
             : 0m;
 
+        var graduatedCount = activeItems.Count(x => x.Evaluation?.IsGraduated == true);
+        var gradeACount = activeItems.Count(x => x.Evaluation?.IsGraduated == true && x.Evaluation.GradeLetter == "A");
+        var gradeBCount = activeItems.Count(x => x.Evaluation?.IsGraduated == true && x.Evaluation.GradeLetter == "B");
+        var gradeCCount = activeItems.Count(x => x.Evaluation?.IsGraduated == true && x.Evaluation.GradeLetter == "C");
+        var gradeDCount = activeItems.Count(x => x.Evaluation?.IsGraduated == true && x.Evaluation.GradeLetter == "D");
+        var notPassedCount = activeItems.Count(x => x.Evaluation is not null && !x.Evaluation.IsGraduated);
+        var activeEvaluated = activeItems.Where(x => x.Evaluation is not null).ToList();
+        var averageFinalScore = activeEvaluated.Count > 0
+            ? Math.Round(activeEvaluated.Average(x => x.Evaluation!.FinalScore), 1, MidpointRounding.AwayFromZero)
+            : 0m;
+        var (courseGradingCfg, _) = await _gradingConfigStore.GetForCourseAsync(courseId, cancellationToken);
+        var courseScale = GradingScales.Normalize(courseGradingCfg.GradingScale);
+        var scaledAverageScore = GradingScales.ConvertFromPercent(averageFinalScore, courseScale);
+        var formattedAverageScore = GradingScales.FormatScaledScore(scaledAverageScore, courseScale);
+
         IEnumerable<AdminCourseEnrollmentItemResponse> filtered = allItems;
 
         if (!string.IsNullOrWhiteSpace(status))
@@ -99,6 +122,25 @@ public sealed class AdminCourseEnrollmentService : IAdminCourseEnrollmentService
                 "NOT_STARTED" => filtered.Where(x => x.ProgressPercent <= 0m),
                 "IN_PROGRESS" => filtered.Where(x => x.ProgressPercent > 0m && x.ProgressPercent < 100m),
                 "COMPLETED" => filtered.Where(x => x.ProgressPercent >= 100m),
+                _ => filtered
+            };
+        }
+
+        if (!string.IsNullOrWhiteSpace(gradeFilter))
+        {
+            var normalizedGrade = gradeFilter.Trim().ToUpperInvariant();
+            filtered = normalizedGrade switch
+            {
+                "A" or "B" or "C" or "D" => filtered.Where(x =>
+                    x.Evaluation?.IsGraduated == true &&
+                    string.Equals(x.Evaluation.GradeLetter, normalizedGrade, StringComparison.OrdinalIgnoreCase)),
+                "F" or "NOT_PASSED" => filtered.Where(x =>
+                    x.Evaluation is not null &&
+                    string.Equals(x.Evaluation.GraduationStatus, GraduationStatuses.NotPassed, StringComparison.OrdinalIgnoreCase)),
+                "GRADUATED" => filtered.Where(x => x.Evaluation?.IsGraduated == true),
+                "IN_PROGRESS" => filtered.Where(x =>
+                    x.Evaluation is not null &&
+                    string.Equals(x.Evaluation.GraduationStatus, GraduationStatuses.InProgress, StringComparison.OrdinalIgnoreCase)),
                 _ => filtered
             };
         }
@@ -133,7 +175,17 @@ public sealed class AdminCourseEnrollmentService : IAdminCourseEnrollmentService
                 CompletedCount = completedCount,
                 RevokedOrInactiveCount = revokedOrInactiveCount,
                 AverageProgressPercent = avgProgress,
-                Under50ActiveCount = under50ActiveCount
+                Under50ActiveCount = under50ActiveCount,
+                GraduatedCount = graduatedCount,
+                GradeACount = gradeACount,
+                GradeBCount = gradeBCount,
+                GradeCCount = gradeCCount,
+                GradeDCount = gradeDCount,
+                NotPassedCount = notPassedCount,
+                AverageFinalScore = averageFinalScore,
+                GradingScale = courseScale,
+                GradingScaleLabel = GradingScales.GetLabel(courseScale),
+                FormattedAverageFinalScore = formattedAverageScore
             },
             Page = clampedPage,
             PageSize = safePageSize,
@@ -522,6 +574,10 @@ public sealed class AdminCourseEnrollmentService : IAdminCourseEnrollmentService
             .GroupBy(p => p.UserId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        var evaluationsByUser = userIds.Count == 0
+            ? new Dictionary<int, AcademicEvaluationSummaryDto>()
+            : await _academicEvaluationService.EvaluateForCourseStudentsAsync(courseId, userIds, cancellationToken);
+
         var result = new List<AdminCourseEnrollmentItemResponse>(enrollments.Count);
 
         foreach (var item in enrollments)
@@ -586,7 +642,8 @@ public sealed class AdminCourseEnrollmentService : IAdminCourseEnrollmentService
                 CompletedLessons = completedLessons,
                 TotalLessons = totalLessons,
                 ProgressPercent = progressPercent,
-                LastAccessedAt = lastAccessedAt
+                LastAccessedAt = lastAccessedAt,
+                Evaluation = evaluationsByUser.GetValueOrDefault(item.UserId)
             });
         }
 

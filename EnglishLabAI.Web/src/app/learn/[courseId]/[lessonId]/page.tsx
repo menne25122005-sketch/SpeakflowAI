@@ -6,7 +6,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertMessage } from "@/components/AlertMessage";
 import { CourseCertificateStatusBox } from "@/components/CourseCertificateStatusBox";
-import { VideoLessonPlayer, type VideoProgressTick } from "@/components/VideoLessonPlayer";
+import { CourseDiscussionPanel } from "@/components/CourseDiscussionPanel";
+import {
+  LESSON_COMPLETION_THRESHOLD_PERCENT,
+  VideoLessonPlayer,
+  type VideoProgressTick,
+} from "@/components/VideoLessonPlayer";
+import { useAuth } from "@/hooks/useAuth";
 import {
   formatAttemptsSummary,
   getAssessmentTypeMeta,
@@ -22,7 +28,7 @@ import {
 import { ApiError, learningService } from "@/services";
 import type { LearnLessonResponse, LearnResourceResponse } from "@/types";
 
-type ClassroomTabKey = "overview" | "resources" | "quizzes";
+type ClassroomTabKey = "overview" | "resources" | "quizzes" | "discussion";
 
 function getResourceFormatBadge(resource: LearnResourceResponse): {
   label: string;
@@ -63,6 +69,10 @@ function getResourceFormatBadge(resource: LearnResourceResponse): {
 export default function LearnLessonPage() {
   const params = useParams<{ courseId: string; lessonId: string }>();
   const router = useRouter();
+  const { isAdmin } = useAuth();
+  const [discussionCount, setDiscussionCount] = useState<number | null>(null);
+  const [videoFallbackMode, setVideoFallbackMode] = useState(false);
+  const [underThresholdHint, setUnderThresholdHint] = useState<string | null>(null);
   const courseIdNum = Number(params?.courseId);
   const lessonIdNum = Number(params?.lessonId);
 
@@ -182,7 +192,16 @@ export default function LearnLessonPage() {
         });
 
         if (res.succeeded) {
-          setSavingHint(`Đã lưu tiến độ (${formatDuration(res.lastPositionSeconds)})`);
+          if (tick.endedUnderThreshold && res.lessonStatus !== "Completed") {
+            setUnderThresholdHint(
+              `Bạn mới xem thực tế ${res.lessonProgressPercent}% thời lượng (tua cóc không được tính %). Cần xem đủ ${LESSON_COMPLETION_THRESHOLD_PERCENT}% để hoàn thành bài học.`,
+            );
+          } else if (res.lessonStatus === "Completed") {
+            setUnderThresholdHint(null);
+          }
+          setSavingHint(
+            `Đã lưu tiến độ thực tế: ${res.lessonProgressPercent}% (${formatDuration(res.lastPositionSeconds)})`,
+          );
           if (res.newlyIssuedCertificateCode) {
             setNewlyIssuedCertCode(res.newlyIssuedCertificateCode);
           }
@@ -255,8 +274,13 @@ export default function LearnLessonPage() {
         label: "Bài kiểm tra",
         count: lesson?.quizzes.length ?? 0,
       },
+      {
+        key: "discussion" as const,
+        label: "Thảo luận",
+        count: discussionCount,
+      },
     ],
-    [lesson?.resources.length, lesson?.quizzes.length],
+    [lesson?.resources.length, lesson?.quizzes.length, discussionCount],
   );
 
   if (loading && !lesson) {
@@ -299,6 +323,12 @@ export default function LearnLessonPage() {
   }
 
   const isCompleted = lesson.lessonProgressStatus === "Completed";
+  const hasLessonVideo = Boolean(lesson.youTubeVideoId || lesson.videoUrl);
+  const canManualMarkComplete =
+    !hasLessonVideo ||
+    videoFallbackMode ||
+    lesson.durationSeconds <= 0 ||
+    lesson.lessonProgressPercent >= LESSON_COMPLETION_THRESHOLD_PERCENT;
   const activeCertCode = newlyIssuedCertCode || lesson.certificateCode;
   const objectiveLines = lesson.lessonObjectives
     ? lesson.lessonObjectives
@@ -552,25 +582,32 @@ export default function LearnLessonPage() {
             youTubeVideoId={lesson.youTubeVideoId}
             durationSeconds={lesson.durationSeconds}
             initialPositionSeconds={lesson.lastPositionSeconds}
+            initialProgressPercent={lesson.lessonProgressPercent}
             canTrackProgress={lesson.isEnrolled}
             onProgress={(tick) => void sendProgressUpdate(tick)}
+            onFallbackModeChange={setVideoFallbackMode}
           />
 
           {/* Lesson Action Bar directly under Video */}
           <div className="liquid-glass flex flex-col gap-3 rounded-lg px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="text-xs text-slate-600 tabular-nums">
+            <div className="space-y-1 text-xs text-slate-600 tabular-nums">
               {savingHint ? (
-                <span className="font-medium text-emerald-700">{savingHint}</span>
+                <p className="font-medium text-emerald-700">{savingHint}</p>
               ) : lesson.isEnrolled ? (
-                <span>
-                  Tiến độ bài này:{" "}
-                  <strong className="text-slate-900">{lesson.lessonProgressPercent}%</strong>
+                <p>
+                  Đã xem thực tế:{" "}
+                  <strong className="text-slate-900">
+                    {lesson.lessonProgressPercent}% / {LESSON_COMPLETION_THRESHOLD_PERCENT}%
+                  </strong>
                   {lesson.lastPositionSeconds > 0
                     ? ` · Dừng tại ${formatDuration(lesson.lastPositionSeconds)}`
                     : ""}
-                </span>
+                </p>
               ) : (
-                <span>Đăng ký khóa học để tự động lưu vị trí xem và mở khóa toàn bộ bài giảng.</span>
+                <p>Đăng ký khóa học để tự động lưu vị trí xem và mở khóa toàn bộ bài giảng.</p>
+              )}
+              {underThresholdHint && !isCompleted && (
+                <p className="font-medium text-amber-800">{underThresholdHint}</p>
               )}
             </div>
 
@@ -591,19 +628,28 @@ export default function LearnLessonPage() {
               {lesson.isEnrolled && (
                 <button
                   type="button"
-                  disabled={isCompleted || markingComplete}
+                  disabled={isCompleted || markingComplete || !canManualMarkComplete}
+                  title={
+                    !isCompleted && !canManualMarkComplete
+                      ? `Xem đủ ${LESSON_COMPLETION_THRESHOLD_PERCENT}% thời lượng thực tế (tua cóc không tính %) để hoàn thành bài học`
+                      : undefined
+                  }
                   onClick={() => void handleManualComplete()}
                   className={`col-span-2 inline-flex h-10 items-center justify-center rounded-md px-4 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 sm:col-span-1 sm:h-9 ${
                     isCompleted
                       ? "border border-emerald-200 bg-emerald-50 text-emerald-700 focus-visible:ring-emerald-500"
-                      : "border border-emerald-500 bg-emerald-500 text-white hover:bg-emerald-600 focus-visible:ring-emerald-500 disabled:opacity-50"
+                      : !canManualMarkComplete
+                        ? "cursor-not-allowed border border-slate-200 bg-slate-100 text-slate-500"
+                        : "border border-emerald-500 bg-emerald-500 text-white hover:bg-emerald-600 focus-visible:ring-emerald-500 disabled:opacity-50"
                   }`}
                 >
                   {isCompleted
                     ? "Đã hoàn thành ✓"
                     : markingComplete
                       ? "Đang lưu..."
-                      : "Đánh dấu đã hoàn thành"}
+                      : !canManualMarkComplete
+                        ? `Cần xem đủ ${LESSON_COMPLETION_THRESHOLD_PERCENT}% (${lesson.lessonProgressPercent}%)`
+                        : "Đánh dấu đã hoàn thành"}
                 </button>
               )}
 
@@ -1040,6 +1086,19 @@ export default function LearnLessonPage() {
                   </div>
                 )}
               </div>
+            )}
+
+            {/* Tab 4: Discussion */}
+            {activeTab === "discussion" && (
+              <CourseDiscussionPanel
+                scopeType="Lesson"
+                courseId={lesson.courseId}
+                lessonId={lesson.currentLessonId}
+                embedded
+                canAccess={lesson.isEnrolled || isAdmin}
+                unauthenticatedOrUnenrolledHint="Hãy đăng ký khóa học để đặt câu hỏi và trao đổi trực tiếp cùng giảng viên và các học viên cùng khóa."
+                onCountChange={setDiscussionCount}
+              />
             )}
           </section>
         </div>

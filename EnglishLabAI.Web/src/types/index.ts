@@ -10,3 +10,8 @@ export * from "./category";
 export * from "./emailTemplate";
 export * from "./notification";
 export * from "./support";
+export * from "./review";
+export * from "./discussion";
+export * from "./voucher";
+export * from "./refund";
+export * from "./evaluation";

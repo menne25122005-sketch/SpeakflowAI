@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using EnglishLabAI.DTOs.Evaluation;
 
 namespace EnglishLabAI.DTOs.Courses;
 
@@ -17,6 +18,16 @@ public class AdminCourseEnrollmentKpiResponse
     public int RevokedOrInactiveCount { get; set; }
     public decimal AverageProgressPercent { get; set; }
     public int Under50ActiveCount { get; set; }
+    public int GraduatedCount { get; set; }
+    public int GradeACount { get; set; }
+    public int GradeBCount { get; set; }
+    public int GradeCCount { get; set; }
+    public int GradeDCount { get; set; }
+    public int NotPassedCount { get; set; }
+    public decimal AverageFinalScore { get; set; }
+    public string GradingScale { get; set; } = GradingScales.Scale100;
+    public string GradingScaleLabel { get; set; } = GradingScales.GetLabel(GradingScales.Scale100);
+    public string FormattedAverageFinalScore { get; set; } = "0/100";
 }
 
 public class AdminCourseEnrollmentItemResponse
@@ -34,6 +45,7 @@ public class AdminCourseEnrollmentItemResponse
     public int TotalLessons { get; set; }
     public decimal ProgressPercent { get; set; }
     public DateTime? LastAccessedAt { get; set; }
+    public AcademicEvaluationSummaryDto? Evaluation { get; set; }
 }
 
 public class AdminCourseEnrollmentListResponse

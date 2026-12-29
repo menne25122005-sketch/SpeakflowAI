@@ -226,25 +226,25 @@ export default function AdminCoursesPage() {
         title="Quản lý khóa học"
         description="Tạo mới, chỉnh sửa giáo trình, xuất bản/ẩn và nhân bản phiên bản khóa học LMS."
         actions={
-          <>
+          <div className="flex items-center gap-2">
             <AdminButton
               type="button"
               variant="secondary"
-              size="md"
+              size="sm"
               disabled={loading}
               onClick={() => void loadCourses(search, statusFilter, levelFilter, programFilter)}
-              className="w-full sm:w-auto"
+              className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
             >
               Làm mới
             </AdminButton>
             <Link
               href="/admin/courses/new"
-              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 sm:w-auto"
+              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-blue-700 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 sm:h-9 sm:min-h-9"
             >
-              <IconPlus className="h-4 w-4" />
+              <IconPlus className="h-3.5 w-3.5" />
               <span>Tạo khóa học mới</span>
             </Link>
-          </>
+          </div>
         }
       />
 

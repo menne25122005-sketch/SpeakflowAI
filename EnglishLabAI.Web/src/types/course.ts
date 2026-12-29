@@ -1,3 +1,5 @@
+import type { AcademicEvaluationSummary } from "./evaluation";
+
 export type CourseStatus = "Draft" | "Published" | "Hidden";
 export type VideoSourceType = "Upload" | "YouTube" | "ExternalUrl";
 export type ResourceType = "PDF" | "DOCX" | "PPTX" | "TXT" | "Link";
@@ -156,6 +158,20 @@ export interface AdminCourseCertificateConfigResponse {
   signerName: string;
   signerTitle: string;
   showQrCode: boolean;
+  nextCertificateSequenceNumber?: number;
+  nextCertificateNumber?: string;
+  gradingScale?: string;
+  gradingScaleLabel?: string;
+  issuedCertificateCount?: number;
+  isGradingScaleLocked?: boolean;
+  progressWeightPercent?: number;
+  processExamWeightPercent?: number;
+  finalExamWeightPercent?: number;
+  gradeAMinScore?: number;
+  gradeBMinScore?: number;
+  gradeCMinScore?: number;
+  gradeDMinScore?: number;
+  showGradeOnCertificate?: boolean;
 }
 
 export interface AdminUpdateCourseCertificateConfigRequest {
@@ -172,6 +188,15 @@ export interface AdminUpdateCourseCertificateConfigRequest {
   signerName?: string | null;
   signerTitle?: string | null;
   showQrCode?: boolean;
+  gradingScale?: string;
+  progressWeightPercent?: number;
+  processExamWeightPercent?: number;
+  finalExamWeightPercent?: number;
+  gradeAMinScore?: number;
+  gradeBMinScore?: number;
+  gradeCMinScore?: number;
+  gradeDMinScore?: number;
+  showGradeOnCertificate?: boolean;
 }
 
 export interface AdminUploadCertificateTemplateResponse {
@@ -342,6 +367,16 @@ export interface AdminCourseEnrollmentKpi {
   revokedOrInactiveCount: number;
   averageProgressPercent: number;
   under50ActiveCount: number;
+  graduatedCount?: number;
+  gradeACount?: number;
+  gradeBCount?: number;
+  gradeCCount?: number;
+  gradeDCount?: number;
+  notPassedCount?: number;
+  averageFinalScore?: number;
+  gradingScale?: string;
+  gradingScaleLabel?: string;
+  formattedAverageFinalScore?: string;
 }
 
 export interface AdminCourseEnrollmentItem {
@@ -358,6 +393,7 @@ export interface AdminCourseEnrollmentItem {
   totalLessons: number;
   progressPercent: number;
   lastAccessedAt?: string | null;
+  evaluation?: AcademicEvaluationSummary | null;
 }
 
 export interface AdminCourseEnrollmentListResponse {

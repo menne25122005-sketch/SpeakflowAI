@@ -24,6 +24,11 @@ const ACCENT_BORDER_CLASS: Record<AdminNotificationEventType, string> = {
   SUPPORT_TICKET_CREATED: "border-l-blue-700",
   SUPPORT_TICKET_REPLIED: "border-l-blue-700",
   SUPPORT_TICKET_STATUS_UPDATED: "border-l-emerald-500",
+  DISCUSSION_POSTED: "border-l-blue-700",
+  DISCUSSION_REPLIED: "border-l-blue-700",
+  REFUND_REQUESTED: "border-l-amber-700",
+  REFUND_APPROVED: "border-l-emerald-500",
+  REFUND_REJECTED: "border-l-red-600",
 };
 
 const TAG_LABEL: Record<AdminNotificationEventType, { text: string; className: string }> = {
@@ -62,6 +67,26 @@ const TAG_LABEL: Record<AdminNotificationEventType, { text: string; className: s
   SUPPORT_TICKET_STATUS_UPDATED: {
     text: "Cập nhật phiếu hỗ trợ",
     className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  DISCUSSION_POSTED: {
+    text: "Thảo luận mới",
+    className: "bg-blue-50 text-blue-700 border-blue-200",
+  },
+  DISCUSSION_REPLIED: {
+    text: "Phản hồi thảo luận",
+    className: "bg-blue-50 text-blue-700 border-blue-200",
+  },
+  REFUND_REQUESTED: {
+    text: "Yêu cầu hoàn tiền",
+    className: "bg-amber-100 text-amber-800 border-amber-200",
+  },
+  REFUND_APPROVED: {
+    text: "Đã duyệt hoàn tiền",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  REFUND_REJECTED: {
+    text: "Từ chối hoàn tiền",
+    className: "bg-red-50 text-red-700 border-red-200",
   },
 };
 

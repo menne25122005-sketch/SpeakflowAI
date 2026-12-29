@@ -11,12 +11,13 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { AiExplanationPanel } from "@/components/AiExplanationPanel";
 import { AlertMessage } from "@/components/AlertMessage";
+import { CourseDiscussionPanel } from "@/components/CourseDiscussionPanel";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { useToast } from "@/contexts/ToastContext";
 import { useAuth } from "@/hooks/useAuth";
 import {
-  formatAttemptsSummary,
   getAssessmentTypeMeta,
   getSessionStateMeta,
 } from "@/lib/examSession";
@@ -111,21 +112,6 @@ function formatElapsedDuration(startedAt: string, submittedAt: string | null): s
   const secs = diffSec % 60;
   if (mins === 0) return `${secs} giây`;
   return `${mins} phút ${secs} giây`;
-}
-
-function formatAiExplanationLines(text: string): Array<{ label?: string; body: string }> {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const cleaned = line.replace(/^[-*•]\s*/, "");
-      const match = cleaned.match(/^(\d+\.\s*[^:]{3,65}:)\s*(.*)$/);
-      if (match) {
-        return { label: match[1], body: match[2] };
-      }
-      return { body: cleaned };
-    });
 }
 
 function BackArrowIcon() {
@@ -563,13 +549,13 @@ function QuizRoomContent() {
     await handleStartOrResumeExam();
   }
 
-  async function handleRetryAiExplanation() {
+  async function handleRetryAiExplanation(force = false) {
     if (!result || retryingAi) return;
 
     setRetryingAi(true);
 
     try {
-      const updated = await quizService.retryAttemptAiExplanation(result.attemptId);
+      const updated = await quizService.retryAttemptAiExplanation(result.attemptId, { force });
       setResult(updated);
       if (updated.hasMissingAiExplanations || updated.aiExplanationSummaryStatus === "Unavailable") {
         toast.warning(
@@ -577,7 +563,11 @@ function QuizRoomContent() {
             "Dịch vụ giải thích AI hiện vẫn chưa sẵn sàng. Bạn có thể thử lại sau vài giây.",
         );
       } else {
-        toast.success("Đã tạo xong phân tích & giải thích chi tiết từ English Lab AI.");
+        toast.success(
+          force
+            ? "Đã cập nhật phân tích chuyên sâu (4 mục) từ English Lab AI."
+            : "Đã tạo xong phân tích chuyên sâu từ English Lab AI.",
+        );
       }
     } catch (err) {
       toast.error(parseApiError(err, "Không thể kết nối tới dịch vụ giải thích AI.").message);
@@ -865,9 +855,24 @@ function QuizRoomContent() {
         ) : (
         <section className="liquid-glass overflow-hidden rounded-lg">
           <div className="flex flex-col gap-3 border-b border-slate-200/80 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <h2 className="font-heading text-lg font-semibold text-slate-900">
-              Chi tiết bài làm
-            </h2>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="font-heading text-lg font-semibold text-slate-900">
+                Chi tiết bài làm
+              </h2>
+              {result.wrongCount > 0 && isFullWithAiPolicy && (
+                <button
+                  type="button"
+                  disabled={retryingAi}
+                  onClick={() => void handleRetryAiExplanation(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-blue-700/40 bg-white/90 px-3 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:opacity-50"
+                >
+                  <RefreshIcon spinning={retryingAi} />
+                  <span>
+                    {retryingAi ? "Đang phân tích chuyên sâu..." : "Phân tích lại câu sai bằng AI"}
+                  </span>
+                </button>
+              )}
+            </div>
 
             <div
               role="tablist"
@@ -916,7 +921,6 @@ function QuizRoomContent() {
             <div className="divide-y divide-slate-200/80">
               {filteredResultAnswers.map((ans) => {
                 const isUnanswered = !ans.selectedAnswer;
-                const aiLines = ans.aiExplanation ? formatAiExplanationLines(ans.aiExplanation) : [];
 
                 return (
                   <article key={ans.answerId} className="space-y-3.5 p-5 sm:p-6">
@@ -1021,41 +1025,12 @@ function QuizRoomContent() {
 
                     {/* English Lab AI Wrong-Answer Explanation (chỉ hiển thị khi chính sách là FullWithAI) */}
                     {!ans.isCorrect && isFullWithAiPolicy && (
-                      <div className="rounded-r-md border-l-2 border-blue-700 bg-blue-50/75 py-3 pl-4 pr-3.5">
-                        <p className="text-xs font-bold uppercase tracking-[0.06em] text-blue-800">
-                          Phân tích &amp; Giải thích từ English Lab AI
-                        </p>
-
-                        {aiLines.length > 0 ? (
-                          <div className="mt-2 space-y-1.5 text-sm leading-relaxed text-slate-800">
-                            {aiLines.map((line, i) => (
-                              <p key={`${ans.answerId}-ai-${i}`}>
-                                {line.label && (
-                                  <strong className="font-semibold text-slate-900">
-                                    {line.label}{" "}
-                                  </strong>
-                                )}
-                                <span>{line.body}</span>
-                              </p>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                            <p className="text-xs leading-relaxed text-slate-600">
-                              Chưa có lời giải thích AI cho câu này. Hãy đối chiếu với đáp án đúng hoặc thử tạo lại.
-                            </p>
-                            <button
-                              type="button"
-                              disabled={retryingAi}
-                              onClick={() => void handleRetryAiExplanation()}
-                              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-blue-700 bg-white px-3 text-xs font-semibold text-blue-700 transition hover:bg-blue-50 disabled:opacity-50"
-                            >
-                              <RefreshIcon spinning={retryingAi} />
-                              <span>{retryingAi ? "Đang tạo..." : "Tạo lại giải thích AI"}</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                      <AiExplanationPanel
+                        explanation={ans.aiExplanation}
+                        retrying={retryingAi}
+                        onRetryMissing={() => void handleRetryAiExplanation(false)}
+                        onRegenerateDeep={() => void handleRetryAiExplanation(true)}
+                      />
                     )}
                   </article>
                 );
@@ -1064,6 +1039,13 @@ function QuizRoomContent() {
           )}
         </section>
         )}
+
+        {/* Quiz Discussion (chỉ mở sau khi bài kiểm tra đã đóng/bị khóa & học viên đã nộp bài) */}
+        <CourseDiscussionPanel
+          scopeType="Quiz"
+          courseId={result.courseId}
+          quizId={result.quizId}
+        />
       </div>
     );
   }
@@ -1587,10 +1569,30 @@ function QuizRoomContent() {
             </p>
           </div>
           <div className="border-l border-slate-200/80 px-5 py-3.5 lg:border-l-0">
-            <p className="text-xs text-slate-600">Số lượt dự thi</p>
-            <p className="mt-1 font-heading text-lg font-bold text-slate-900 tabular-nums">
-              {formatAttemptsSummary(overview.attemptsUsed ?? overview.attempts.length, overview.maxAttempts ?? 0)}
-            </p>
+            <p className="text-xs text-slate-600">Số lần đã thi</p>
+            {(() => {
+              const used = overview.attemptsUsed ?? overview.attempts.length;
+              const max = overview.maxAttempts ?? 0;
+              const remaining = max > 0 ? Math.max(0, max - used) : null;
+              return (
+                <>
+                  <p className="mt-1 font-heading text-lg font-bold text-slate-900 tabular-nums">
+                    {max > 0 ? `${used} / ${max} lượt` : `${used} lần`}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-600">
+                    {max <= 0
+                      ? "Không giới hạn · Lưu đủ lịch sử"
+                      : max === 1
+                        ? used >= 1
+                          ? "Đã dùng hết 1 lượt duy nhất"
+                          : "1 lượt duy nhất (không thi lại)"
+                        : remaining && remaining > 0
+                          ? `Còn ${remaining} lượt thi lại`
+                          : "Đã hết lượt thi lại"}
+                  </p>
+                </>
+              );
+            })()}
           </div>
           <div className="px-5 py-3.5">
             <p className="text-xs text-slate-600">Điểm đạt tối thiểu</p>
@@ -1667,7 +1669,9 @@ function QuizRoomContent() {
                   ? "Hiện chưa thể dự thi"
                   : savedDraft
                     ? "Tiếp tục bài đang làm dở"
-                    : "Bắt đầu làm bài"}
+                    : (overview.attemptsUsed ?? overview.attempts.length) > 0
+                      ? `Thi lại (Lần ${(overview.attemptsUsed ?? overview.attempts.length) + 1})`
+                      : "Bắt đầu làm bài"}
             </button>
           </div>
         </div>
@@ -1703,7 +1707,7 @@ function QuizRoomContent() {
               </thead>
               <tbody className="divide-y divide-slate-200/70">
                 {overview.attempts.map((attempt, index) => {
-                  const attemptNumber = overview.attempts.length - index;
+                  const attemptNumber = attempt.attemptNumber ?? overview.attempts.length - index;
                   return (
                     <tr
                       key={attempt.attemptId}
@@ -1751,6 +1755,13 @@ function QuizRoomContent() {
           </div>
         )}
       </section>
+
+      {/* Quiz Discussion (khóa chống lộ đề khi đang mở; tự mở sau khi đóng cho học viên đã làm bài) */}
+      <CourseDiscussionPanel
+        scopeType="Quiz"
+        courseId={overview.courseId}
+        quizId={overview.quizId}
+      />
     </div>
   );
 }

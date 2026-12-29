@@ -32,6 +32,7 @@ public interface IAuthService
     Task<ServiceResult> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default);
     Task<AuthResult> RegisterStudentAsync(RegisterRequest request, CancellationToken cancellationToken = default);
     Task<AuthResult> ValidateLoginAsync(string email, string password, CancellationToken cancellationToken = default);
+    Task<AuthResult> GetActiveAuthUserAsync(int userId, CancellationToken cancellationToken = default);
     Task<bool> IsUserActiveAsync(int userId, CancellationToken cancellationToken = default);
     Task<ProfileResponse?> GetProfileAsync(int userId, CancellationToken cancellationToken = default);
     Task<ServiceResult> UpdateProfileAsync(int userId, UpdateProfileRequest request, CancellationToken cancellationToken = default);

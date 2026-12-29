@@ -580,29 +580,29 @@ export default function AdminProgramsPage() {
         title="Quản lý chương trình học"
         description="Tổ chức các chương trình đào tạo (Ôn TOEIC, IELTS 5.5 – 7.5...) và quản lý trực tiếp các khóa học liên quan trong từng chương trình."
         actions={
-          <>
+          <div className="flex items-center gap-2">
             <AdminButton
               type="button"
               variant="secondary"
-              size="md"
+              size="sm"
               disabled={loading}
               onClick={() => void loadData(selectedProgramId)}
-              className="w-full sm:w-auto"
+              className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
             >
               Làm mới
             </AdminButton>
             <AdminButton
               type="button"
               variant="primary"
-              size="md"
+              size="sm"
               onClick={openCreateModal}
               title="Thêm chương trình học (Alt+N)"
-              className="w-full sm:w-auto"
+              className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
             >
-              <IconPlus className="h-4 w-4" />
+              <IconPlus className="h-3.5 w-3.5" />
               <span>Thêm chương trình học</span>
             </AdminButton>
-          </>
+          </div>
         }
       />
 

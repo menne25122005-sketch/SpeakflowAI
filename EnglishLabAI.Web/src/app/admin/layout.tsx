@@ -27,6 +27,7 @@ import {
   IconShield,
   IconSparkles,
   IconSupport,
+  IconTag,
   IconUser,
   IconUsers,
 } from "@/components/admin";
@@ -110,6 +111,11 @@ const NAV_GROUPS: NavGroup[] = [
         icon: (p) => <IconOrders {...p} />,
       },
       {
+        href: "/admin/vouchers",
+        label: "Quản lý voucher",
+        icon: (p) => <IconTag {...p} />,
+      },
+      {
         href: "/admin/certificates",
         label: "Quản lý chứng chỉ",
         icon: (p) => <IconAward {...p} />,
@@ -119,6 +125,11 @@ const NAV_GROUPS: NavGroup[] = [
         label: "Hỗ trợ học viên",
         icon: (p) => <IconSupport {...p} />,
         badgeKey: "openSupportTickets",
+      },
+      {
+        href: "/admin/reviews",
+        label: "Đánh giá học viên",
+        icon: (p) => <IconAward {...p} />,
       },
       {
         href: "/admin/reports",
@@ -199,11 +210,17 @@ function buildBreadcrumbs(pathname: string): { title: string; crumbs: Breadcrumb
   if (pathname.startsWith("/admin/orders")) {
     return { title: "Quản lý đơn hàng", crumbs: [base, { label: "Đơn hàng" }] };
   }
+  if (pathname.startsWith("/admin/vouchers")) {
+    return { title: "Quản lý voucher", crumbs: [base, { label: "Voucher" }] };
+  }
   if (pathname.startsWith("/admin/certificates")) {
     return { title: "Quản lý chứng chỉ", crumbs: [base, { label: "Chứng chỉ" }] };
   }
   if (pathname.startsWith("/admin/support")) {
     return { title: "Hỗ trợ học viên", crumbs: [base, { label: "Hỗ trợ học viên" }] };
+  }
+  if (pathname.startsWith("/admin/reviews")) {
+    return { title: "Đánh giá học viên", crumbs: [base, { label: "Đánh giá học viên" }] };
   }
   if (pathname.startsWith("/admin/reports")) {
     return { title: "Báo cáo và thống kê", crumbs: [base, { label: "Báo cáo & Thống kê" }] };

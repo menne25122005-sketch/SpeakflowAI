@@ -7,6 +7,9 @@ public class AdminQuizListItemResponse
     public int QuizId { get; set; }
     public int CourseId { get; set; }
     public string CourseTitle { get; set; } = string.Empty;
+    public int? SectionId { get; set; }
+    public string? SectionTitle { get; set; }
+    public List<int> SourceSectionIds { get; set; } = [];
     public int? LessonId { get; set; }
     public string? LessonTitle { get; set; }
     public string Title { get; set; } = string.Empty;
@@ -77,6 +80,10 @@ public class AdminUpsertQuizRequest
     [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn khóa học.")]
     public int CourseId { get; set; }
 
+    public int? SectionId { get; set; }
+
+    public List<int>? SourceSectionIds { get; set; }
+
     public int? LessonId { get; set; }
 
     [Required(ErrorMessage = "Vui lòng nhập tên bài kiểm tra.")]
@@ -118,6 +125,8 @@ public class AdminUpsertQuizRequest
 public class AdminAutoPickQuestionsRequest
 {
     public int? CourseId { get; set; }
+    public int? SectionId { get; set; }
+    public List<int>? SectionIds { get; set; }
 
     [Range(0, 100, ErrorMessage = "Số câu Từ vựng không hợp lệ.")]
     public int VocabularyCount { get; set; } = 0;
@@ -141,6 +150,18 @@ public class AdminCloneQuizRequest
     public DateTime? CloseAt { get; set; }
 }
 
+public class AdminExamSessionAttemptItem
+{
+    public int AttemptId { get; set; }
+    public int AttemptNumber { get; set; }
+    public decimal Score { get; set; }
+    public decimal MaxScore { get; set; }
+    public decimal ScorePercent { get; set; }
+    public bool IsPassed { get; set; }
+    public DateTime StartedAt { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+}
+
 public class AdminExamSessionParticipantItem
 {
     public int UserId { get; set; }
@@ -151,6 +172,7 @@ public class AdminExamSessionParticipantItem
     public int LatestAttemptId { get; set; }
     public DateTime? LatestSubmittedAt { get; set; }
     public bool IsPassed { get; set; }
+    public List<AdminExamSessionAttemptItem> Attempts { get; set; } = new();
 }
 
 public class AdminExamSessionNonParticipantItem
@@ -252,6 +274,9 @@ public class StudentCourseQuizItemResponse
 {
     public int QuizId { get; set; }
     public int CourseId { get; set; }
+    public int? SectionId { get; set; }
+    public string? SectionTitle { get; set; }
+    public List<int> SourceSectionIds { get; set; } = [];
     public int? LessonId { get; set; }
     public string? LessonTitle { get; set; }
     public string Title { get; set; } = string.Empty;
@@ -316,6 +341,7 @@ public class StartQuizAttemptResponse
 public class StudentQuizAttemptSummaryItemResponse
 {
     public int AttemptId { get; set; }
+    public int AttemptNumber { get; set; }
     public DateTime StartedAt { get; set; }
     public DateTime? SubmittedAt { get; set; }
     public decimal Score { get; set; }
@@ -334,6 +360,9 @@ public class StudentQuizAttemptsOverviewResponse
     public int QuizId { get; set; }
     public int CourseId { get; set; }
     public string CourseTitle { get; set; } = string.Empty;
+    public int? SectionId { get; set; }
+    public string? SectionTitle { get; set; }
+    public List<int> SourceSectionIds { get; set; } = [];
     public int? LessonId { get; set; }
     public string? LessonTitle { get; set; }
     public string Title { get; set; } = string.Empty;

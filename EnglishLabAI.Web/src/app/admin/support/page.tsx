@@ -7,6 +7,7 @@ import {
   AdminButton,
   AdminPageHeader,
   AdminSearchInput,
+  AdminSelect,
   type AdminBadgeVariant,
 } from "@/components/admin";
 import { useToast } from "@/contexts/ToastContext";
@@ -242,7 +243,8 @@ function AdminSupportContent() {
           <AdminButton
             type="button"
             variant="secondary"
-            size="md"
+            size="sm"
+            className="min-h-10 shrink-0 whitespace-nowrap sm:min-h-9"
             loading={loading}
             onClick={() => void fetchTickets(false)}
           >
@@ -302,24 +304,24 @@ function AdminSupportContent() {
                 aria-label="Tìm kiếm phiếu hỗ trợ"
               />
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <select
+                <AdminSelect
                   aria-label="Lọc theo trạng thái"
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value as SupportTicketStatus | "")}
-                  className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-2.5 text-xs font-medium text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+                  triggerClassName="text-xs font-medium"
                 >
                   <option value="">Tất cả trạng thái</option>
                   <option value="Open">Chờ tiếp nhận</option>
                   <option value="InProgress">Đang xử lý</option>
                   <option value="Resolved">Đã giải quyết</option>
                   <option value="Closed">Đã đóng</option>
-                </select>
+                </AdminSelect>
 
-                <select
+                <AdminSelect
                   aria-label="Lọc theo chủ đề"
                   value={categoryFilter}
                   onChange={(e) => setCategoryFilter(e.target.value as SupportTicketCategory | "")}
-                  className="h-10 w-full rounded-md border border-slate-200 bg-white/90 px-2.5 text-xs font-medium text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+                  triggerClassName="text-xs font-medium"
                 >
                   <option value="">Tất cả chủ đề</option>
                   {CATEGORY_OPTIONS.map((opt) => (
@@ -327,7 +329,7 @@ function AdminSupportContent() {
                       {opt.label}
                     </option>
                   ))}
-                </select>
+                </AdminSelect>
               </div>
 
               {hasActiveFilter && (
@@ -470,20 +472,23 @@ function AdminSupportContent() {
                       <label htmlFor="admin-ticket-status" className="text-xs font-medium text-slate-700">
                         Trạng thái:
                       </label>
-                      <select
+                      <AdminSelect
                         id="admin-ticket-status"
+                        controlSize="sm"
+                        clearable={false}
                         disabled={updatingStatus}
                         value={selectedTicket.status}
                         onChange={(e) =>
                           void handleStatusChange(e.target.value as SupportTicketStatus)
                         }
-                        className="h-9 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 disabled:opacity-60"
+                        className="w-40"
+                        triggerClassName="font-semibold"
                       >
                         <option value="Open">Chờ tiếp nhận</option>
                         <option value="InProgress">Đang xử lý</option>
                         <option value="Resolved">Đã giải quyết</option>
                         <option value="Closed">Đã đóng</option>
-                      </select>
+                      </AdminSelect>
                     </div>
                   </div>
 
@@ -584,19 +589,21 @@ function AdminSupportContent() {
                         >
                           Sau khi gửi:
                         </label>
-                        <select
+                        <AdminSelect
                           id="reply-next-status"
+                          controlSize="sm"
+                          clearable={false}
                           value={replyNextStatus}
                           onChange={(e) =>
                             setReplyNextStatus(e.target.value as SupportTicketStatus | "")
                           }
-                          className="h-9 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+                          className="w-52"
                         >
                           <option value="">Tự động (Mở → Đang xử lý)</option>
                           <option value="InProgress">Đặt Đang xử lý</option>
                           <option value="Resolved">Đặt Đã giải quyết</option>
                           <option value="Closed">Đóng phiếu</option>
-                        </select>
+                        </AdminSelect>
                       </div>
 
                       <AdminButton

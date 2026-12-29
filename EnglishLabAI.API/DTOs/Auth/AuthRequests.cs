@@ -41,6 +41,18 @@ public class RegisterRequest
     public string OtpCode { get; set; } = string.Empty;
 }
 
+public class RefreshTokenRequest
+{
+    [StringLength(256)]
+    public string? RefreshToken { get; set; }
+}
+
+public class LogoutRequest
+{
+    [StringLength(256)]
+    public string? RefreshToken { get; set; }
+}
+
 public class LoginRequest
 {
     [Required(ErrorMessage = "Vui lòng nhập email.")]

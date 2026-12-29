@@ -10,12 +10,13 @@ import { formatCurrencyVnd, formatDateTime, parseApiError } from "@/lib/format";
 import { orderService } from "@/services";
 import type { MyOrderListResponse, OrderListItemResponse } from "@/types";
 
-type StatusTabKey = "ALL" | "Pending" | "Paid" | "Failed,Cancelled";
+type StatusTabKey = "ALL" | "Pending" | "Paid" | "Refunded" | "Failed,Cancelled";
 
 const STATUS_TABS: Array<{ key: StatusTabKey; label: string }> = [
   { key: "ALL", label: "Tất cả" },
   { key: "Pending", label: "Chờ thanh toán" },
   { key: "Paid", label: "Đã thanh toán" },
+  { key: "Refunded", label: "Đã hoàn tiền" },
   { key: "Failed,Cancelled", label: "Thất bại / Đã hủy" },
 ];
 
@@ -44,6 +45,12 @@ function getStatusBadge(status: string): { label: string; className: string; dot
         label: "Đã hủy",
         className: "bg-slate-100 text-slate-700 border-slate-200",
         dot: "bg-slate-500",
+      };
+    case "Refunded":
+      return {
+        label: "Đã hoàn tiền",
+        className: "bg-blue-50 text-blue-700 border-blue-200",
+        dot: "bg-blue-700",
       };
     default:
       return {
@@ -160,6 +167,7 @@ function MyOrdersContent() {
   const totalOrders = data?.totalOrders ?? 0;
   const paidCount = data?.paidCount ?? 0;
   const pendingCount = data?.pendingCount ?? 0;
+  const refundedCount = data?.refundedCount ?? 0;
   const failedOrCancelledCount = (data?.failedCount ?? 0) + (data?.cancelledCount ?? 0);
   const totalSpent = data?.totalSpent ?? 0;
   const hasFilters = statusTab !== "ALL" || Boolean(searchInput.trim());
@@ -170,6 +178,8 @@ function MyOrdersContent() {
         return pendingCount;
       case "Paid":
         return paidCount;
+      case "Refunded":
+        return refundedCount;
       case "Failed,Cancelled":
         return failedOrCancelledCount;
       default:
@@ -413,7 +423,7 @@ function MyOrdersContent() {
           <div className="divide-y divide-slate-200/75">
             {orders.map((order) => {
               const badge = getStatusBadge(order.status);
-              const isPending = order.status === "Pending";
+              const isPendingOrFailed = order.status === "Pending" || order.status === "Failed";
               const isPaid = order.status === "Paid";
 
               return (
@@ -432,6 +442,16 @@ function MyOrdersContent() {
                         <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />
                         {badge.label}
                       </span>
+                      {order.refundStatus === "Pending" && isPaid && (
+                        <span className="rounded border border-amber-200 bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                          Chờ duyệt hoàn tiền
+                        </span>
+                      )}
+                      {order.voucherCode && (order.discountAmount ?? 0) > 0 && (
+                        <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800">
+                          {order.voucherCode} (−{formatCurrencyVnd(order.discountAmount ?? 0)})
+                        </span>
+                      )}
                       {order.courseLevel && (
                         <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
                           {order.courseLevel}
@@ -460,7 +480,7 @@ function MyOrdersContent() {
                     </p>
 
                     {/* Contextual actions — strict order: Secondary/Cancel left -> Primary rightmost */}
-                    {isPending ? (
+                    {isPendingOrFailed ? (
                       <div className="flex w-full gap-2 sm:w-auto">
                         <button
                           type="button"
@@ -473,7 +493,7 @@ function MyOrdersContent() {
                           href={`/orders/${order.orderId}`}
                           className="inline-flex h-10 flex-1 items-center justify-center rounded-md bg-blue-700 px-4 text-xs font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1 sm:flex-initial"
                         >
-                          Tiếp tục thanh toán
+                          {order.status === "Failed" ? "Thử thanh toán lại" : "Tiếp tục thanh toán"}
                         </Link>
                       </div>
                     ) : isPaid ? (
@@ -482,7 +502,7 @@ function MyOrdersContent() {
                           href={`/orders/${order.orderId}`}
                           className="inline-flex h-10 flex-1 items-center justify-center rounded-md border border-slate-200 bg-white/85 px-3.5 text-xs font-semibold text-slate-900 transition-colors hover:border-blue-700/40 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 sm:flex-initial"
                         >
-                          Xem hóa đơn
+                          {order.totalAmount > 0 ? "Hóa đơn & Hoàn tiền" : "Xem hóa đơn"}
                         </Link>
                         <Link
                           href={`/learn/${order.courseId}`}

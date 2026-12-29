@@ -9,21 +9,26 @@ namespace EnglishLabAI.Services.Implementations;
 
 public class LearningProgressService : ILearningProgressService
 {
+    private const decimal LessonCompletionThresholdPercent = 90m;
+
     private readonly ApplicationDbContext _dbContext;
     private readonly IFileStorageService _fileStorage;
     private readonly ICertificateService _certificateService;
     private readonly IExamSessionConfigService _examSessionConfigService;
+    private readonly IAcademicEvaluationService _academicEvaluationService;
 
     public LearningProgressService(
         ApplicationDbContext dbContext,
         IFileStorageService fileStorage,
         ICertificateService certificateService,
-        IExamSessionConfigService examSessionConfigService)
+        IExamSessionConfigService examSessionConfigService,
+        IAcademicEvaluationService academicEvaluationService)
     {
         _dbContext = dbContext;
         _fileStorage = fileStorage;
         _certificateService = certificateService;
         _examSessionConfigService = examSessionConfigService;
+        _academicEvaluationService = academicEvaluationService;
     }
 
     public async Task<CourseCatalogResponse> GetPublishedCatalogAsync(
@@ -312,6 +317,11 @@ public class LearningProgressService : ILearningProgressService
             .GroupBy(c => c.CourseId)
             .ToDictionary(g => g.Key, g => g.First().CertificateCode);
 
+        var evaluationsByCourse = await _academicEvaluationService.EvaluateForStudentCoursesAsync(
+            userId,
+            courseIds,
+            cancellationToken);
+
         var result = new List<MyCourseItemResponse>();
         foreach (var enrollment in enrollments)
         {
@@ -420,7 +430,8 @@ public class LearningProgressService : ILearningProgressService
                 LastPositionSeconds = targetPositionSeconds,
                 LastAccessedAt = lastAccessedAny?.UpdatedAt,
                 ActivatedAt = enrollment.ActivatedAt ?? enrollment.CreatedAt,
-                CertificateCode = certCode
+                CertificateCode = certCode,
+                Evaluation = evaluationsByCourse.GetValueOrDefault(course.CourseId)
             });
         }
 
@@ -816,7 +827,15 @@ public class LearningProgressService : ILearningProgressService
         var lessonInfo = await _dbContext.Lessons
             .AsNoTracking()
             .Where(l => l.LessonId == request.LessonId)
-            .Select(l => new { l.LessonId, l.Section.CourseId, l.IsActive, SectionIsActive = l.Section.IsActive })
+            .Select(l => new
+            {
+                l.LessonId,
+                l.Section.CourseId,
+                l.IsActive,
+                SectionIsActive = l.Section.IsActive,
+                l.DurationSeconds,
+                l.VideoUrl
+            })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (lessonInfo is null)
@@ -879,15 +898,33 @@ public class LearningProgressService : ILearningProgressService
         if (progress is not null)
         {
             var wasAlreadyCompleted = string.Equals(progress.Status, "Completed", StringComparison.OrdinalIgnoreCase);
+            var hasVideo = !string.IsNullOrWhiteSpace(lessonInfo.VideoUrl);
+
+            // Kiểm tra tốc độ tăng tiến độ hợp lý theo thời gian thực để chống gửi giả API (cho phép tối đa tốc độ 2x + dung sai mạng)
+            var acceptedPercent = clampedPercent;
+            if (!wasAlreadyCompleted && hasVideo && lessonInfo.DurationSeconds >= 30)
+            {
+                var referenceUtc = progress.UpdatedAt != default
+                    ? progress.UpdatedAt
+                    : (progress.FirstAccessedAt ?? now);
+                var elapsedRealSeconds = Math.Max(15d, (now - referenceUtc).TotalSeconds + 15d);
+                var maxAllowedGain = (decimal)((elapsedRealSeconds * 2.0d / lessonInfo.DurationSeconds) * 100.0d) + 5m;
+                var maxReasonablePercent = Math.Min(100m, progress.ProgressPercent + maxAllowedGain);
+                acceptedPercent = Math.Min(clampedPercent, Math.Round(maxReasonablePercent, 2));
+            }
 
             progress.FirstAccessedAt ??= now;
             progress.LastPositionSeconds = clampedPosition;
             progress.UpdatedAt = now;
 
-            var monotonicPercent = Math.Max(progress.ProgressPercent, clampedPercent);
+            var monotonicPercent = Math.Max(progress.ProgressPercent, acceptedPercent);
 
-            // Không bao giờ hạ ngược từ Completed về InProgress; tự hoàn thành khi markCompleted hoặc watchedPercent >= 85%
-            if (wasAlreadyCompleted || request.MarkCompleted || monotonicPercent >= 85m)
+            // Không bao giờ hạ ngược từ Completed về InProgress.
+            // Bài có video: chỉ hoàn thành khi thời lượng xem thực tế đạt >= 90% (không cho bỏ qua bằng markCompleted < 90%).
+            // Bài không có video (hoặc không có duration): cho phép đánh dấu hoàn thành thủ công.
+            var canManualComplete = request.MarkCompleted && (!hasVideo || lessonInfo.DurationSeconds <= 0 || monotonicPercent >= LessonCompletionThresholdPercent);
+
+            if (wasAlreadyCompleted || monotonicPercent >= LessonCompletionThresholdPercent || canManualComplete)
             {
                 progress.ProgressPercent = 100m;
                 progress.Status = "Completed";

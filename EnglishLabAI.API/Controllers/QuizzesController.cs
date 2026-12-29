@@ -140,12 +140,14 @@ public class QuizzesController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RetryAiExplanation(
         int attemptId,
-        CancellationToken cancellationToken)
+        [FromQuery] bool force = false,
+        CancellationToken cancellationToken = default)
     {
         var result = await _quizService.RetryAttemptAiExplanationAsync(
             attemptId,
             User.GetRequiredUserId(),
             User.IsInRole("Admin"),
+            forceRegenerate: force,
             cancellationToken);
 
         if (!result.Succeeded || result.Data is null)

@@ -5,6 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AlertMessage } from "@/components/AlertMessage";
 import { CourseCertificateStatusBox } from "@/components/CourseCertificateStatusBox";
+import { CourseReviewsSection } from "@/components/CourseReviewsSection";
+import { useToast } from "@/contexts/ToastContext";
 import { useAuth } from "@/hooks/useAuth";
 import { USER_NOTIFICATION_RECEIVED_EVENT } from "@/hooks/useRealtimeNotifications";
 import {
@@ -19,12 +21,14 @@ import {
   getProgressStatusLabel,
   parseApiError,
 } from "@/lib/format";
-import { courseService, orderService, quizService } from "@/services";
+import { courseService, orderService, quizService, voucherService } from "@/services";
 import type {
   OrderListItemResponse,
   PublicCourseDetailResponse,
+  PublicCourseVoucherItem,
   RealtimeNotificationPayload,
   StudentCourseQuizItemResponse,
+  ValidateVoucherResponse,
 } from "@/types";
 
 export default function CourseDetailPage() {
@@ -32,10 +36,16 @@ export default function CourseDetailPage() {
   const router = useRouter();
   const slugOrId = params?.slugOrId;
   const { isAuthenticated } = useAuth();
+  const toast = useToast();
 
   const [course, setCourse] = useState<PublicCourseDetailResponse | null>(null);
   const [courseQuizzes, setCourseQuizzes] = useState<StudentCourseQuizItemResponse[]>([]);
   const [pendingOrder, setPendingOrder] = useState<OrderListItemResponse | null>(null);
+  const [publicVouchers, setPublicVouchers] = useState<PublicCourseVoucherItem[]>([]);
+  const [voucherInput, setVoucherInput] = useState("");
+  const [appliedVoucher, setAppliedVoucher] = useState<ValidateVoucherResponse | null>(null);
+  const [voucherMessage, setVoucherMessage] = useState<string | null>(null);
+  const [validatingVoucher, setValidatingVoucher] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [creatingOrder, setCreatingOrder] = useState(false);
@@ -87,6 +97,7 @@ export default function CourseDetailPage() {
         setError(null);
         if (data.isEnrolled) {
           setPendingOrder(null);
+          setPublicVouchers([]);
           void quizService
             .getCourseQuizzes(data.courseId)
             .then((qList) => {
@@ -97,6 +108,18 @@ export default function CourseDetailPage() {
             });
         } else {
           setCourseQuizzes([]);
+          if (data.price > 0) {
+            void voucherService
+              .getPublicCourseVouchers(data.courseId)
+              .then((vList) => {
+                if (!cancelled) setPublicVouchers(vList);
+              })
+              .catch(() => {
+                if (!cancelled) setPublicVouchers([]);
+              });
+          } else {
+            setPublicVouchers([]);
+          }
           if (isAuthenticated) {
             void orderService
               .getMyOrders({ status: "Pending" })
@@ -174,6 +197,68 @@ export default function CourseDetailPage() {
     );
   }
 
+  async function handleValidateVoucher(codeOverride?: string) {
+    if (!course || validatingVoucher) return;
+    const rawCode = (codeOverride ?? voucherInput).trim().toUpperCase();
+    if (!rawCode) {
+      setVoucherMessage("Vui lòng nhập mã giảm giá.");
+      return;
+    }
+
+    if (!isAuthenticated) {
+      const publicMatch = publicVouchers.find((v) => v.code.toUpperCase() === rawCode);
+      if (publicMatch) {
+        setVoucherInput(publicMatch.code);
+        setAppliedVoucher({
+          isValid: true,
+          message: `Dự kiến giảm ${formatCurrencyVnd(publicMatch.estimatedDiscountAmount)} khi đăng nhập thanh toán.`,
+          voucherId: publicMatch.voucherId,
+          code: publicMatch.code,
+          name: publicMatch.name,
+          discountType: publicMatch.discountType,
+          discountValue: publicMatch.discountValue,
+          maxDiscountAmount: publicMatch.maxDiscountAmount,
+          originalAmount: course.price,
+          discountAmount: publicMatch.estimatedDiscountAmount,
+          finalAmount: publicMatch.estimatedFinalAmount,
+        });
+        setVoucherMessage(null);
+        return;
+      }
+      router.push(`/login?redirect=${encodeURIComponent(`/courses/${course.slug}`)}`);
+      return;
+    }
+
+    setValidatingVoucher(true);
+    setVoucherMessage(null);
+    try {
+      const res = await voucherService.validateVoucher({
+        courseId: course.courseId,
+        code: rawCode,
+      });
+      if (res.isValid) {
+        setVoucherInput(res.code);
+        setAppliedVoucher(res);
+        setVoucherMessage(null);
+        toast.success(res.message);
+      } else {
+        setAppliedVoucher(null);
+        setVoucherMessage(res.message);
+      }
+    } catch (err) {
+      setAppliedVoucher(null);
+      setVoucherMessage(parseApiError(err, "Không thể kiểm tra mã voucher.").message);
+    } finally {
+      setValidatingVoucher(false);
+    }
+  }
+
+  function handleClearVoucher() {
+    setAppliedVoucher(null);
+    setVoucherInput("");
+    setVoucherMessage(null);
+  }
+
   async function handleBuyOrEnroll() {
     if (!course || creatingOrder) return;
     if (!isAuthenticated) {
@@ -187,9 +272,11 @@ export default function CourseDetailPage() {
       const order = await orderService.createOrder({
         courseId: course.courseId,
         paymentMethod: course.price <= 0 ? "Free" : "QR_Sandbox",
+        voucherCode: appliedVoucher?.isValid ? appliedVoucher.code : null,
       });
 
-      if (course.price <= 0 && order.status === "Paid" && order.isEnrolled) {
+      if (order.status === "Paid" && order.isEnrolled) {
+        toast.success("Khóa học đã được mở khóa thành công!");
         router.push(`/learn/${course.courseId}`);
       } else {
         router.push(`/orders/${order.orderId}`);
@@ -493,6 +580,14 @@ export default function CourseDetailPage() {
               </div>
             </section>
           )}
+
+          {/* Đánh giá công khai từ học viên của khóa học */}
+          <CourseReviewsSection
+            courseId={course.courseId}
+            courseTitle={course.title}
+            isEnrolled={course.isEnrolled}
+            isAuthenticated={isAuthenticated}
+          />
         </div>
 
         {/* Right Purchase / Progress Panel */}
@@ -515,12 +610,113 @@ export default function CourseDetailPage() {
               </div>
             )}
             <div className="space-y-4 p-5">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-xs font-medium text-slate-600">Học phí trọn khóa</span>
-                <span className="font-heading text-2xl font-bold text-slate-900 tabular-nums">
-                  {formatCurrencyVnd(course.price)}
-                </span>
+              <div className="space-y-1">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-600">Học phí trọn khóa</span>
+                  <div className="text-right tabular-nums">
+                    {appliedVoucher?.isValid && appliedVoucher.discountAmount > 0 ? (
+                      <div className="space-y-0.5">
+                        <span className="block text-xs text-slate-500 line-through">
+                          {formatCurrencyVnd(appliedVoucher.originalAmount)}
+                        </span>
+                        <span className="font-heading text-2xl font-bold text-blue-700">
+                          {formatCurrencyVnd(appliedVoucher.finalAmount)}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="font-heading text-2xl font-bold text-slate-900">
+                        {formatCurrencyVnd(course.price)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {appliedVoucher?.isValid && appliedVoucher.discountAmount > 0 && (
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-emerald-700">
+                      Mã {appliedVoucher.code} (−{formatCurrencyVnd(appliedVoucher.discountAmount)})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleClearVoucher}
+                      className="font-semibold text-slate-600 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                    >
+                      Gỡ mã
+                    </button>
+                  </div>
+                )}
               </div>
+
+              {/* Voucher Selector & Input (chỉ hiện khi chưa mua, chưa có đơn pending và khóa trả phí) */}
+              {!course.isEnrolled && !pendingOrder && course.price > 0 && (
+                <div className="space-y-2.5 border-t border-slate-200/75 pt-3.5">
+                  {publicVouchers.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-amber-800">
+                        Ưu đãi khả dụng cho khóa học
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {publicVouchers.slice(0, 3).map((v) => {
+                          const isSelected = appliedVoucher?.code === v.code;
+                          return (
+                            <button
+                              key={v.voucherId}
+                              type="button"
+                              disabled={validatingVoucher}
+                              onClick={() => void handleValidateVoucher(v.code)}
+                              title={v.description ?? v.name}
+                              className={`inline-flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 py-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 ${
+                                isSelected
+                                  ? "border-amber-700 bg-amber-100 font-semibold text-amber-900"
+                                  : "border-amber-200 bg-amber-50/85 font-medium text-amber-900 hover:bg-amber-100/90"
+                              }`}
+                            >
+                              <span className="font-mono font-bold">{v.code}</span>
+                              <span className="text-[11px] text-amber-800 tabular-nums">
+                                (−{formatCurrencyVnd(v.estimatedDiscountAmount)})
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {isAuthenticated && (
+                    <div className="space-y-1.5">
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={voucherInput}
+                          onChange={(e) =>
+                            setVoucherInput(e.target.value.toUpperCase().replace(/\s+/g, ""))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.nativeEvent.isComposing) return;
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void handleValidateVoucher();
+                            }
+                          }}
+                          placeholder="Nhập mã voucher..."
+                          aria-label="Nhập mã giảm giá"
+                          className="h-10 min-w-0 flex-1 rounded-md border border-slate-300 bg-white/95 px-3 font-mono text-xs font-semibold text-slate-900 uppercase placeholder:font-sans placeholder:font-normal placeholder:normal-case focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+                        />
+                        <button
+                          type="button"
+                          disabled={validatingVoucher || !voucherInput.trim()}
+                          onClick={() => void handleValidateVoucher()}
+                          className="inline-flex h-10 shrink-0 items-center justify-center rounded-md border border-blue-700 bg-white px-3 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                        >
+                          {validatingVoucher ? "Đang kiểm tra..." : "Áp dụng"}
+                        </button>
+                      </div>
+                      {voucherMessage && (
+                        <p className="text-xs font-medium text-red-600">{voucherMessage}</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {course.isEnrolled ? (
                 <div className="space-y-3">

@@ -169,6 +169,7 @@ public sealed class JsonEmailTemplateStore : IEmailTemplateStore
                 ["StudentName"] = "Nguyễn Minh Anh",
                 ["CourseTitle"] = "IELTS Academic 6.5+ Toàn Diện 4 Kỹ Năng",
                 ["CertificateTitle"] = "Chứng chỉ Hoàn thành IELTS Academic 6.5+",
+                ["CertificateNumber"] = "000001",
                 ["CertificateCode"] = "EL-IELTS-202612-YZCX",
                 ["IssuedAt"] = "16/12/2026",
                 ["VerifyUrl"] = $"{baseUrl}/certificates/EL-IELTS-202612-YZCX",
@@ -276,7 +277,8 @@ public sealed class JsonEmailTemplateStore : IEmailTemplateStore
                 new() { Key = "{{StudentName}}", Label = "Họ tên học viên", SampleValue = sampleData["StudentName"] },
                 new() { Key = "{{CourseTitle}}", Label = "Tên khóa học", SampleValue = sampleData["CourseTitle"] },
                 new() { Key = "{{CertificateTitle}}", Label = "Tiêu đề chứng chỉ", SampleValue = sampleData["CertificateTitle"] },
-                new() { Key = "{{CertificateCode}}", Label = "Mã chứng chỉ", SampleValue = sampleData["CertificateCode"] },
+                new() { Key = "{{CertificateNumber}}", Label = "Số chứng chỉ tăng dần", SampleValue = sampleData["CertificateNumber"] },
+                new() { Key = "{{CertificateCode}}", Label = "Mã xác thực chứng chỉ", SampleValue = sampleData["CertificateCode"] },
                 new() { Key = "{{IssuedAt}}", Label = "Ngày cấp", SampleValue = sampleData["IssuedAt"] },
                 new() { Key = "{{VerifyUrl}}", Label = "Liên kết xác thực", SampleValue = sampleData["VerifyUrl"], IsUrl = true },
                 new() { Key = "{{PlatformName}}", Label = "Tên nền tảng", SampleValue = sampleData["PlatformName"] }
@@ -405,7 +407,11 @@ public sealed class JsonEmailTemplateStore : IEmailTemplateStore
             <td style="padding:6px 0;color:#0F172A;font-weight:600;text-align:right;">{{CertificateTitle}}</td>
           </tr>
           <tr>
-            <td style="padding:6px 0;color:#64748B;border-top:1px solid #E2E8F0;">Mã chứng chỉ</td>
+            <td style="padding:6px 0;color:#64748B;border-top:1px solid #E2E8F0;">Số chứng chỉ</td>
+            <td style="padding:6px 0;color:#92400E;font-family:Consolas,Monaco,'Courier New',monospace;font-weight:700;text-align:right;border-top:1px solid #E2E8F0;">{{CertificateNumber}}</td>
+          </tr>
+          <tr>
+            <td style="padding:6px 0;color:#64748B;border-top:1px solid #E2E8F0;">Mã xác thực</td>
             <td style="padding:6px 0;color:#1D4ED8;font-family:Consolas,Monaco,'Courier New',monospace;font-weight:700;text-align:right;border-top:1px solid #E2E8F0;">{{CertificateCode}}</td>
           </tr>
           <tr>

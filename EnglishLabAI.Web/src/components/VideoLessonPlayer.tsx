@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2] as const;
+export const LESSON_COMPLETION_THRESHOLD_PERCENT = 90;
 
 export function extractYouTubeVideoId(url?: string | null): string | null {
   if (!url) return null;
@@ -11,6 +12,40 @@ export function extractYouTubeVideoId(url?: string | null): string | null {
     /(?:youtube\.com\/(?:watch\?.*v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i,
   );
   return match ? match[1] : null;
+}
+
+function getWatchedStorageKey(lessonId: number): string {
+  return `englishlab_watched_secs_${lessonId}`;
+}
+
+function loadPersistedWatchedSeconds(lessonId: number): Set<number> {
+  if (typeof window === "undefined") return new Set<number>();
+  try {
+    const raw = window.localStorage.getItem(getWatchedStorageKey(lessonId));
+    if (!raw) return new Set<number>();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set<number>();
+    const set = new Set<number>();
+    for (const item of parsed) {
+      if (typeof item === "number" && Number.isInteger(item) && item >= 0) {
+        set.add(item);
+      }
+    }
+    return set;
+  } catch {
+    return new Set<number>();
+  }
+}
+
+function persistWatchedSeconds(lessonId: number, watched: Set<number>): void {
+  if (typeof window === "undefined") return;
+  try {
+    // Giới hạn hợp lý tối đa 14.400 giây (4 giờ) để tránh đầy localStorage
+    const arr = Array.from(watched).slice(0, 14400);
+    window.localStorage.setItem(getWatchedStorageKey(lessonId), JSON.stringify(arr));
+  } catch {
+    // Bỏ qua lỗi quota localStorage
+  }
 }
 
 interface YTPlayerInstance {
@@ -109,6 +144,8 @@ export interface VideoProgressTick {
   positionSeconds: number;
   watchedPercent: number;
   markCompleted: boolean;
+  /** true khi video vừa chạy hết nhưng số giây xem thực tế chưa đủ 90% do tua cóc */
+  endedUnderThreshold?: boolean;
 }
 
 export interface VideoLessonPlayerProps {
@@ -119,8 +156,10 @@ export interface VideoLessonPlayerProps {
   youTubeVideoId?: string | null;
   durationSeconds: number;
   initialPositionSeconds: number;
+  initialProgressPercent?: number;
   canTrackProgress: boolean;
   onProgress: (tick: VideoProgressTick) => void;
+  onFallbackModeChange?: (isFallback: boolean) => void;
 }
 
 export function VideoLessonPlayer({
@@ -131,8 +170,10 @@ export function VideoLessonPlayer({
   youTubeVideoId,
   durationSeconds,
   initialPositionSeconds,
+  initialProgressPercent = 0,
   canTrackProgress,
   onProgress,
+  onFallbackModeChange,
 }: VideoLessonPlayerProps) {
   const resolvedYouTubeId =
     youTubeVideoId ||
@@ -150,9 +191,16 @@ export function VideoLessonPlayer({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const ytContainerRef = useRef<HTMLDivElement | null>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
+
+  // Theo dõi giây đã xem thực tế (cho phép tua tự do nhưng tua cóc không được cộng %)
+  const watchedSecondsRef = useRef<Set<number>>(new Set());
+  const baselinePercentRef = useRef<number>(initialProgressPercent);
+  const lastSampledTimeRef = useRef<number | null>(null);
+  const lastSampledWallRef = useRef<number>(0);
+  const playbackRateRef = useRef<number>(1);
   const lastPeriodicSyncRef = useRef<number>(0);
   const latestPositionRef = useRef<number>(initialPositionSeconds);
-  const latestPercentRef = useRef<number>(0);
+  const effectiveDurationRef = useRef<number>(durationSeconds);
   const hasPlayedRef = useRef<boolean>(false);
   const onProgressRef = useRef(onProgress);
   const canTrackRef = useRef(canTrackProgress);
@@ -168,28 +216,110 @@ export function VideoLessonPlayer({
     canTrackRef.current = canTrackProgress;
   }, [canTrackProgress]);
 
+  useEffect(() => {
+    playbackRateRef.current = playbackRate;
+  }, [playbackRate]);
+
+  useEffect(() => {
+    onFallbackModeChange?.(ytFallbackIframe);
+  }, [ytFallbackIframe, onFallbackModeChange]);
+
+  // Nạp lại tập giây đã xem thực tế mỗi khi chuyển sang bài học khác
+  useEffect(() => {
+    watchedSecondsRef.current = loadPersistedWatchedSeconds(lessonId);
+    baselinePercentRef.current = initialProgressPercent;
+    effectiveDurationRef.current = durationSeconds;
+    latestPositionRef.current = initialPositionSeconds;
+    lastSampledTimeRef.current = null;
+    lastSampledWallRef.current = 0;
+    lastPeriodicSyncRef.current = 0;
+    hasPlayedRef.current = false;
+  }, [lessonId, initialProgressPercent, durationSeconds, initialPositionSeconds]);
+
+  // Ghi nhận các giây phát liên tục thực tế; nếu phát hiện tua nhảy cóc thì bỏ qua đoạn nhảy
+  const recordPlaybackSample = useCallback((currentTime: number, totalDuration: number) => {
+    if (!Number.isFinite(currentTime) || currentTime < 0) return;
+    if (Number.isFinite(totalDuration) && totalDuration > 0) {
+      effectiveDurationRef.current = totalDuration;
+    }
+
+    const now = Date.now();
+    const prevTime = lastSampledTimeRef.current;
+    const prevWall = lastSampledWallRef.current;
+
+    if (prevTime !== null && prevWall > 0) {
+      const deltaVideo = currentTime - prevTime;
+      const deltaWallSec = Math.max(0.1, (now - prevWall) / 1000);
+      const effectiveRate = Math.min(2, Math.max(0.75, playbackRateRef.current));
+      // Nếu độ nhảy video khớp với thời gian thực × tốc độ phát (+ dung sai 1.5s) -> xem thật
+      const maxContinuousStep = Math.max(2.5, deltaWallSec * effectiveRate + 1.5);
+
+      if (deltaVideo > 0 && deltaVideo <= maxContinuousStep) {
+        const startSec = Math.max(0, Math.floor(prevTime));
+        const endSec = Math.max(startSec, Math.floor(currentTime));
+        const maxDurSec =
+          effectiveDurationRef.current > 0
+            ? Math.ceil(effectiveDurationRef.current)
+            : endSec;
+        for (let s = startSec; s <= Math.min(endSec, maxDurSec); s += 1) {
+          watchedSecondsRef.current.add(s);
+        }
+      }
+      // Nếu deltaVideo > maxContinuousStep hoặc deltaVideo < 0: đây là thao tác tua cóc -> không cộng giây nhảy qua
+    }
+
+    lastSampledTimeRef.current = currentTime;
+    lastSampledWallRef.current = now;
+    latestPositionRef.current = Math.floor(currentTime);
+  }, []);
+
+  const resetPlaybackSampleAnchor = useCallback((newPosition?: number) => {
+    lastSampledTimeRef.current =
+      typeof newPosition === "number" && Number.isFinite(newPosition) ? newPosition : null;
+    lastSampledWallRef.current = Date.now();
+  }, []);
+
+  const computeActualWatchedPercent = useCallback((dur: number): number => {
+    const effectiveDur =
+      Number.isFinite(dur) && dur > 0 ? dur : effectiveDurationRef.current;
+    const measuredPct =
+      effectiveDur > 0
+        ? Math.min(
+            100,
+            Math.max(
+              0,
+              Number(((watchedSecondsRef.current.size / effectiveDur) * 100).toFixed(2)),
+            ),
+          )
+        : 0;
+    // Giữ mức sàn từ dữ liệu server (nếu học viên chuyển thiết bị) và luôn không giảm
+    return Math.max(baselinePercentRef.current, measuredPct);
+  }, []);
+
   const emitProgress = useCallback(
-    (pos: number, dur: number, markCompleted: boolean) => {
+    (pos: number, dur: number, isEndedEvent: boolean) => {
       if (!canTrackRef.current) return;
       const safePos = Math.max(0, Math.floor(pos));
-      const effectiveDur = dur > 0 ? dur : durationSeconds;
-      const pct = markCompleted
-        ? 100
-        : effectiveDur > 0
-          ? Math.min(100, Math.max(0, Number(((safePos / effectiveDur) * 100).toFixed(2))))
-          : 0;
+      const actualPct = computeActualWatchedPercent(dur);
+      const reachedThreshold = actualPct >= LESSON_COMPLETION_THRESHOLD_PERCENT;
+
+      persistWatchedSeconds(lessonId, watchedSecondsRef.current);
       latestPositionRef.current = safePos;
-      latestPercentRef.current = pct;
+      if (actualPct > baselinePercentRef.current) {
+        baselinePercentRef.current = actualPct;
+      }
+
       onProgressRef.current({
         positionSeconds: safePos,
-        watchedPercent: pct,
-        markCompleted: markCompleted || pct >= 85,
+        watchedPercent: reachedThreshold ? 100 : actualPct,
+        markCompleted: reachedThreshold,
+        endedUnderThreshold: isEndedEvent && !reachedThreshold,
       });
     },
-    [durationSeconds],
+    [computeActualWatchedPercent, lessonId],
   );
 
-  // Sync MP4 playback rate
+  // Sync MP4 / YouTube playback rate
   useEffect(() => {
     if (!isYouTube && videoRef.current) {
       videoRef.current.playbackRate = playbackRate;
@@ -202,44 +332,55 @@ export function VideoLessonPlayer({
     }
   }, [playbackRate, isYouTube]);
 
-  // YouTube IFrame Player API lifecycle
+  // YouTube IFrame Player API lifecycle (mẫu 1s đo giây xem thực tế + sync API mỗi 10s)
   useEffect(() => {
     if (!isYouTube || !resolvedYouTubeId) return;
 
     let cancelled = false;
-    let pollTimer: number | null = null;
+    let sampleTimer: number | null = null;
     hasPlayedRef.current = false;
 
-    const clearPoll = () => {
-      if (pollTimer !== null) {
-        window.clearInterval(pollTimer);
-        pollTimer = null;
+    const clearSampleTimer = () => {
+      if (sampleTimer !== null) {
+        window.clearInterval(sampleTimer);
+        sampleTimer = null;
       }
     };
 
-    const startPolling = (player: YTPlayerInstance) => {
-      clearPoll();
-      pollTimer = window.setInterval(() => {
+    const startSampling = (player: YTPlayerInstance) => {
+      clearSampleTimer();
+      try {
+        const cur = player.getCurrentTime?.() ?? 0;
+        resetPlaybackSampleAnchor(cur);
+      } catch {
+        resetPlaybackSampleAnchor();
+      }
+
+      sampleTimer = window.setInterval(() => {
         if (cancelled) return;
         try {
           const state = player.getPlayerState?.();
           if (state === 1) {
             const cur = player.getCurrentTime?.() ?? 0;
             const dur = player.getDuration?.() ?? durationSeconds;
-            latestPositionRef.current = Math.floor(cur);
-            emitProgress(cur, dur, false);
+            recordPlaybackSample(cur, dur);
+
+            const now = Date.now();
+            if (now - lastPeriodicSyncRef.current >= 10_000) {
+              lastPeriodicSyncRef.current = now;
+              emitProgress(cur, dur, false);
+            }
           }
         } catch {
           // ignore transient YT read error
         }
-      }, 10_000);
+      }, 1_000);
     };
 
     void loadYouTubeIframeApi()
       .then((YT) => {
         if (cancelled || !ytContainerRef.current) return;
 
-        // Tạo node mount mới sạch cho YT.Player
         ytContainerRef.current.innerHTML = "";
         const mountDiv = document.createElement("div");
         mountDiv.id = ytMountId;
@@ -276,15 +417,24 @@ export function VideoLessonPlayer({
               const dur = ev.target.getDuration?.() ?? durationSeconds;
               if (state === 1) {
                 hasPlayedRef.current = true;
-                startPolling(ev.target);
+                startSampling(ev.target);
               } else if (state === 2) {
-                clearPoll();
+                clearSampleTimer();
                 if (hasPlayedRef.current) {
+                  recordPlaybackSample(cur, dur);
                   emitProgress(cur, dur, false);
                 }
+                resetPlaybackSampleAnchor();
               } else if (state === 0) {
-                clearPoll();
+                clearSampleTimer();
+                if (hasPlayedRef.current) {
+                  recordPlaybackSample(dur > 0 ? dur : cur, dur);
+                }
                 emitProgress(dur > 0 ? dur : cur, dur, true);
+                resetPlaybackSampleAnchor();
+              } else if (state === 3) {
+                // Buffering (thường xảy ra ngay khi tua) -> đặt lại mốc neo để tránh cộng giây nhảy cóc
+                resetPlaybackSampleAnchor();
               }
             },
             onError: () => {
@@ -305,7 +455,7 @@ export function VideoLessonPlayer({
 
     return () => {
       cancelled = true;
-      clearPoll();
+      clearSampleTimer();
       const player = ytPlayerRef.current;
       if (player && hasPlayedRef.current) {
         try {
@@ -324,42 +474,60 @@ export function VideoLessonPlayer({
       ytPlayerRef.current = null;
       setYtReady(false);
     };
-  }, [isYouTube, resolvedYouTubeId, ytMountId, initialPositionSeconds, durationSeconds, emitProgress]);
+  }, [
+    isYouTube,
+    resolvedYouTubeId,
+    ytMountId,
+    initialPositionSeconds,
+    durationSeconds,
+    emitProgress,
+    recordPlaybackSample,
+    resetPlaybackSampleAnchor,
+  ]);
 
   // Save final MP4 position when switching lessons / unmounting
   useEffect(() => {
     if (isYouTube) return;
-    hasPlayedRef.current = false;
-    lastPeriodicSyncRef.current = 0;
 
     return () => {
       if (hasPlayedRef.current && latestPositionRef.current > 0) {
-        emitProgress(latestPositionRef.current, durationSeconds, false);
+        emitProgress(latestPositionRef.current, effectiveDurationRef.current, false);
       }
     };
-  }, [isYouTube, lessonId, durationSeconds, emitProgress]);
+  }, [isYouTube, lessonId, emitProgress]);
 
   const handleSeekBy = useCallback(
     (deltaSeconds: number) => {
       if (!isYouTube && videoRef.current) {
         const video = videoRef.current;
-        const maxDur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : durationSeconds;
-        const next = Math.max(0, Math.min(maxDur || video.currentTime + deltaSeconds, video.currentTime + deltaSeconds));
+        const maxDur =
+          Number.isFinite(video.duration) && video.duration > 0
+            ? video.duration
+            : durationSeconds;
+        const next = Math.max(
+          0,
+          Math.min(maxDur || video.currentTime + deltaSeconds, video.currentTime + deltaSeconds),
+        );
         video.currentTime = next;
+        resetPlaybackSampleAnchor(next);
         latestPositionRef.current = Math.floor(next);
       } else if (isYouTube && ytPlayerRef.current?.seekTo && ytPlayerRef.current?.getCurrentTime) {
         try {
           const cur = ytPlayerRef.current.getCurrentTime();
           const dur = ytPlayerRef.current.getDuration?.() ?? durationSeconds;
-          const next = Math.max(0, Math.min(dur > 0 ? dur : cur + deltaSeconds, cur + deltaSeconds));
+          const next = Math.max(
+            0,
+            Math.min(dur > 0 ? dur : cur + deltaSeconds, cur + deltaSeconds),
+          );
           ytPlayerRef.current.seekTo(next, true);
+          resetPlaybackSampleAnchor(next);
           latestPositionRef.current = Math.floor(next);
         } catch {
           // ignore
         }
       }
     },
-    [isYouTube, durationSeconds],
+    [isYouTube, durationSeconds, resetPlaybackSampleAnchor],
   );
 
   const handleTogglePlayPause = useCallback(() => {
@@ -422,6 +590,9 @@ export function VideoLessonPlayer({
     const video = videoRef.current;
     if (!video) return;
     video.playbackRate = playbackRate;
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      effectiveDurationRef.current = video.duration;
+    }
     if (
       initialPositionSeconds > 2 &&
       Number.isFinite(video.duration) &&
@@ -429,15 +600,34 @@ export function VideoLessonPlayer({
       initialPositionSeconds < video.duration - 4
     ) {
       video.currentTime = initialPositionSeconds;
+      resetPlaybackSampleAnchor(initialPositionSeconds);
+    }
+  }
+
+  function handleMp4Seeking() {
+    const video = videoRef.current;
+    resetPlaybackSampleAnchor(video?.currentTime);
+  }
+
+  function handleMp4Seeked() {
+    const video = videoRef.current;
+    resetPlaybackSampleAnchor(video?.currentTime);
+  }
+
+  function handleMp4Play() {
+    const video = videoRef.current;
+    if (video) {
+      resetPlaybackSampleAnchor(video.currentTime);
     }
   }
 
   function handleMp4TimeUpdate() {
     const video = videoRef.current;
     if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+    if (video.paused || video.seeking) return;
 
     hasPlayedRef.current = true;
-    latestPositionRef.current = Math.floor(video.currentTime);
+    recordPlaybackSample(video.currentTime, video.duration);
 
     const now = Date.now();
     if (now - lastPeriodicSyncRef.current >= 10_000) {
@@ -450,8 +640,10 @@ export function VideoLessonPlayer({
     const video = videoRef.current;
     if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
     if (hasPlayedRef.current) {
+      recordPlaybackSample(video.currentTime, video.duration);
       emitProgress(video.currentTime, video.duration, false);
     }
+    resetPlaybackSampleAnchor();
   }
 
   function handleMp4Ended() {
@@ -460,7 +652,11 @@ export function VideoLessonPlayer({
       video && Number.isFinite(video.duration) && video.duration > 0
         ? video.duration
         : durationSeconds;
+    if (hasPlayedRef.current) {
+      recordPlaybackSample(dur, dur);
+    }
     emitProgress(dur, dur, true);
+    resetPlaybackSampleAnchor();
   }
 
   const hasVideo = Boolean(isYouTube ? resolvedYouTubeId : videoUrl);
@@ -489,6 +685,9 @@ export function VideoLessonPlayer({
             preload="metadata"
             src={videoUrl}
             onLoadedMetadata={handleMp4LoadedMetadata}
+            onPlay={handleMp4Play}
+            onSeeking={handleMp4Seeking}
+            onSeeked={handleMp4Seeked}
             onTimeUpdate={handleMp4TimeUpdate}
             onPause={handleMp4Pause}
             onEnded={handleMp4Ended}

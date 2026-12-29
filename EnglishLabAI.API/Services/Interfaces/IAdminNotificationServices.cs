@@ -24,6 +24,7 @@ public interface IAdminCourseEnrollmentService
         int courseId,
         string? status,
         string? progressFilter,
+        string? gradeFilter,
         string? search,
         int page,
         int pageSize,

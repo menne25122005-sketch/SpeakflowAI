@@ -19,6 +19,8 @@ public class OrderService : IOrderService
     private readonly IAuditLogService _auditLogService;
     private readonly IEmailService _emailService;
     private readonly IRealtimeNotificationService _realtimeNotificationService;
+    private readonly IVoucherStore _voucherStore;
+    private readonly IRefundRequestStore _refundStore;
     private readonly ILogger<OrderService> _logger;
 
     public OrderService(
@@ -27,6 +29,8 @@ public class OrderService : IOrderService
         IAuditLogService auditLogService,
         IEmailService emailService,
         IRealtimeNotificationService realtimeNotificationService,
+        IVoucherStore voucherStore,
+        IRefundRequestStore refundStore,
         ILogger<OrderService> logger)
     {
         _dbContext = dbContext;
@@ -34,6 +38,8 @@ public class OrderService : IOrderService
         _auditLogService = auditLogService;
         _emailService = emailService;
         _realtimeNotificationService = realtimeNotificationService;
+        _voucherStore = voucherStore;
+        _refundStore = refundStore;
         _logger = logger;
     }
 
@@ -148,18 +154,126 @@ public class OrderService : IOrderService
             return QuizServiceResult<OrderDetailResponse>.Ok(detail!);
         }
 
-        // Khóa học trả phí: nếu đang có đơn Pending cùng giá của chính học viên -> tái sử dụng để tránh tạo rác
-        var existingPending = await _dbContext.Orders
+        // Khóa học trả phí: kiểm tra voucher trước (nếu học viên có nhập mã)
+        var requestedVoucherCode = string.IsNullOrWhiteSpace(request.VoucherCode)
+            ? null
+            : request.VoucherCode.Trim().ToUpperInvariant();
+
+        decimal finalOrderAmount = course.Price;
+        string? validatedVoucherCode = null;
+        if (!string.IsNullOrWhiteSpace(requestedVoucherCode))
+        {
+            var validation = await _voucherStore.ValidateOnlyAsync(
+                requestedVoucherCode,
+                course.CourseId,
+                course.Price,
+                userId,
+                excludeOrderId: null,
+                cancellationToken);
+
+            if (!validation.IsValid)
+            {
+                return QuizServiceResult<OrderDetailResponse>.BadRequest(validation.Message);
+            }
+
+            validatedVoucherCode = validation.Code;
+            finalOrderAmount = validation.FinalAmount;
+        }
+
+        var studentInfo = await _dbContext.Users
             .AsNoTracking()
+            .Where(u => u.UserId == userId)
+            .Select(u => new { u.FullName, u.Email })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var studentName = studentInfo?.FullName ?? "Học viên";
+        var studentEmail = studentInfo?.Email ?? string.Empty;
+
+        // Nếu voucher giảm 100% (thành tiền = 0 đ): kích hoạt ngay Paid + Enrollment + chốt voucher Redeemed
+        if (!string.IsNullOrWhiteSpace(validatedVoucherCode) && finalOrderAmount <= 0m)
+        {
+            var (zeroOrderId, zeroOrderCode, newlyEnrolled) = await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
+            {
+                await RowLockHelper.LockCourseAsync(_dbContext, course.CourseId, ct);
+
+                var orderCode = GenerateUniqueCode("SF");
+                var zeroOrder = new Order
+                {
+                    OrderCode = orderCode,
+                    UserId = userId,
+                    CourseId = course.CourseId,
+                    TotalAmount = 0m,
+                    Status = "Paid",
+                    PaymentMethod = "Voucher_100",
+                    Note = $"Áp dụng mã voucher {validatedVoucherCode} (giảm 100%)",
+                    CreatedAt = utcNow,
+                    PaidAt = utcNow
+                };
+
+                _dbContext.Orders.Add(zeroOrder);
+                await _dbContext.SaveChangesAsync(ct);
+
+                _dbContext.PaymentTransactions.Add(new PaymentTransaction
+                {
+                    OrderId = zeroOrder.OrderId,
+                    Provider = "Voucher_100",
+                    ProviderReference = $"VCH-{orderCode}-{GenerateRandomHex(6)}",
+                    Amount = 0m,
+                    Status = "Success",
+                    RawPayload = JsonSerializer.Serialize(new { voucherCode = validatedVoucherCode, originalAmount = course.Price }),
+                    CreatedAt = utcNow,
+                    PaidAt = utcNow
+                });
+
+                var activated = await EnsureActiveEnrollmentWithSnapshotsAsync(userId, course.CourseId, zeroOrder.OrderId, utcNow, ct);
+                await _dbContext.SaveChangesAsync(ct);
+
+                return (zeroOrder.OrderId, orderCode, activated);
+            }, cancellationToken: cancellationToken);
+
+            await _voucherStore.ReserveForOrderAsync(
+                validatedVoucherCode,
+                zeroOrderId,
+                zeroOrderCode,
+                userId,
+                studentName,
+                studentEmail,
+                course.CourseId,
+                course.Title,
+                course.Price,
+                markRedeemedImmediately: true,
+                cancellationToken);
+
+            var zeroDetail = await LoadOrderDetailAsync(zeroOrderId, cancellationToken);
+            if (newlyEnrolled && zeroDetail is not null)
+            {
+                await TrySendCourseEnrolledEmailAsync(zeroDetail, utcNow, cancellationToken);
+                await TryPublishEnrollmentActivatedRealtimeAsync(zeroDetail, utcNow, isOrderPaidEvent: true, cancellationToken);
+            }
+
+            return QuizServiceResult<OrderDetailResponse>.Ok(zeroDetail!);
+        }
+
+        // Khóa học trả phí: nếu đang có đơn Pending cho cùng khóa học -> tái sử dụng (và cập nhật voucher nếu có truyền)
+        var existingPending = await _dbContext.Orders
             .Where(o => o.UserId == userId &&
                         o.CourseId == course.CourseId &&
-                        o.Status == "Pending" &&
-                        o.TotalAmount == course.Price)
+                        o.Status == "Pending")
             .OrderByDescending(o => o.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
         if (existingPending is not null)
         {
+            if (!string.IsNullOrWhiteSpace(validatedVoucherCode))
+            {
+                var applyExisting = await ApplyOrderVoucherAsync(
+                    existingPending.OrderId,
+                    userId,
+                    validatedVoucherCode,
+                    cancellationToken);
+                return applyExisting;
+            }
+
             var reusedDetail = await LoadOrderDetailAsync(existingPending.OrderId, cancellationToken);
             return QuizServiceResult<OrderDetailResponse>.Ok(reusedDetail!);
         }
@@ -177,16 +291,43 @@ public class OrderService : IOrderService
             OrderCode = GenerateUniqueCode("SF"),
             UserId = userId,
             CourseId = course.CourseId,
-            TotalAmount = course.Price,
+            TotalAmount = finalOrderAmount,
             Status = "Pending",
             PaymentMethod = paymentMethod,
-            Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
+            Note = string.IsNullOrWhiteSpace(request.Note)
+                ? (!string.IsNullOrWhiteSpace(validatedVoucherCode) ? $"Áp dụng mã voucher {validatedVoucherCode}" : null)
+                : request.Note.Trim(),
             CreatedAt = utcNow,
             PaidAt = null
         };
 
         _dbContext.Orders.Add(order);
         await _dbContext.SaveChangesAsync(cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(validatedVoucherCode))
+        {
+            var reserve = await _voucherStore.ReserveForOrderAsync(
+                validatedVoucherCode,
+                order.OrderId,
+                order.OrderCode,
+                userId,
+                studentName,
+                studentEmail,
+                course.CourseId,
+                course.Title,
+                course.Price,
+                markRedeemedImmediately: false,
+                cancellationToken);
+
+            if (!reserve.Succeeded)
+            {
+                // Rollback giá về giá gốc nếu hết lượt đột ngột do cạnh tranh
+                order.TotalAmount = course.Price;
+                await _dbContext.SaveChangesAsync(cancellationToken);
+                return QuizServiceResult<OrderDetailResponse>.BadRequest(
+                    reserve.ErrorMessage ?? "Không thể giữ lượt cho mã voucher.");
+            }
+        }
 
         var createdDetail = await LoadOrderDetailAsync(order.OrderId, cancellationToken);
         if (createdDetail is not null)
@@ -224,6 +365,7 @@ public class OrderService : IOrderService
         var pendingCount = allOrders.Count(o => string.Equals(o.Status, "Pending", StringComparison.OrdinalIgnoreCase));
         var failedCount = allOrders.Count(o => string.Equals(o.Status, "Failed", StringComparison.OrdinalIgnoreCase));
         var cancelledCount = allOrders.Count(o => string.Equals(o.Status, "Cancelled", StringComparison.OrdinalIgnoreCase));
+        var refundedCount = allOrders.Count(o => string.Equals(o.Status, "Refunded", StringComparison.OrdinalIgnoreCase));
         var totalSpent = allOrders
             .Where(o => string.Equals(o.Status, "Paid", StringComparison.OrdinalIgnoreCase))
             .Sum(o => o.TotalAmount);
@@ -250,6 +392,15 @@ public class OrderService : IOrderService
                 o.Course.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase));
         }
 
+        var filteredList = filtered.ToList();
+        var orderIds = filteredList.Select(o => o.OrderId).ToList();
+        var usagesByOrderId = await _voucherStore.GetActiveUsagesByOrderIdsAsync(
+            orderIds,
+            cancellationToken);
+        var refundsByOrderId = await _refundStore.GetLatestByOrderIdsAsync(
+            orderIds,
+            cancellationToken);
+
         return new MyOrderListResponse
         {
             TotalOrders = totalOrders,
@@ -257,10 +408,13 @@ public class OrderService : IOrderService
             PendingCount = pendingCount,
             FailedCount = failedCount,
             CancelledCount = cancelledCount,
+            RefundedCount = refundedCount,
             TotalSpent = totalSpent,
-            Orders = filtered.Select(o =>
+            Orders = filteredList.Select(o =>
             {
                 var createdUtc = DateTime.SpecifyKind(o.CreatedAt, DateTimeKind.Utc);
+                usagesByOrderId.TryGetValue(o.OrderId, out var usage);
+                refundsByOrderId.TryGetValue(o.OrderId, out var refund);
                 return new OrderListItemResponse
                 {
                     OrderId = o.OrderId,
@@ -271,13 +425,18 @@ public class OrderService : IOrderService
                     CourseThumbnailUrl = o.Course.ThumbnailUrl,
                     CourseLevel = o.Course.Level,
                     TotalAmount = o.TotalAmount,
+                    OriginalAmount = usage?.OriginalAmount ?? Math.Max(o.TotalAmount, o.Course.Price),
+                    VoucherCode = usage?.VoucherCode,
+                    DiscountAmount = usage?.DiscountAmount ?? 0m,
                     Status = o.Status,
                     PaymentMethod = o.PaymentMethod,
                     Note = o.Note,
                     CreatedAt = createdUtc,
                     ExpiresAt = createdUtc.AddMinutes(15),
                     PaidAt = o.PaidAt,
-                    IsEnrolled = activeCourseIds.Contains(o.CourseId)
+                    IsEnrolled = activeCourseIds.Contains(o.CourseId),
+                    RefundStatus = refund?.Status,
+                    RefundId = refund?.RefundId
                 };
             }).ToList()
         };
@@ -470,6 +629,16 @@ public class OrderService : IOrderService
             return new QuizServiceResult<OrderDetailResponse>(outcome.Status, null, outcome.Message);
         }
 
+        // Tự động hoàn lại lượt voucher đã giữ chỗ cho đơn bị hủy
+        try
+        {
+            await _voucherStore.ReleaseByOrderIdAsync(orderId, DateTime.UtcNow, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể giải phóng voucher khi hủy đơn hàng {OrderId}.", orderId);
+        }
+
         await _auditLogService.LogAsync(
             userId,
             "CancelOrder",
@@ -486,6 +655,114 @@ public class OrderService : IOrderService
 
         var cancelledDetail = await LoadOrderDetailAsync(orderId, cancellationToken);
         return QuizServiceResult<OrderDetailResponse>.Ok(cancelledDetail!);
+    }
+
+    public async Task<QuizServiceResult<OrderDetailResponse>> ApplyOrderVoucherAsync(
+        int orderId,
+        int userId,
+        string? voucherCode,
+        CancellationToken cancellationToken = default)
+    {
+        var orderInfo = await _dbContext.Orders
+            .AsNoTracking()
+            .Include(o => o.User)
+            .Include(o => o.Course)
+            .FirstOrDefaultAsync(o => o.OrderId == orderId, cancellationToken);
+
+        if (orderInfo is null)
+        {
+            return QuizServiceResult<OrderDetailResponse>.NotFound("Không tìm thấy đơn hàng.");
+        }
+
+        if (orderInfo.UserId != userId)
+        {
+            return QuizServiceResult<OrderDetailResponse>.Forbidden("Bạn không có quyền chỉnh sửa mã giảm giá của đơn hàng này.");
+        }
+
+        if (string.Equals(orderInfo.Status, "Paid", StringComparison.OrdinalIgnoreCase))
+        {
+            return QuizServiceResult<OrderDetailResponse>.BadRequest("Đơn hàng đã thanh toán thành công, không thể thay đổi mã voucher.");
+        }
+
+        if (string.Equals(orderInfo.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
+        {
+            return QuizServiceResult<OrderDetailResponse>.BadRequest("Đơn hàng đã bị hủy, không thể áp dụng mã voucher.");
+        }
+
+        var normalizedCode = string.IsNullOrWhiteSpace(voucherCode)
+            ? null
+            : voucherCode.Trim().ToUpperInvariant();
+
+        // Gỡ voucher đang gắn -> hoàn lại lượt giữ chỗ và khôi phục giá gốc của khóa học
+        if (string.IsNullOrWhiteSpace(normalizedCode))
+        {
+            await _voucherStore.ReleaseByOrderIdAsync(orderId, DateTime.UtcNow, cancellationToken);
+
+            await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
+            {
+                await RowLockHelper.LockOrderAsync(_dbContext, orderId, ct);
+                var tracked = await _dbContext.Orders.FirstOrDefaultAsync(o => o.OrderId == orderId, ct);
+                if (tracked is not null && !string.Equals(tracked.Status, "Paid", StringComparison.OrdinalIgnoreCase))
+                {
+                    tracked.TotalAmount = orderInfo.Course.Price;
+                    await _dbContext.SaveChangesAsync(ct);
+                }
+                return true;
+            }, cancellationToken: cancellationToken);
+
+            var removedDetail = await LoadOrderDetailAsync(orderId, cancellationToken);
+            return QuizServiceResult<OrderDetailResponse>.Ok(removedDetail!);
+        }
+
+        // Áp dụng / đổi sang voucher mới (1 đơn tối đa 1 voucher)
+        var reserve = await _voucherStore.ReserveForOrderAsync(
+            normalizedCode,
+            orderInfo.OrderId,
+            orderInfo.OrderCode,
+            orderInfo.UserId,
+            orderInfo.User.FullName,
+            orderInfo.User.Email,
+            orderInfo.CourseId,
+            orderInfo.Course.Title,
+            orderInfo.Course.Price,
+            markRedeemedImmediately: false,
+            cancellationToken);
+
+        if (!reserve.Succeeded || reserve.Usage is null)
+        {
+            return QuizServiceResult<OrderDetailResponse>.BadRequest(
+                reserve.ErrorMessage ?? "Mã voucher không hợp lệ.");
+        }
+
+        var updatedAmount = reserve.Usage.FinalAmount;
+
+        await _transactionExecutor.ExecuteInTransactionAsync(async ct =>
+        {
+            await RowLockHelper.LockOrderAsync(_dbContext, orderId, ct);
+            var tracked = await _dbContext.Orders.FirstOrDefaultAsync(o => o.OrderId == orderId, ct);
+            if (tracked is not null && !string.Equals(tracked.Status, "Paid", StringComparison.OrdinalIgnoreCase))
+            {
+                tracked.TotalAmount = updatedAmount;
+                tracked.Note = $"Áp dụng mã voucher {reserve.Usage.VoucherCode}";
+                await _dbContext.SaveChangesAsync(ct);
+            }
+            return true;
+        }, cancellationToken: cancellationToken);
+
+        // Nếu sau khi áp mã thành tiền = 0 đ -> kích hoạt đơn Paid & mở khóa học ngay
+        if (updatedAmount <= 0m)
+        {
+            return await ConfirmOrderPaidIdempotentAsync(
+                orderId: orderId,
+                provider: "Voucher_100",
+                note: $"Áp dụng mã voucher {reserve.Usage.VoucherCode} (giảm 100%)",
+                actorUserId: userId,
+                isManualAdminConfirm: false,
+                cancellationToken: cancellationToken);
+        }
+
+        var updatedDetail = await LoadOrderDetailAsync(orderId, cancellationToken);
+        return QuizServiceResult<OrderDetailResponse>.Ok(updatedDetail!);
     }
 
     public async Task<AdminOrderListResponse> GetOrdersForAdminAsync(
@@ -526,29 +803,41 @@ public class OrderService : IOrderService
             .ThenByDescending(o => o.OrderId)
             .ToListAsync(cancellationToken);
 
+        var adminUsagesByOrderId = await _voucherStore.GetActiveUsagesByOrderIdsAsync(
+            rows.Select(o => o.OrderId),
+            cancellationToken);
+
         return new AdminOrderListResponse
         {
             TotalOrders = allStats.Count,
             PendingOrders = allStats.Count(x => x.Status == "Pending"),
             PaidOrders = allStats.Count(x => x.Status == "Paid"),
             FailedOrders = allStats.Count(x => x.Status is "Failed" or "Cancelled"),
+            RefundedOrders = allStats.Count(x => x.Status == "Refunded"),
             TotalPaidRevenue = allStats.Where(x => x.Status == "Paid").Sum(x => x.TotalAmount),
-            Orders = rows.Select(o => new AdminOrderListItemResponse
+            Orders = rows.Select(o =>
             {
-                OrderId = o.OrderId,
-                OrderCode = o.OrderCode,
-                UserId = o.UserId,
-                StudentName = o.User.FullName,
-                StudentEmail = o.User.Email,
-                CourseId = o.CourseId,
-                CourseTitle = o.Course.Title,
-                TotalAmount = o.TotalAmount,
-                Status = o.Status,
-                PaymentMethod = o.PaymentMethod,
-                Note = o.Note,
-                CreatedAt = o.CreatedAt,
-                PaidAt = o.PaidAt,
-                HasActiveEnrollment = o.Enrollment is not null && o.Enrollment.Status == "Active"
+                adminUsagesByOrderId.TryGetValue(o.OrderId, out var usage);
+                return new AdminOrderListItemResponse
+                {
+                    OrderId = o.OrderId,
+                    OrderCode = o.OrderCode,
+                    UserId = o.UserId,
+                    StudentName = o.User.FullName,
+                    StudentEmail = o.User.Email,
+                    CourseId = o.CourseId,
+                    CourseTitle = o.Course.Title,
+                    TotalAmount = o.TotalAmount,
+                    OriginalAmount = usage?.OriginalAmount ?? Math.Max(o.TotalAmount, o.Course.Price),
+                    VoucherCode = usage?.VoucherCode,
+                    DiscountAmount = usage?.DiscountAmount ?? 0m,
+                    Status = o.Status,
+                    PaymentMethod = o.PaymentMethod,
+                    Note = o.Note,
+                    CreatedAt = o.CreatedAt,
+                    PaidAt = o.PaidAt,
+                    HasActiveEnrollment = o.Enrollment is not null && o.Enrollment.Status == "Active"
+                };
             }).ToList()
         };
     }
@@ -623,6 +912,11 @@ public class OrderService : IOrderService
                 return (Status: QuizServiceStatus.BadRequest, AlreadyActivated: false, EnrollmentNewlyActivated: false, ActivatedAtUtc: utcNow, Message: "Đơn hàng đã bị hủy, không thể xác nhận thanh toán.");
             }
 
+            if (string.Equals(order.Status, "Refunded", StringComparison.OrdinalIgnoreCase))
+            {
+                return (Status: QuizServiceStatus.BadRequest, AlreadyActivated: false, EnrollmentNewlyActivated: false, ActivatedAtUtc: utcNow, Message: "Đơn hàng đã được hoàn tiền, không thể xác nhận thanh toán lại.");
+            }
+
             // Idempotent check: nếu đơn hàng đã Paid trước đó -> đảm bảo Enrollment tồn tại rồi trả về thành công mà KHÔNG chèn trùng PaymentTransaction
             if (string.Equals(order.Status, "Paid", StringComparison.OrdinalIgnoreCase))
             {
@@ -674,6 +968,16 @@ public class OrderService : IOrderService
         if (txOutcome.Status != QuizServiceStatus.Ok)
         {
             return new QuizServiceResult<OrderDetailResponse>(txOutcome.Status, null, txOutcome.Message);
+        }
+
+        // Chốt trạng thái voucher đã sử dụng (Redeemed) khi đơn hàng Paid
+        try
+        {
+            await _voucherStore.MarkRedeemedByOrderIdAsync(orderId, txOutcome.ActivatedAtUtc, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không thể chốt trạng thái Redeemed cho voucher của đơn {OrderId}.", orderId);
         }
 
         var detail = await LoadOrderDetailAsync(orderId, cancellationToken);
@@ -843,6 +1147,8 @@ public class OrderService : IOrderService
                 cancellationToken);
 
         var createdUtc = DateTime.SpecifyKind(order.CreatedAt, DateTimeKind.Utc);
+        var activeUsage = await _voucherStore.GetActiveUsageByOrderIdAsync(order.OrderId, cancellationToken);
+        var latestRefund = await _refundStore.GetLatestByOrderIdAsync(order.OrderId, cancellationToken);
 
         return new OrderDetailResponse
         {
@@ -857,6 +1163,9 @@ public class OrderService : IOrderService
             CourseThumbnailUrl = order.Course.ThumbnailUrl,
             CourseLevel = order.Course.Level,
             TotalAmount = order.TotalAmount,
+            OriginalAmount = activeUsage?.OriginalAmount ?? Math.Max(order.TotalAmount, order.Course.Price),
+            VoucherCode = activeUsage?.VoucherCode,
+            DiscountAmount = activeUsage?.DiscountAmount ?? 0m,
             Status = order.Status,
             PaymentMethod = order.PaymentMethod,
             Note = order.Note,
@@ -864,6 +1173,8 @@ public class OrderService : IOrderService
             ExpiresAt = createdUtc.AddMinutes(15),
             PaidAt = order.PaidAt,
             IsEnrolled = isEnrolled,
+            RefundStatus = latestRefund?.Status,
+            RefundId = latestRefund?.RefundId,
             PaymentInstruction = order.TotalAmount > 0m
                 ? new SandboxPaymentInstructionResponse
                 {

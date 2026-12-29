@@ -4,12 +4,19 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { AlertMessage } from "@/components/AlertMessage";
 import { ADMIN_NOTIFICATION_RECEIVED_EVENT } from "@/hooks/useRealtimeNotifications";
 import { formatDateTime, parseApiError } from "@/lib/format";
+import {
+  formatScoreValue,
+  getFormattedEvaluationScore,
+  getGradeAdminBadgeVariant,
+  getShortGradeBadgeLabel,
+} from "@/lib/evaluation";
 import { courseService } from "@/services";
 import type {
   AdminCourseAnnouncementItem,
   AdminCourseEnrollmentItem,
   AdminCourseEnrollmentListResponse,
   CourseAnnouncementAudience,
+  CourseGradeFilter,
   CourseProgressFilter,
   EnrollmentStatus,
   RealtimeNotificationPayload,
@@ -84,6 +91,7 @@ export function AdminCourseStudentsTab({
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<EnrollmentStatus | "">("");
   const [progressFilter, setProgressFilter] = useState<CourseProgressFilter | "">("");
+  const [gradeFilter, setGradeFilter] = useState<CourseGradeFilter | "">("");
   const [page, setPage] = useState(1);
   const pageSize = 15;
 
@@ -127,6 +135,7 @@ export function AdminCourseStudentsTab({
       const response = await courseService.getCourseEnrollments(courseId, {
         status: statusFilter || undefined,
         progressFilter: progressFilter || undefined,
+        gradeFilter: gradeFilter || undefined,
         search: debouncedSearch || undefined,
         page,
         pageSize,
@@ -138,7 +147,7 @@ export function AdminCourseStudentsTab({
     } finally {
       setLoading(false);
     }
-  }, [courseId, statusFilter, progressFilter, debouncedSearch, page]);
+  }, [courseId, statusFilter, progressFilter, gradeFilter, debouncedSearch, page]);
 
   const reloadAnnouncements = useCallback(async () => {
     setLoadingAnnouncements(true);
@@ -158,6 +167,7 @@ export function AdminCourseStudentsTab({
       .getCourseEnrollments(courseId, {
         status: statusFilter || undefined,
         progressFilter: progressFilter || undefined,
+        gradeFilter: gradeFilter || undefined,
         search: debouncedSearch || undefined,
         page,
         pageSize,
@@ -178,7 +188,7 @@ export function AdminCourseStudentsTab({
     return () => {
       cancelled = true;
     };
-  }, [courseId, statusFilter, progressFilter, debouncedSearch, page]);
+  }, [courseId, statusFilter, progressFilter, gradeFilter, debouncedSearch, page]);
 
   useEffect(() => {
     let cancelled = false;
@@ -219,13 +229,14 @@ export function AdminCourseStudentsTab({
     return () => window.clearTimeout(timer);
   }, [announcementModalOpen]);
 
-  const hasActiveFilters = Boolean(searchInput.trim() || statusFilter || progressFilter);
+  const hasActiveFilters = Boolean(searchInput.trim() || statusFilter || progressFilter || gradeFilter);
 
   const handleResetFilters = () => {
     setSearchInput("");
     setDebouncedSearch("");
     setStatusFilter("");
     setProgressFilter("");
+    setGradeFilter("");
     setPage(1);
   };
 
@@ -365,20 +376,24 @@ export function AdminCourseStudentsTab({
             },
           },
           {
-            label: "Hoàn thành 100%",
-            value: kpi?.completedCount ?? 0,
-            subtext: "Học viên đã hoàn tất toàn bộ bài",
+            label: "Đã tốt nghiệp",
+            value: kpi?.graduatedCount ?? kpi?.completedCount ?? 0,
+            subtext:
+              kpi?.gradingScale === "PassFail"
+                ? "Đánh giá theo thang Đạt / Chưa đạt"
+                : `A: ${kpi?.gradeACount ?? 0} · B: ${kpi?.gradeBCount ?? 0} · C: ${kpi?.gradeCCount ?? 0} · D: ${kpi?.gradeDCount ?? 0}`,
             tone: "amber",
             onClick: () => {
               setStatusFilter("Active");
-              setProgressFilter("COMPLETED");
+              setProgressFilter("");
+              setGradeFilter("GRADUATED");
               setPage(1);
             },
           },
           {
-            label: "Tiến độ trung bình",
-            value: `${kpi?.averageProgressPercent ?? 0}%`,
-            subtext: `${kpi?.under50ActiveCount ?? 0} học viên đang dưới 50%`,
+            label: "Điểm tổng kết TB",
+            value: kpi?.formattedAverageFinalScore || `${formatScoreValue(kpi?.averageFinalScore ?? 0)}/100`,
+            subtext: `${kpi?.gradingScaleLabel ?? "Thang 100"} · Tiến độ TB ${kpi?.averageProgressPercent ?? 0}%`,
             tone: "slate",
           },
         ]}
@@ -436,6 +451,26 @@ export function AdminCourseStudentsTab({
                 <option value="NOT_STARTED">Chưa bắt đầu (0%)</option>
                 <option value="IN_PROGRESS">Đang học (1–99%)</option>
                 <option value="COMPLETED">Hoàn thành (100%)</option>
+              </AdminSelect>
+            </div>
+
+            <div className="lg:w-48">
+              <AdminSelect
+                value={gradeFilter}
+                onChange={(e) => {
+                  setGradeFilter(e.target.value as CourseGradeFilter | "");
+                  setPage(1);
+                }}
+                aria-label="Lọc theo xếp loại tốt nghiệp"
+              >
+                <option value="">Tất cả xếp loại</option>
+                <option value="GRADUATED">Đã tốt nghiệp (A–D)</option>
+                <option value="A">Loại A — Xuất sắc</option>
+                <option value="B">Loại B — Giỏi</option>
+                <option value="C">Loại C — Khá</option>
+                <option value="D">Loại D — Trung bình</option>
+                <option value="NOT_PASSED">Chưa đạt tốt nghiệp</option>
+                <option value="IN_PROGRESS">Đang học</option>
               </AdminSelect>
             </div>
           </div>
@@ -503,6 +538,7 @@ export function AdminCourseStudentsTab({
                   <th className="px-4 py-3">Học viên</th>
                   <th className="px-4 py-3">Mã đơn &amp; Kích hoạt</th>
                   <th className="px-4 py-3">Tiến độ học</th>
+                  <th className="px-4 py-3">Đánh giá &amp; Xếp loại</th>
                   <th className="px-4 py-3 text-center">Quyền học</th>
                   <th className="w-20 px-3 py-3 text-center">Thao tác</th>
                 </tr>
@@ -570,6 +606,28 @@ export function AdminCourseStudentsTab({
                           <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
                             Học gần nhất: {formatDateTime(item.lastAccessedAt)}
                           </p>
+                        )}
+                      </td>
+
+                      <td className="min-w-[175px] px-4 py-3.5">
+                        {item.evaluation ? (
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-heading text-sm font-bold text-slate-900 tabular-nums">
+                                {getFormattedEvaluationScore(item.evaluation)}
+                              </span>
+                              <AdminBadge variant={getGradeAdminBadgeVariant(item.evaluation)}>
+                                {getShortGradeBadgeLabel(item.evaluation)}
+                              </AdminBadge>
+                            </div>
+                            <p className="text-[11px] text-slate-600 tabular-nums">
+                              QT: {item.evaluation.processExamCount > 0 ? `${formatScoreValue(item.evaluation.processExamAverageScore)}` : "—"}
+                              {" · "}
+                              CK: {item.evaluation.finalExamCount > 0 ? `${formatScoreValue(item.evaluation.finalExamScore)}` : "—"}
+                            </p>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
                         )}
                       </td>
 

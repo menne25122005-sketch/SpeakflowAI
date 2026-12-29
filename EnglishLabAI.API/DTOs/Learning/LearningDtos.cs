@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using EnglishLabAI.DTOs.Evaluation;
 
 namespace EnglishLabAI.DTOs.Learning;
 
@@ -24,6 +25,7 @@ public class MyCourseItemResponse
     public DateTime? LastAccessedAt { get; set; }
     public DateTime? ActivatedAt { get; set; }
     public string? CertificateCode { get; set; }
+    public AcademicEvaluationSummaryDto? Evaluation { get; set; }
 }
 
 public class LearnCourseQuizSummaryResponse

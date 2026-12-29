@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using EnglishLabAI.DTOs.Evaluation;
 
 namespace EnglishLabAI.DTOs.Certificates;
 
@@ -26,6 +27,8 @@ public class AdminIssueCertificateRequest
 public class CertificateItemResponse
 {
     public int CertificateId { get; set; }
+    public int CertificateSequenceNumber { get; set; }
+    public string CertificateNumber { get; set; } = string.Empty;
     public string CertificateCode { get; set; } = string.Empty;
     public int UserId { get; set; }
     public string StudentName { get; set; } = string.Empty;
@@ -35,6 +38,9 @@ public class CertificateItemResponse
     public string CertificateTitle { get; set; } = string.Empty;
     public string CourseSlug { get; set; } = string.Empty;
     public string CourseLevel { get; set; } = string.Empty;
+    public int? ProgramDetailId { get; set; }
+    public string? ProgramCode { get; set; }
+    public string? ProgramName { get; set; }
     public int TotalDurationSeconds { get; set; }
     public DateTime IssuedAt { get; set; }
     public string Status { get; set; } = "Valid";
@@ -52,6 +58,18 @@ public class CertificateItemResponse
     public string SignerName { get; set; } = "TS. Lê Quang Huy";
     public string SignerTitle { get; set; } = "GIÁM ĐỐC ĐÀO TẠO · ENGLISH LAB AI";
     public bool ShowQrCode { get; set; } = true;
+
+    // Xếp loại tốt nghiệp & điểm tổng kết khóa học theo thang điểm đã chốt
+    public string? GradingScale { get; set; }
+    public string? GradingScaleLabel { get; set; }
+    public decimal? FinalScore { get; set; }
+    public decimal? ScaledFinalScore { get; set; }
+    public decimal? ScaleMaxScore { get; set; }
+    public string? FormattedFinalScore { get; set; }
+    public string? GradeLetter { get; set; }
+    public string? GradeLabel { get; set; }
+    public string? GradeDisplay { get; set; }
+    public bool ShowGradeOnCertificate { get; set; } = true;
 }
 
 public class ClaimCertificateResponse
@@ -99,6 +117,7 @@ public class StudentCourseCertificateEligibilityResponse
     public string? ExistingCertificateCode { get; set; }
     public string? ExistingCertificateStatus { get; set; }
     public int? ContinueLessonId { get; set; }
+    public AcademicEvaluationSummaryDto? Evaluation { get; set; }
 }
 
 public class StudentEnrolledCertificateProgressItem
@@ -117,6 +136,7 @@ public class StudentEnrolledCertificateProgressItem
     public int TotalRequiredQuizzes { get; set; }
     public bool IsEligible { get; set; }
     public List<string> MissingRequirements { get; set; } = new();
+    public AcademicEvaluationSummaryDto? Evaluation { get; set; }
 }
 
 public class MyCertificatesDashboardResponse
@@ -140,6 +160,8 @@ public class AdminCertificateListResponse
     public int RevokedCount { get; set; }
     public string? TopCourseTitle { get; set; }
     public int TopCourseCount { get; set; }
+    public int NextCertificateSequenceNumber { get; set; }
+    public string NextCertificateNumber { get; set; } = string.Empty;
 
     // Pagination metadata
     public int Page { get; set; } = 1;
@@ -147,7 +169,36 @@ public class AdminCertificateListResponse
     public int TotalFilteredCount { get; set; }
     public int TotalPages { get; set; } = 1;
 
+    // Tổ chức danh sách theo Chương trình học -> Khóa học
+    public List<AdminCertificateProgramGroupSummary> ProgramGroups { get; set; } = new();
+
     public List<CertificateItemResponse> Certificates { get; set; } = new();
+}
+
+public class AdminCertificateCourseGroupSummary
+{
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public string CourseLevel { get; set; } = string.Empty;
+    public string GradingScale { get; set; } = "Scale100";
+    public string GradingScaleLabel { get; set; } = "Thang điểm 100 (A, B, C, D)";
+    public int TotalCount { get; set; }
+    public int ValidCount { get; set; }
+    public int RevokedCount { get; set; }
+    public DateTime? LatestIssuedAt { get; set; }
+    public string? LatestCertificateNumber { get; set; }
+}
+
+public class AdminCertificateProgramGroupSummary
+{
+    public int? ProgramDetailId { get; set; }
+    public string? ProgramCode { get; set; }
+    public string ProgramName { get; set; } = "Chưa phân chương trình học";
+    public int CourseCount { get; set; }
+    public int TotalCount { get; set; }
+    public int ValidCount { get; set; }
+    public int RevokedCount { get; set; }
+    public List<AdminCertificateCourseGroupSummary> Courses { get; set; } = new();
 }
 
 public class AdminCourseStudentEligibilityItem
@@ -166,6 +217,8 @@ public class AdminCourseStudentEligibilityItem
     public int TotalRequiredQuizzes { get; set; }
     public bool IsEligible { get; set; }
     public int? CertificateId { get; set; }
+    public int? CertificateSequenceNumber { get; set; }
+    public string? CertificateNumber { get; set; }
     public string? CertificateCode { get; set; }
     public string? CertificateStatus { get; set; }
     public DateTime? IssuedAt { get; set; }
@@ -181,5 +234,7 @@ public class AdminCourseCertificateEligibilityResponse
     public bool RequireFinalQuizPass { get; set; }
     public bool HasActiveQuizzes { get; set; }
     public int TotalCountedLessons { get; set; }
+    public int NextCertificateSequenceNumber { get; set; }
+    public string NextCertificateNumber { get; set; } = string.Empty;
     public List<AdminCourseStudentEligibilityItem> Students { get; set; } = new();
 }
