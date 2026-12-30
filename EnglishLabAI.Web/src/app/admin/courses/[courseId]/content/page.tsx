@@ -32,6 +32,7 @@ import {
   formatDateTime,
   formatDuration,
   formatFileSize,
+  formatLessonTitle,
   getCourseStatusLabel,
   parseApiError,
   readVideoDurationSeconds,
@@ -610,7 +611,9 @@ function AdminCourseContentPageInner() {
             )}
             {item.lessonTitle && (
               <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                Bài: {item.lessonTitle}
+                {/^\s*bài\s+\d+/i.test(item.lessonTitle)
+                  ? item.lessonTitle
+                  : `Bài: ${item.lessonTitle}`}
               </span>
             )}
           </div>
@@ -1088,7 +1091,9 @@ function AdminCourseContentPageInner() {
                   <span className="rounded-md bg-blue-700 px-2.5 py-0.5 text-xs font-bold text-white">
                     Chương {section.sortOrder}
                   </span>
-                  <h2 className="font-heading text-sm font-bold text-slate-900">{section.title}</h2>
+                  <h2 className="font-heading text-sm font-bold text-slate-900">
+                    {section.title.replace(/^\s*chương\s+\d+\s*[:.\-–—]\s*/i, "") || section.title}
+                  </h2>
                   <span className="text-xs text-slate-500 tabular-nums">
                     ({section.lessons.length} bài · {sectionExams.length} đợt thi)
                   </span>
@@ -1164,10 +1169,9 @@ function AdminCourseContentPageInner() {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-2 text-sm">
-                          <span className="font-mono text-xs font-semibold text-slate-400">
-                            #{lesson.sortOrder}
+                          <span className="font-semibold text-slate-900">
+                            {formatLessonTitle(lesson.sortOrder, lesson.title)}
                           </span>
-                          <span className="font-semibold text-slate-900">{lesson.title}</span>
                           <AdminBadge variant="neutral">{lesson.videoSourceType}</AdminBadge>
                           <span className="text-xs text-slate-500 tabular-nums">
                             ({formatDuration(lesson.durationSeconds)})

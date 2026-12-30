@@ -6,6 +6,7 @@ import {
   AdminBadge,
   AdminButton,
   AdminConfirmDialog,
+  AdminDateTimePicker,
   AdminEmptyState,
   AdminMetricStrip,
   AdminModal,
@@ -487,10 +488,10 @@ export default function AdminVouchersPage() {
 
       {error && <AlertMessage variant="error" message={error} onClose={() => setError(null)} />}
 
-      {/* Filter Bar: Search -> Selects -> Reset (left) -> Filter (right) */}
+      {/* Filter Bar (auto-filter on search/select change) */}
       <section className="liquid-glass rounded-lg p-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
-          <div className="sm:col-span-2 lg:col-span-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:items-end">
+          <div className="sm:col-span-2 lg:min-w-0 lg:flex-1">
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               Tìm mã hoặc tên voucher
             </label>
@@ -508,7 +509,7 @@ export default function AdminVouchersPage() {
             />
           </div>
 
-          <div className="lg:col-span-2">
+          <div className="lg:w-44 lg:shrink-0">
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               Trạng thái
             </label>
@@ -528,7 +529,7 @@ export default function AdminVouchersPage() {
             </AdminSelect>
           </div>
 
-          <div className="lg:col-span-3">
+          <div className="lg:w-64 lg:shrink-0 xl:w-72">
             <label className="mb-1 block text-xs font-semibold text-slate-700">
               Khóa học áp dụng
             </label>
@@ -548,12 +549,14 @@ export default function AdminVouchersPage() {
             </AdminSelect>
           </div>
 
-          <div className="flex items-center justify-end gap-2 sm:col-span-2 lg:col-span-2">
-            <AdminButton type="button" variant="secondary" onClick={handleResetFilters}>
+          <div className="flex items-center justify-end sm:col-span-2 lg:shrink-0">
+            <AdminButton
+              type="button"
+              variant="secondary"
+              className="w-full sm:w-auto"
+              onClick={handleResetFilters}
+            >
               Đặt lại
-            </AdminButton>
-            <AdminButton type="button" variant="primary" onClick={() => void loadVouchers()}>
-              Lọc
             </AdminButton>
           </div>
         </div>
@@ -956,11 +959,13 @@ export default function AdminVouchersPage() {
               <label className="mb-1 block text-xs font-semibold text-slate-700">
                 Bắt đầu hiệu lực (để trống = ngay lập tức)
               </label>
-              <input
-                type="datetime-local"
+              <AdminDateTimePicker
+                aria-label="Bắt đầu hiệu lực voucher"
                 value={form.startAt}
-                onChange={(e) => setForm((prev) => ({ ...prev, startAt: e.target.value }))}
-                className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+                max={form.endAt || undefined}
+                maxExclusive
+                defaultTime="00:00"
+                onChange={(nextVal) => setForm((prev) => ({ ...prev, startAt: nextVal }))}
               />
             </div>
 
@@ -968,11 +973,13 @@ export default function AdminVouchersPage() {
               <label className="mb-1 block text-xs font-semibold text-slate-700">
                 Hết hạn vào (để trống = không giới hạn)
               </label>
-              <input
-                type="datetime-local"
+              <AdminDateTimePicker
+                aria-label="Thời điểm hết hạn voucher"
                 value={form.endAt}
-                onChange={(e) => setForm((prev) => ({ ...prev, endAt: e.target.value }))}
-                className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+                min={form.startAt || undefined}
+                minExclusive
+                defaultTime="23:59"
+                onChange={(nextVal) => setForm((prev) => ({ ...prev, endAt: nextVal }))}
               />
             </div>
           </div>

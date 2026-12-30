@@ -16,19 +16,22 @@ public class LearningProgressService : ILearningProgressService
     private readonly ICertificateService _certificateService;
     private readonly IExamSessionConfigService _examSessionConfigService;
     private readonly IAcademicEvaluationService _academicEvaluationService;
+    private readonly ICourseReviewStore _courseReviewStore;
 
     public LearningProgressService(
         ApplicationDbContext dbContext,
         IFileStorageService fileStorage,
         ICertificateService certificateService,
         IExamSessionConfigService examSessionConfigService,
-        IAcademicEvaluationService academicEvaluationService)
+        IAcademicEvaluationService academicEvaluationService,
+        ICourseReviewStore courseReviewStore)
     {
         _dbContext = dbContext;
         _fileStorage = fileStorage;
         _certificateService = certificateService;
         _examSessionConfigService = examSessionConfigService;
         _academicEvaluationService = academicEvaluationService;
+        _courseReviewStore = courseReviewStore;
     }
 
     public async Task<CourseCatalogResponse> GetPublishedCatalogAsync(
@@ -91,14 +94,71 @@ public class LearningProgressService : ILearningProgressService
                     .Where(s => s.IsActive)
                     .SelectMany(s => s.Lessons)
                     .Where(l => l.IsActive)
-                    .Sum(l => (int?)l.DurationSeconds) ?? 0
+                    .Sum(l => (int?)l.DurationSeconds) ?? 0,
+                CreatedAt = c.CreatedAt
             })
             .ToListAsync(cancellationToken);
 
+        var courseIds = courses.Select(c => c.CourseId).ToList();
+
+        var enrollmentCounts = courseIds.Count == 0
+            ? new Dictionary<int, int>()
+            : await _dbContext.Enrollments
+                .AsNoTracking()
+                .Where(e => e.Status == "Active" && courseIds.Contains(e.CourseId))
+                .GroupBy(e => e.CourseId)
+                .Select(g => new { CourseId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.CourseId, x => x.Count, cancellationToken);
+
+        var allReviews = courseIds.Count == 0
+            ? []
+            : await _courseReviewStore.GetAllAsync(cancellationToken);
+
+        var reviewStatsByCourse = allReviews
+            .Where(r => courseIds.Contains(r.CourseId))
+            .GroupBy(r => r.CourseId)
+            .ToDictionary(
+                g => g.Key,
+                g => new
+                {
+                    Count = g.Count(),
+                    Avg = Math.Round(g.Average(r => r.Rating), 1)
+                });
+
+        var popularityScores = new Dictionary<int, double>(courses.Count);
         foreach (var item in courses)
         {
             item.IsEnrolled = enrolledCourseIds.Contains(item.CourseId);
+            if (reviewStatsByCourse.TryGetValue(item.CourseId, out var rStat))
+            {
+                item.ReviewCount = rStat.Count;
+                item.AverageRating = rStat.Avg;
+            }
+            var enrollCnt = enrollmentCounts.GetValueOrDefault(item.CourseId, 0);
+            popularityScores[item.CourseId] =
+                enrollCnt * 2.0 + item.ReviewCount * 1.5 + (item.ReviewCount > 0 ? item.AverageRating : 0.0);
         }
+
+        // Highlight top featured courses (up to 3 when >= 6 courses, otherwise up to 2)
+        var maxFeatured = courses.Count >= 6 ? 3 : 2;
+        var featuredIds = courses
+            .Where(c => popularityScores.GetValueOrDefault(c.CourseId, 0) > 0)
+            .OrderByDescending(c => popularityScores.GetValueOrDefault(c.CourseId, 0))
+            .ThenByDescending(c => c.CreatedAt)
+            .Take(maxFeatured)
+            .Select(c => c.CourseId)
+            .ToHashSet();
+
+        foreach (var item in courses)
+        {
+            item.IsFeatured = featuredIds.Contains(item.CourseId);
+        }
+
+        courses = courses
+            .OrderByDescending(c => c.IsFeatured)
+            .ThenByDescending(c => popularityScores.GetValueOrDefault(c.CourseId, 0))
+            .ThenByDescending(c => c.CreatedAt)
+            .ToList();
 
         return new CourseCatalogResponse
         {

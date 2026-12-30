@@ -64,6 +64,7 @@ public class AdminNotificationListResponse
 public class MarkAdminNotificationsReadRequest
 {
     public DateTime? UpToUtc { get; set; }
+    public string? NotificationId { get; set; }
 }
 
 public class MarkAdminNotificationsReadResponse

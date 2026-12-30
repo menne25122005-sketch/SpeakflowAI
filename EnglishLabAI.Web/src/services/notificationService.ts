@@ -19,10 +19,16 @@ export const notificationService = {
     return apiClient.get<AdminNotificationListResponse>(`/api/v1/admin/notifications${query}`);
   },
 
-  markAdminNotificationsRead(upToUtc?: string): Promise<MarkAdminNotificationsReadResponse> {
+  markAdminNotificationsRead(options?: {
+    upToUtc?: string;
+    notificationId?: string;
+  }): Promise<MarkAdminNotificationsReadResponse> {
+    const body: Record<string, string> = {};
+    if (options?.notificationId) body.notificationId = options.notificationId;
+    if (options?.upToUtc) body.upToUtc = options.upToUtc;
     return apiClient.post<MarkAdminNotificationsReadResponse>(
       "/api/v1/admin/notifications/mark-read",
-      upToUtc ? { upToUtc } : {},
+      body,
     );
   },
 };

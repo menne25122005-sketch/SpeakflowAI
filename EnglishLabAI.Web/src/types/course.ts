@@ -23,6 +23,10 @@ export interface PublicCourseCardResponse {
   lessonCount: number;
   totalDurationSeconds: number;
   isEnrolled: boolean;
+  isFeatured?: boolean;
+  averageRating?: number;
+  reviewCount?: number;
+  createdAt?: string;
 }
 
 export interface CourseCatalogResponse {

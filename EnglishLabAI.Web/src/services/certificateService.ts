@@ -49,13 +49,18 @@ export const certificateService = {
     return apiClient.get<AdminCertificateListResponse>(`/api/v1/admin/certificates${qs}`);
   },
 
-  getCourseEligibility(
-    courseId: number,
-    search?: string,
-  ): Promise<AdminCourseCertificateEligibilityResponse> {
+  getCourseEligibility(params?: {
+    courseId?: number;
+    programDetailId?: number;
+    search?: string;
+  }): Promise<AdminCourseCertificateEligibilityResponse> {
     const qs = buildQueryString({
-      courseId,
-      search: search?.trim() || undefined,
+      courseId: params?.courseId && params.courseId > 0 ? params.courseId : undefined,
+      programDetailId:
+        params?.programDetailId !== undefined && !Number.isNaN(params.programDetailId)
+          ? params.programDetailId
+          : undefined,
+      search: params?.search?.trim() || undefined,
     });
     return apiClient.get<AdminCourseCertificateEligibilityResponse>(
       `/api/v1/admin/certificates/course-eligibility${qs}`,

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { AlertMessage } from "@/components/AlertMessage";
 import {
   AdminButton,
+  AdminDateTimePicker,
   AdminInput,
   AdminModal,
   AdminSearchInput,
@@ -451,14 +452,16 @@ export function AdminExamSessionModal({
           void loadApprovedBankQuestions();
         }
         setModalTab("questions");
+        if (onSaved) {
+          await onSaved();
+        }
       } else {
         saved = await quizService.updateAdminQuiz(editingQuizId, payload);
         toast.success(`Đã cập nhật quy chế đợt "${saved.title}".`);
-        populateFromDetail(saved);
-      }
-
-      if (onSaved) {
-        await onSaved();
+        if (onSaved) {
+          await onSaved();
+        }
+        onClose();
       }
     } catch (err) {
       const msg = parseApiError(err, "Không thể lưu cấu hình đợt đánh giá.").message;
@@ -481,11 +484,11 @@ export function AdminExamSessionModal({
           sortOrder: idx + 1,
         })),
       });
-      populateFromDetail(updated);
       toast.success(`Đã lưu ${updated.questionCount} câu hỏi cho đợt "${updated.title}".`);
       if (onSaved) {
         await onSaved();
       }
+      onClose();
     } catch (err) {
       const msg = parseApiError(err, "Không thể lưu danh sách câu hỏi.").message;
       setComposerError(msg);
@@ -891,10 +894,13 @@ export function AdminExamSessionModal({
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Thời điểm mở đợt thi (để trống = mở ngay)
                   </label>
-                  <AdminInput
-                    type="datetime-local"
+                  <AdminDateTimePicker
+                    aria-label="Thời điểm mở đợt thi"
                     value={form.openAtLocal}
-                    onChange={(e) => setForm((p) => ({ ...p, openAtLocal: e.target.value }))}
+                    max={form.closeAtLocal || undefined}
+                    maxExclusive
+                    defaultTime="08:00"
+                    onChange={(nextVal) => setForm((p) => ({ ...p, openAtLocal: nextVal }))}
                   />
                 </div>
 
@@ -902,11 +908,13 @@ export function AdminExamSessionModal({
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Thời điểm đóng đợt thi (để trống = không giới hạn)
                   </label>
-                  <AdminInput
-                    type="datetime-local"
-                    min={form.openAtLocal || undefined}
+                  <AdminDateTimePicker
+                    aria-label="Thời điểm đóng đợt thi"
                     value={form.closeAtLocal}
-                    onChange={(e) => setForm((p) => ({ ...p, closeAtLocal: e.target.value }))}
+                    min={form.openAtLocal || undefined}
+                    minExclusive
+                    defaultTime="23:59"
+                    onChange={(nextVal) => setForm((p) => ({ ...p, closeAtLocal: nextVal }))}
                   />
                 </div>
 
@@ -1459,9 +1467,22 @@ export function AdminExamSessionModal({
 
                   {/* Right: Assigned Questions */}
                   <div className="space-y-2 lg:col-span-5">
-                    <p className="text-xs font-semibold text-slate-800">
-                      Câu hỏi trong đề ({assignedQuestions.length})
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-slate-800">
+                        Câu hỏi trong đề ({assignedQuestions.length})
+                      </p>
+                      {assignedQuestions.length > 0 && (
+                        <span className="text-xs font-medium text-slate-600 tabular-nums">
+                          Tổng{" "}
+                          <strong className="font-semibold text-blue-700">
+                            {Number(
+                              assignedQuestions.reduce((sum, x) => sum + (Number(x.score) || 0), 0).toFixed(2),
+                            )}
+                          </strong>{" "}
+                          điểm
+                        </span>
+                      )}
+                    </div>
                     <div className="max-h-80 divide-y divide-slate-200/80 overflow-y-auto rounded-md border border-slate-200 bg-white/80">
                       {assignedQuestions.length === 0 ? (
                         <div className="p-4 text-xs text-slate-500">
@@ -1481,34 +1502,45 @@ export function AdminExamSessionModal({
                             </div>
 
                             <div className="flex shrink-0 items-center gap-1.5">
-                              <input
-                                type="number"
-                                min={0.5}
-                                max={100}
-                                step={0.5}
-                                disabled={isLockedByAttempts}
-                                aria-label={`Điểm câu ${idx + 1}`}
-                                value={item.score}
-                                onChange={(e) => {
-                                  const val = Math.max(0.5, Number(e.target.value) || 1);
-                                  setAssignedQuestions((prev) =>
-                                    prev.map((x) =>
-                                      x.questionId === item.questionId ? { ...x, score: val } : x,
-                                    ),
-                                  );
-                                }}
-                                className="w-14 rounded border border-slate-300 bg-white px-1.5 py-1 text-center text-xs tabular-nums"
-                              />
+                              <div
+                                className={`inline-flex h-8 items-center overflow-hidden rounded-md border border-slate-200 bg-white transition-colors focus-within:border-blue-700 focus-within:ring-2 focus-within:ring-blue-700/15 ${
+                                  isLockedByAttempts ? "bg-slate-100 opacity-75" : ""
+                                }`}
+                              >
+                                <input
+                                  type="number"
+                                  min={0.5}
+                                  max={100}
+                                  step={0.5}
+                                  disabled={isLockedByAttempts}
+                                  aria-label={`Điểm câu ${idx + 1}`}
+                                  title="Điểm của câu hỏi này trong đề"
+                                  value={item.score}
+                                  onChange={(e) => {
+                                    const val = Math.max(0.5, Number(e.target.value) || 1);
+                                    setAssignedQuestions((prev) =>
+                                      prev.map((x) =>
+                                        x.questionId === item.questionId ? { ...x, score: val } : x,
+                                      ),
+                                    );
+                                  }}
+                                  className="h-full w-12 bg-transparent px-1.5 text-center text-xs font-semibold text-slate-900 tabular-nums focus:outline-none disabled:cursor-not-allowed"
+                                />
+                                <span className="border-l border-slate-200 bg-slate-50/80 px-1.5 py-1 text-[11px] font-medium text-slate-500 select-none">
+                                  điểm
+                                </span>
+                              </div>
                               {!isLockedByAttempts && (
                                 <button
                                   type="button"
                                   aria-label={`Gỡ câu ${idx + 1}`}
+                                  title={`Gỡ câu ${idx + 1}`}
                                   onClick={() =>
                                     setAssignedQuestions((prev) =>
                                       prev.filter((x) => x.questionId !== item.questionId),
                                     )
                                   }
-                                  className="rounded px-1.5 py-1 font-semibold text-red-600 hover:bg-red-50"
+                                  className="inline-flex h-8 w-7 items-center justify-center rounded-md font-semibold text-red-600 transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                                 >
                                   ×
                                 </button>

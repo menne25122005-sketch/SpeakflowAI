@@ -15,6 +15,7 @@ public interface IAdminNotificationService
     Task<MarkAdminNotificationsReadResponse> MarkReadAsync(
         int adminUserId,
         DateTime? upToUtc,
+        string? notificationId = null,
         CancellationToken cancellationToken = default);
 }
 

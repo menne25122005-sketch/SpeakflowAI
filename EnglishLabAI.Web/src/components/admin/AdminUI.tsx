@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { AppDateTimePicker, type AppDateTimePickerProps } from "@/components/ui/AppDateTimePicker";
 import { AppSelect, type AppSelectProps } from "@/components/ui/AppSelect";
 import {
   IconAlertTriangle,
@@ -485,6 +486,12 @@ export type AdminSelectProps = AppSelectProps;
 
 export function AdminSelect(props: AdminSelectProps) {
   return <AppSelect {...props} />;
+}
+
+export type AdminDateTimePickerProps = AppDateTimePickerProps;
+
+export function AdminDateTimePicker(props: AdminDateTimePickerProps) {
+  return <AppDateTimePicker {...props} />;
 }
 
 // ============================================================================

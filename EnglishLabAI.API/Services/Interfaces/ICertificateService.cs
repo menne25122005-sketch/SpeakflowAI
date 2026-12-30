@@ -44,7 +44,8 @@ public interface ICertificateService
         CancellationToken cancellationToken = default);
 
     Task<QuizServiceResult<AdminCourseCertificateEligibilityResponse>> GetCourseEligibilityForAdminAsync(
-        int courseId,
+        int? courseId,
+        int? programDetailId,
         string? search,
         CancellationToken cancellationToken = default);
 

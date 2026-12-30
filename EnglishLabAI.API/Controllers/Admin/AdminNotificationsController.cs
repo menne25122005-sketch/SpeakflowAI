@@ -47,6 +47,7 @@ public class AdminNotificationsController : ControllerBase
         var result = await _notificationService.MarkReadAsync(
             adminId,
             request?.UpToUtc,
+            request?.NotificationId,
             cancellationToken);
 
         return Ok(result);

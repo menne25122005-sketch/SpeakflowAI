@@ -584,6 +584,7 @@ export default function CourseDetailPage() {
           {/* Đánh giá công khai từ học viên của khóa học */}
           <CourseReviewsSection
             courseId={course.courseId}
+            courseSlug={course.slug}
             courseTitle={course.title}
             isEnrolled={course.isEnrolled}
             isAuthenticated={isAuthenticated}

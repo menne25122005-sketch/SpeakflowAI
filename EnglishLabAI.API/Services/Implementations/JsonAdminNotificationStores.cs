@@ -27,16 +27,30 @@ public sealed class JsonAdminNotificationReadStore : IAdminNotificationReadStore
 
     public async Task<DateTime?> GetLastReadAtUtcAsync(int adminUserId, CancellationToken cancellationToken = default)
     {
+        var state = await GetReadStateAsync(adminUserId, cancellationToken);
+        return state.LastReadAtUtc;
+    }
+
+    public async Task<AdminNotificationReadState> GetReadStateAsync(
+        int adminUserId,
+        CancellationToken cancellationToken = default)
+    {
         await _mutex.WaitAsync(cancellationToken);
         try
         {
             var document = await LoadOrInitializeUnlockedAsync(cancellationToken);
-            if (document.LastReadByAdminId.TryGetValue(adminUserId.ToString(), out var timestamp))
+            var key = adminUserId.ToString();
+            DateTime? lastRead = null;
+            if (document.LastReadByAdminId.TryGetValue(key, out var timestamp))
             {
-                return DateTime.SpecifyKind(timestamp, DateTimeKind.Utc);
+                lastRead = DateTime.SpecifyKind(timestamp, DateTimeKind.Utc);
             }
 
-            return null;
+            var readIds = document.ReadIdsByAdminId.TryGetValue(key, out var list) && list is not null
+                ? new HashSet<string>(list, StringComparer.Ordinal)
+                : new HashSet<string>(StringComparer.Ordinal);
+
+            return new AdminNotificationReadState(lastRead, readIds);
         }
         finally
         {
@@ -68,9 +82,55 @@ public sealed class JsonAdminNotificationReadStore : IAdminNotificationReadStore
             }
 
             document.LastReadByAdminId[key] = candidate;
+            // Clear per-item read list when marking all read up to now
+            if (!upToUtc.HasValue)
+            {
+                document.ReadIdsByAdminId.Remove(key);
+            }
             document.UpdatedAt = DateTime.UtcNow;
             await SaveUnlockedAsync(document, cancellationToken);
             return candidate;
+        }
+        finally
+        {
+            _mutex.Release();
+        }
+    }
+
+    public async Task<DateTime> MarkItemReadAsync(
+        int adminUserId,
+        string notificationId,
+        CancellationToken cancellationToken = default)
+    {
+        await _mutex.WaitAsync(cancellationToken);
+        try
+        {
+            var document = await LoadOrInitializeUnlockedAsync(cancellationToken);
+            var key = adminUserId.ToString();
+            if (!document.ReadIdsByAdminId.TryGetValue(key, out var list) || list is null)
+            {
+                list = [];
+                document.ReadIdsByAdminId[key] = list;
+            }
+
+            var trimmed = notificationId.Trim();
+            if (!string.IsNullOrWhiteSpace(trimmed) && !list.Contains(trimmed, StringComparer.Ordinal))
+            {
+                list.Add(trimmed);
+                if (list.Count > 500)
+                {
+                    list.RemoveRange(0, list.Count - 500);
+                }
+                document.UpdatedAt = DateTime.UtcNow;
+                await SaveUnlockedAsync(document, cancellationToken);
+            }
+
+            if (document.LastReadByAdminId.TryGetValue(key, out var existing))
+            {
+                return DateTime.SpecifyKind(existing, DateTimeKind.Utc);
+            }
+
+            return DateTime.UtcNow;
         }
         finally
         {
@@ -100,6 +160,7 @@ public sealed class JsonAdminNotificationReadStore : IAdminNotificationReadStore
             if (doc is not null)
             {
                 doc.LastReadByAdminId ??= new Dictionary<string, DateTime>(StringComparer.Ordinal);
+                doc.ReadIdsByAdminId ??= new Dictionary<string, List<string>>(StringComparer.Ordinal);
                 return doc;
             }
         }
@@ -130,6 +191,7 @@ public sealed class JsonAdminNotificationReadStore : IAdminNotificationReadStore
     private sealed class AdminNotificationReadDocument
     {
         public Dictionary<string, DateTime> LastReadByAdminId { get; set; } = new(StringComparer.Ordinal);
+        public Dictionary<string, List<string>> ReadIdsByAdminId { get; set; } = new(StringComparer.Ordinal);
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     }
 }

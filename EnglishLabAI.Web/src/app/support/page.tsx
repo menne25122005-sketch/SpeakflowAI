@@ -502,7 +502,7 @@ function SupportCenterContent() {
                 placeholder="Tìm theo từ khóa (thanh toán QR, tiến độ video, AI, chứng chỉ)..."
                 className="liquid-glass-input h-10 w-full rounded-md pr-16 pl-9 text-sm text-slate-900 placeholder:text-slate-500"
               />
-              {faqSearch ? (
+              {faqSearch && (
                 <button
                   type="button"
                   onClick={() => {
@@ -514,10 +514,6 @@ function SupportCenterContent() {
                 >
                   ×
                 </button>
-              ) : (
-                <kbd className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border border-slate-300 bg-white/80 px-1.5 py-0.5 text-[11px] font-medium text-slate-500 sm:inline-block">
-                  /
-                </kbd>
               )}
             </div>
           </div>

@@ -137,6 +137,7 @@ export function AdminNotificationsBell() {
   const [loadingDrawer, setLoadingDrawer] = useState(false);
   const [courseFilter, setCourseFilter] = useState<string>("");
   const [typeFilter, setTypeFilter] = useState<AdminNotificationEventType | "">("");
+  const [readFilter, setReadFilter] = useState<"all" | "unread">("all");
   const [courseOptions, setCourseOptions] = useState<AdminCourseListItemResponse[]>([]);
   const coursesLoadedRef = useRef(false);
 
@@ -370,12 +371,14 @@ export function AdminNotificationsBell() {
     if (!item.isRead) {
       setUnreadCount((prev) => Math.max(0, prev - 1));
       setPreviewItems((prev) =>
-        prev.map((x) => (x.createdAt <= item.createdAt ? { ...x, isRead: true } : x)),
+        prev.map((x) => (x.id === item.id ? { ...x, isRead: true } : x)),
       );
       setDrawerItems((prev) =>
-        prev.map((x) => (x.createdAt <= item.createdAt ? { ...x, isRead: true } : x)),
+        prev.map((x) => (x.id === item.id ? { ...x, isRead: true } : x)),
       );
-      void notificationService.markAdminNotificationsRead(item.createdAt).catch(() => undefined);
+      void notificationService
+        .markAdminNotificationsRead({ notificationId: item.id })
+        .catch(() => undefined);
     }
 
     setPopoverOpen(false);
@@ -401,6 +404,10 @@ export function AdminNotificationsBell() {
   };
 
   const badgeLabel = unreadCount > 99 ? "99+" : String(unreadCount);
+  const visiblePreviewItems =
+    readFilter === "unread" ? previewItems.filter((x) => !x.isRead) : previewItems;
+  const visibleDrawerItems =
+    readFilter === "unread" ? drawerItems.filter((x) => !x.isRead) : drawerItems;
 
   return (
     <div ref={containerRef} className="relative">
@@ -436,26 +443,59 @@ export function AdminNotificationsBell() {
           aria-label="Thông báo đăng ký"
           className="liquid-glass-elevated fixed inset-x-3 top-16 z-50 overflow-hidden rounded-lg sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-[420px]"
         >
-          <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 px-4 py-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="font-heading truncate whitespace-nowrap text-sm font-semibold text-slate-900">
-                Thông báo đăng ký
-              </span>
-              {unreadCount > 0 && (
-                <span className="shrink-0 whitespace-nowrap rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 tabular-nums">
-                  {unreadCount} mới
+          <div className="border-b border-slate-200/80 px-4 pt-3 pb-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="font-heading truncate whitespace-nowrap text-sm font-semibold text-slate-900">
+                  Thông báo
                 </span>
-              )}
+                {unreadCount > 0 && (
+                  <span className="shrink-0 whitespace-nowrap rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 tabular-nums">
+                    {unreadCount} chưa đọc
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={unreadCount === 0 || markingRead}
+                title="Đánh dấu tất cả thông báo là đã đọc"
+                onClick={() => void handleMarkAllRead()}
+                className="shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-transparent"
+              >
+                Đánh dấu tất cả đã đọc
+              </button>
             </div>
-            <button
-              type="button"
-              disabled={unreadCount === 0 || markingRead}
-              title="Đánh dấu tất cả thông báo là đã đọc"
-              onClick={() => void handleMarkAllRead()}
-              className="shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-transparent"
+
+            <div
+              role="tablist"
+              aria-label="Lọc trạng thái đọc thông báo"
+              className="mt-2.5 flex items-center gap-1.5"
             >
-              Đánh dấu đã đọc
-            </button>
+              {(
+                [
+                  { key: "all", label: "Tất cả" },
+                  { key: "unread", label: `Chưa đọc${unreadCount > 0 ? ` (${unreadCount})` : ""}` },
+                ] as const
+              ).map((tab) => {
+                const active = readFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setReadFilter(tab.key)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                      active
+                        ? "bg-blue-50 text-blue-700"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="max-h-[380px] divide-y divide-slate-200/70 overflow-y-auto">
@@ -471,44 +511,69 @@ export function AdminNotificationsBell() {
                   </div>
                 ))}
               </div>
-            ) : previewItems.length === 0 ? (
+            ) : visiblePreviewItems.length === 0 ? (
               <div className="px-4 py-10 text-center">
-                <p className="text-sm font-semibold text-slate-900">Chưa có thông báo đăng ký nào</p>
+                <p className="text-sm font-semibold text-slate-900">
+                  {readFilter === "unread"
+                    ? "Bạn đã đọc hết tất cả thông báo"
+                    : "Chưa có thông báo đăng ký nào"}
+                </p>
                 <p className="mt-1 text-xs text-slate-600">
-                  Khi có học viên tạo đơn hoặc kích hoạt khóa học, thông báo sẽ xuất hiện ngay tại đây.
+                  {readFilter === "unread"
+                    ? "Chuyển sang mục Tất cả để xem lại lịch sử thông báo đã đọc."
+                    : "Khi có học viên tạo đơn hoặc kích hoạt khóa học, thông báo sẽ xuất hiện ngay tại đây."}
                 </p>
               </div>
             ) : (
-              previewItems.map((item) => {
+              visiblePreviewItems.map((item) => {
                 const meta = EVENT_META[item.type] ?? EVENT_META.ENROLLMENT_ACTIVATED;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => void handleNotificationClick(item)}
-                    className={`flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50/90 focus-visible:bg-blue-50/60 focus-visible:outline-none ${
-                      !item.isRead ? "bg-blue-50/40" : "bg-transparent"
+                    className={`flex w-full items-start gap-3 border-l-[3px] px-4 py-3 text-left transition-colors hover:bg-slate-50/90 focus-visible:bg-blue-50/60 focus-visible:outline-none ${
+                      !item.isRead
+                        ? "border-l-blue-700 bg-blue-50/55"
+                        : "border-l-transparent bg-transparent"
                     }`}
                   >
                     <div
-                      className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${meta.avatarClass}`}
+                      className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-bold transition-opacity ${
+                        meta.avatarClass
+                      } ${item.isRead ? "opacity-70" : ""}`}
                     >
                       {getInitials(item.studentName)}
                     </div>
 
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-start justify-between gap-2">
-                        <p className="text-xs leading-snug font-semibold text-slate-900">
+                        <p
+                          className={`text-xs leading-snug ${
+                            !item.isRead
+                              ? "font-bold text-slate-900"
+                              : "font-medium text-slate-600"
+                          }`}
+                        >
                           {item.title}
                         </p>
-                        {!item.isRead && (
+                        {!item.isRead ? (
                           <span
                             aria-label="Chưa đọc"
-                            className="mt-1 h-2 w-2 shrink-0 rounded-full bg-blue-700"
+                            title="Chưa đọc"
+                            className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-blue-700 ring-2 ring-blue-100"
                           />
+                        ) : (
+                          <span className="shrink-0 text-[10px] font-medium text-slate-400">
+                            Đã đọc
+                          </span>
                         )}
                       </div>
-                      <p className="line-clamp-2 text-xs leading-relaxed text-slate-600">
+                      <p
+                        className={`line-clamp-2 text-xs leading-relaxed ${
+                          !item.isRead ? "text-slate-700" : "text-slate-500"
+                        }`}
+                      >
                         {item.description}
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -598,55 +663,91 @@ export function AdminNotificationsBell() {
               </div>
 
               {/* Drawer Filters */}
-              <div className="grid grid-cols-1 gap-2.5 border-b border-slate-200/80 bg-slate-50/70 px-5 py-3.5 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="notif-drawer-course"
-                    className="mb-1 block text-[11px] font-semibold text-slate-700"
-                  >
-                    Lọc theo khóa học
-                  </label>
-                  <AdminSelect
-                    id="notif-drawer-course"
-                    value={courseFilter}
-                    onChange={(e) => {
-                      setLoadingDrawer(true);
-                      setCourseFilter(e.target.value);
-                    }}
-                    triggerClassName="text-xs font-medium"
-                  >
-                    <option value="">Tất cả khóa học</option>
-                    {courseOptions.map((c) => (
-                      <option key={c.courseId} value={String(c.courseId)}>
-                        {c.title}
-                      </option>
-                    ))}
-                  </AdminSelect>
+              <div className="space-y-2.5 border-b border-slate-200/80 bg-slate-50/70 px-5 py-3.5">
+                <div
+                  role="tablist"
+                  aria-label="Lọc trạng thái đọc trong ngăn kéo thông báo"
+                  className="flex items-center gap-1.5"
+                >
+                  {(
+                    [
+                      { key: "all", label: `Tất cả (${drawerItems.length})` },
+                      {
+                        key: "unread",
+                        label: `Chưa đọc (${drawerItems.filter((x) => !x.isRead).length})`,
+                      },
+                    ] as const
+                  ).map((tab) => {
+                    const active = readFilter === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setReadFilter(tab.key)}
+                        className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
+                          active
+                            ? "bg-blue-700 text-white"
+                            : "border border-slate-200 bg-white text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="notif-drawer-type"
-                    className="mb-1 block text-[11px] font-semibold text-slate-700"
-                  >
-                    Loại sự kiện
-                  </label>
-                  <AdminSelect
-                    id="notif-drawer-type"
-                    value={typeFilter}
-                    onChange={(e) => {
-                      setLoadingDrawer(true);
-                      setTypeFilter(e.target.value as AdminNotificationEventType | "");
-                    }}
-                    triggerClassName="text-xs font-medium"
-                  >
-                    <option value="">Tất cả sự kiện</option>
-                    <option value="ENROLLMENT_ACTIVATED">Đã mở khóa</option>
-                    <option value="ORDER_CREATED">Chờ thanh toán</option>
-                    <option value="ORDER_PAID">Đã thanh toán</option>
-                    <option value="CERTIFICATE_ISSUED">Cấp chứng chỉ</option>
-                    <option value="SUPPORT_TICKET_CREATED">Phiếu hỗ trợ mới</option>
-                  </AdminSelect>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="notif-drawer-course"
+                      className="mb-1 block text-[11px] font-semibold text-slate-700"
+                    >
+                      Lọc theo khóa học
+                    </label>
+                    <AdminSelect
+                      id="notif-drawer-course"
+                      value={courseFilter}
+                      onChange={(e) => {
+                        setLoadingDrawer(true);
+                        setCourseFilter(e.target.value);
+                      }}
+                      triggerClassName="text-xs font-medium"
+                    >
+                      <option value="">Tất cả khóa học</option>
+                      {courseOptions.map((c) => (
+                        <option key={c.courseId} value={String(c.courseId)}>
+                          {c.title}
+                        </option>
+                      ))}
+                    </AdminSelect>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="notif-drawer-type"
+                      className="mb-1 block text-[11px] font-semibold text-slate-700"
+                    >
+                      Loại sự kiện
+                    </label>
+                    <AdminSelect
+                      id="notif-drawer-type"
+                      value={typeFilter}
+                      onChange={(e) => {
+                        setLoadingDrawer(true);
+                        setTypeFilter(e.target.value as AdminNotificationEventType | "");
+                      }}
+                      triggerClassName="text-xs font-medium"
+                    >
+                      <option value="">Tất cả sự kiện</option>
+                      <option value="ENROLLMENT_ACTIVATED">Đã mở khóa</option>
+                      <option value="ORDER_CREATED">Chờ thanh toán</option>
+                      <option value="ORDER_PAID">Đã thanh toán</option>
+                      <option value="CERTIFICATE_ISSUED">Cấp chứng chỉ</option>
+                      <option value="SUPPORT_TICKET_CREATED">Phiếu hỗ trợ mới</option>
+                    </AdminSelect>
+                  </div>
                 </div>
               </div>
 
@@ -664,15 +765,19 @@ export function AdminNotificationsBell() {
                       </div>
                     ))}
                   </div>
-                ) : drawerItems.length === 0 ? (
+                ) : visibleDrawerItems.length === 0 ? (
                   <div className="px-5 py-12 text-center">
                     <p className="text-sm font-semibold text-slate-900">
-                      Không có thông báo nào phù hợp
+                      {readFilter === "unread"
+                        ? "Không còn thông báo chưa đọc"
+                        : "Không có thông báo nào phù hợp"}
                     </p>
                     <p className="mt-1 text-xs text-slate-600">
-                      Thử thay đổi bộ lọc khóa học hoặc loại sự kiện để xem thêm.
+                      {readFilter === "unread"
+                        ? "Chuyển sang Tất cả để xem lại lịch sử thông báo đã đọc."
+                        : "Thử thay đổi bộ lọc khóa học hoặc loại sự kiện để xem thêm."}
                     </p>
-                    {(courseFilter || typeFilter) && (
+                    {(courseFilter || typeFilter || readFilter === "unread") && (
                       <div className="mt-4">
                         <AdminButton
                           type="button"
@@ -681,6 +786,7 @@ export function AdminNotificationsBell() {
                           onClick={() => {
                             setCourseFilter("");
                             setTypeFilter("");
+                            setReadFilter("all");
                           }}
                         >
                           Xóa bộ lọc
@@ -689,37 +795,56 @@ export function AdminNotificationsBell() {
                     )}
                   </div>
                 ) : (
-                  drawerItems.map((item) => {
+                  visibleDrawerItems.map((item) => {
                     const meta = EVENT_META[item.type] ?? EVENT_META.ENROLLMENT_ACTIVATED;
                     return (
                       <button
                         key={item.id}
                         type="button"
                         onClick={() => void handleNotificationClick(item)}
-                        className={`flex w-full items-start gap-3 px-5 py-3.5 text-left transition-colors hover:bg-slate-50/90 focus-visible:bg-blue-50/60 focus-visible:outline-none ${
-                          !item.isRead ? "bg-blue-50/40" : "bg-transparent"
+                        className={`flex w-full items-start gap-3 border-l-[3px] px-5 py-3.5 text-left transition-colors hover:bg-slate-50/90 focus-visible:bg-blue-50/60 focus-visible:outline-none ${
+                          !item.isRead
+                            ? "border-l-blue-700 bg-blue-50/55"
+                            : "border-l-transparent bg-transparent"
                         }`}
                       >
                         <div
-                          className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${meta.avatarClass}`}
+                          className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-bold transition-opacity ${
+                            meta.avatarClass
+                          } ${item.isRead ? "opacity-70" : ""}`}
                         >
                           {getInitials(item.studentName)}
                         </div>
 
                         <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex items-start justify-between gap-2">
-                            <p className="text-xs leading-snug font-semibold text-slate-900">
+                            <p
+                              className={`text-xs leading-snug ${
+                                !item.isRead
+                                  ? "font-bold text-slate-900"
+                                  : "font-medium text-slate-600"
+                              }`}
+                            >
                               {item.title}
                             </p>
-                            {!item.isRead && (
+                            {!item.isRead ? (
                               <span
                                 aria-label="Chưa đọc"
-                                className="mt-1 h-2 w-2 shrink-0 rounded-full bg-blue-700"
+                                title="Chưa đọc"
+                                className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-blue-700 ring-2 ring-blue-100"
                               />
+                            ) : (
+                              <span className="shrink-0 text-[10px] font-medium text-slate-400">
+                                Đã đọc
+                              </span>
                             )}
                           </div>
 
-                          <p className="text-xs leading-relaxed text-slate-600">
+                          <p
+                            className={`text-xs leading-relaxed ${
+                              !item.isRead ? "text-slate-700" : "text-slate-500"
+                            }`}
+                          >
                             {item.description}
                           </p>
 

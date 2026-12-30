@@ -385,13 +385,13 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* SECTION 2: KHÓA HỌC CHƯA MUA / KHÁM PHÁ THÊM */}
-      <section aria-label="Khóa học khám phá thêm" className="space-y-4">
+      {/* SECTION 2: KHÁM PHÁ THÊM KHÓA HỌC */}
+      <section aria-label="Khám phá thêm khóa học" className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-heading text-[24px] leading-[1.3] font-semibold text-slate-900 sm:text-[28px]">
-                {isAuthenticated ? "Khóa học chưa mua · Khám phá thêm" : "Khóa học nổi bật"}
+                {isAuthenticated ? "Khám phá thêm khóa học" : "Khóa học nổi bật"}
               </h2>
               {isAuthenticated && exploreCourses.length > 0 && (
                 <span className="rounded border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 tabular-nums">
@@ -477,7 +477,7 @@ export default function HomePage() {
                           : "bg-slate-100 text-slate-700"
                       }`}
                     >
-                      {course.price <= 0 ? "Miễn phí" : "Chưa mua"}
+                      {course.price <= 0 ? "Miễn phí" : "Chưa đăng ký"}
                     </span>
                   </div>
                   <h3 className="font-heading line-clamp-2 text-[18px] leading-[1.35] font-semibold text-slate-900">

@@ -126,7 +126,7 @@ export default function AdminCertificatesPage() {
   const [eligPage, setEligPage] = useState(1);
   const [eligData, setEligData] = useState<AdminCourseCertificateEligibilityResponse | null>(null);
   const [loadingElig, setLoadingElig] = useState(false);
-  const [issuingUserId, setIssuingUserId] = useState<number | null>(null);
+  const [issuingKey, setIssuingKey] = useState<string | null>(null);
   const [overrideTarget, setOverrideTarget] = useState<AdminCourseStudentEligibilityItem | null>(
     null,
   );
@@ -197,7 +197,6 @@ export default function AdminCertificatesPage() {
         setCourses(list);
         if (list.length > 0) {
           const firstId = String(list[0].courseId);
-          setEligCourseId((prev) => prev || firstId);
           setConfigCourseId((prev) => prev || firstId);
         }
       })
@@ -330,16 +329,17 @@ export default function AdminCertificatesPage() {
   ]);
 
   const loadEligibility = useCallback(async () => {
-    const cid = Number(eligCourseId);
-    if (!cid || Number.isNaN(cid)) {
-      setEligData(null);
-      return;
-    }
+    const cid = eligCourseId ? Number(eligCourseId) : undefined;
+    const pid = eligProgramId !== "" ? Number(eligProgramId) : undefined;
 
     setLoadingElig(true);
     setError(null);
     try {
-      const res = await certificateService.getCourseEligibility(cid, eligSearch);
+      const res = await certificateService.getCourseEligibility({
+        courseId: cid && !Number.isNaN(cid) ? cid : undefined,
+        programDetailId: pid !== undefined && !Number.isNaN(pid) ? pid : undefined,
+        search: eligSearch,
+      });
       setEligData(res);
       setEligPage(1);
     } catch (err) {
@@ -347,7 +347,7 @@ export default function AdminCertificatesPage() {
     } finally {
       setLoadingElig(false);
     }
-  }, [eligCourseId, eligSearch]);
+  }, [eligCourseId, eligProgramId, eligSearch]);
 
   useEffect(() => {
     if (activeTab !== "eligibility") return;
@@ -485,10 +485,11 @@ export default function AdminCertificatesPage() {
     student: AdminCourseStudentEligibilityItem,
     overrideEligibility: boolean,
   ) {
-    const cid = Number(eligCourseId);
+    const cid = student.courseId || Number(eligCourseId);
     if (!cid) return;
 
-    setIssuingUserId(student.userId);
+    const rowKey = `${cid}-${student.userId}`;
+    setIssuingKey(rowKey);
     setError(null);
     try {
       const issued = await certificateService.issueCertificateByAdmin({
@@ -507,7 +508,7 @@ export default function AdminCertificatesPage() {
       toast.error(msg);
       setOverrideTarget(null);
     } finally {
-      setIssuingUserId(null);
+      setIssuingKey(null);
     }
   }
 
@@ -1569,13 +1570,12 @@ export default function AdminCertificatesPage() {
             <div className="flex flex-col gap-2.5 border-b border-slate-200/75 bg-white/30 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:px-5">
               <AdminSelect
                 aria-label="Lọc theo chương trình học"
-                className="w-full sm:w-64"
+                className="w-full sm:w-60"
                 value={eligProgramId}
                 onChange={(e) => {
                   const nextProg = e.target.value;
                   setEligProgramId(nextProg);
-                  const matching = filterCoursesByProgram(nextProg);
-                  setEligCourseId(matching[0] ? String(matching[0].courseId) : "");
+                  setEligCourseId("");
                   setEligPage(1);
                 }}
               >
@@ -1588,15 +1588,15 @@ export default function AdminCertificatesPage() {
               </AdminSelect>
 
               <AdminSelect
-                aria-label="Chọn khóa học để theo dõi hoàn thành"
-                className="w-full sm:w-80"
+                aria-label="Lọc theo khóa học"
+                className="w-full sm:w-72"
                 value={eligCourseId}
                 onChange={(e) => {
                   setEligCourseId(e.target.value);
                   setEligPage(1);
                 }}
               >
-                {eligCourseOptions.length === 0 && <option value="">Không có khóa học nào</option>}
+                <option value="">Tất cả khóa học</option>
                 {eligCourseOptions.map((c) => (
                   <option key={c.courseId} value={c.courseId}>
                     {c.title}
@@ -1609,36 +1609,70 @@ export default function AdminCertificatesPage() {
                 value={eligSearch}
                 onChange={(e) => setEligSearch(e.target.value)}
                 onClear={() => setEligSearch("")}
-                placeholder="Tìm tên hoặc email học viên trong khóa học..."
-                aria-label="Tìm học viên trong khóa học"
+                placeholder="Tìm tên, email học viên hoặc tên khóa học..."
+                aria-label="Tìm học viên hoặc khóa học"
               />
+
+              {(eligProgramId || eligCourseId || eligSearch.trim()) && (
+                <AdminButton
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  className="w-full shrink-0 sm:w-auto"
+                  onClick={() => {
+                    setEligProgramId("");
+                    setEligCourseId("");
+                    setEligSearch("");
+                    setEligPage(1);
+                  }}
+                >
+                  Đặt lại
+                </AdminButton>
+              )}
             </div>
 
             {eligData && (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-slate-200/75 bg-blue-50/45 px-4 py-2.5 text-xs text-slate-700 sm:px-5">
-                <span>
-                  Chế độ chứng chỉ:{" "}
-                  <strong className={eligData.certificateEnabled ? "text-emerald-700" : "text-red-600"}>
-                    {eligData.certificateEnabled ? "Đang bật" : "Đang tắt"}
-                  </strong>
-                </span>
-                <span>
-                  Tiến độ tối thiểu:{" "}
-                  <strong className="text-slate-900 tabular-nums">
-                    {eligData.minCompletionPercent}%
-                  </strong>{" "}
-                  ({eligData.totalCountedLessons} bài tính tiến độ)
-                </span>
-                <span>
-                  Bài kiểm tra:{" "}
-                  <strong className="text-slate-900">
-                    {eligData.requireFinalQuizPass
-                      ? eligData.hasActiveQuizzes
-                        ? "Bắt buộc đạt bài kiểm tra"
-                        : "Không có bài kiểm tra xuất bản"
-                      : "Không yêu cầu"}
-                  </strong>
-                </span>
+                {eligData.courseId ? (
+                  <>
+                    <span>
+                      Chế độ chứng chỉ:{" "}
+                      <strong
+                        className={eligData.certificateEnabled ? "text-emerald-700" : "text-red-600"}
+                      >
+                        {eligData.certificateEnabled ? "Đang bật" : "Đang tắt"}
+                      </strong>
+                    </span>
+                    <span>
+                      Tiến độ tối thiểu:{" "}
+                      <strong className="text-slate-900 tabular-nums">
+                        {eligData.minCompletionPercent}%
+                      </strong>{" "}
+                      ({eligData.totalCountedLessons} bài tính tiến độ)
+                    </span>
+                    <span>
+                      Bài kiểm tra:{" "}
+                      <strong className="text-slate-900">
+                        {eligData.requireFinalQuizPass
+                          ? eligData.hasActiveQuizzes
+                            ? "Bắt buộc đạt bài kiểm tra"
+                            : "Không có bài kiểm tra xuất bản"
+                          : "Không yêu cầu"}
+                      </strong>
+                    </span>
+                  </>
+                ) : (
+                  <span>
+                    Phạm vi:{" "}
+                    <strong className="text-slate-900">
+                      {eligProgramId
+                        ? programOptions.find((p) => p.value === eligProgramId)?.label ||
+                          "Chương trình đã chọn"
+                        : "Tất cả khóa học"}
+                    </strong>{" "}
+                    (chọn 1 khóa cụ thể để xem chi tiết cấu hình điều kiện cấp bằng)
+                  </span>
+                )}
                 <span>
                   Số chứng chỉ cấp kế tiếp:{" "}
                   <strong className="font-mono text-amber-800 tabular-nums">
@@ -1652,9 +1686,10 @@ export default function AdminCertificatesPage() {
               <table className="min-w-full divide-y divide-slate-200/80 text-left text-xs">
                 <thead className="bg-slate-50/75 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-700">
                   <tr>
-                    <th className="min-w-[200px] px-5 py-3">Học viên</th>
+                    <th className="min-w-[190px] px-5 py-3">Học viên</th>
+                    {!eligCourseId && <th className="min-w-[200px] px-4 py-3">Khóa học</th>}
                     <th className="whitespace-nowrap px-4 py-3">Ngày ghi danh</th>
-                    <th className="min-w-[180px] px-4 py-3">Tiến độ video</th>
+                    <th className="min-w-[170px] px-4 py-3">Tiến độ video</th>
                     <th className="whitespace-nowrap px-4 py-3">Bài kiểm tra</th>
                     <th className="whitespace-nowrap px-4 py-3">Trạng thái chứng chỉ</th>
                     <th className="whitespace-nowrap px-5 py-3 text-right">Thao tác</th>
@@ -1667,6 +1702,11 @@ export default function AdminCertificatesPage() {
                         <td className="px-5 py-3.5">
                           <div className="h-4 w-40 rounded bg-slate-200/80" />
                         </td>
+                        {!eligCourseId && (
+                          <td className="px-4 py-3.5">
+                            <div className="h-4 w-44 rounded bg-slate-200/70" />
+                          </td>
+                        )}
                         <td className="px-4 py-3.5">
                           <div className="h-4 w-24 rounded bg-slate-200/70" />
                         </td>
@@ -1686,29 +1726,46 @@ export default function AdminCertificatesPage() {
                     ))
                   ) : pagedEligStudents.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-12 text-center">
+                      <td colSpan={eligCourseId ? 6 : 7} className="px-4 py-12 text-center">
                         <p className="font-heading text-sm font-semibold text-slate-900">
-                          Chưa có học viên nào đăng ký khóa học này
+                          {eligCourseId
+                            ? "Chưa có học viên nào đăng ký khóa học này"
+                            : "Chưa có dữ liệu học viên khớp bộ lọc"}
                         </p>
                         <p className="mt-1 text-xs text-slate-600">
-                          Khi học viên đăng ký và tham gia học khóa này, tiến độ video và kết quả
-                          kiểm tra sẽ hiển thị để bạn cấp chứng chỉ trực tiếp.
+                          {eligCourseId
+                            ? "Khi học viên đăng ký và tham gia học khóa này, tiến độ video và kết quả kiểm tra sẽ hiển thị để bạn cấp chứng chỉ trực tiếp."
+                            : "Thử thay đổi bộ lọc chương trình, khóa học hoặc từ khóa tìm kiếm."}
                         </p>
                       </td>
                     </tr>
                   ) : (
                     pagedEligStudents.map((st) => {
+                      const rowKey = `${st.courseId}-${st.userId}`;
                       const hasValidCert = st.certificateStatus === "Valid" && Boolean(st.certificateCode);
                       const hasRevokedCert = st.certificateStatus === "Revoked";
-                      const minReq = eligData?.minCompletionPercent ?? 100;
+                      const minReq = st.minCompletionPercent || eligData?.minCompletionPercent || 100;
                       const metProgress = st.completionPercent >= minReq;
 
                       return (
-                        <tr key={st.userId} className="transition-colors hover:bg-blue-50/40">
+                        <tr key={rowKey} className="transition-colors hover:bg-blue-50/40">
                           <td className="px-5 py-3.5">
                             <p className="font-semibold text-slate-900">{st.studentName}</p>
                             <p className="text-[11px] text-slate-500">{st.studentEmail}</p>
                           </td>
+                          {!eligCourseId && (
+                            <td className="px-4 py-3.5">
+                              <p className="line-clamp-2 font-medium text-slate-900">
+                                {st.courseTitle}
+                              </p>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                                <span>{st.courseLevel}</span>
+                                {!st.certificateEnabled && (
+                                  <span className="font-medium text-red-600">· Đã tắt chứng chỉ</span>
+                                )}
+                              </div>
+                            </td>
+                          )}
                           <td className="whitespace-nowrap px-4 py-3.5 text-slate-600 tabular-nums">
                             {formatDateTime(st.enrolledAt)}
                           </td>
@@ -1795,7 +1852,7 @@ export default function AdminCertificatesPage() {
                                 type="button"
                                 variant="primary"
                                 size="xs"
-                                loading={issuingUserId === st.userId}
+                                loading={issuingKey === rowKey}
                                 onClick={() => void handleIssueCertificate(st, false)}
                               >
                                 Cấp chứng chỉ
@@ -1805,7 +1862,7 @@ export default function AdminCertificatesPage() {
                                 type="button"
                                 variant="secondary"
                                 size="xs"
-                                disabled={issuingUserId === st.userId}
+                                disabled={issuingKey === rowKey}
                                 onClick={() => setOverrideTarget(st)}
                               >
                                 Cấp ngoại lệ
@@ -2698,12 +2755,15 @@ export default function AdminCertificatesPage() {
         title="Xác nhận cấp chứng chỉ ngoại lệ?"
         description={
           overrideTarget
-            ? `Học viên "${overrideTarget.studentName}" hiện chưa đạt đủ điều kiện tự động (${overrideTarget.completionPercent}% tiến độ video). Hệ thống sẽ tự động cấp Số chứng chỉ kế tiếp (${eligData?.nextCertificateNumber || nextCertNumber}) và ghi vào Nhật ký hệ thống. Bạn có chắc chắn muốn cấp chứng chỉ ngoại lệ không?`
+            ? `Học viên "${overrideTarget.studentName}" hiện chưa đạt đủ điều kiện tự động của khóa "${overrideTarget.courseTitle || eligData?.courseTitle || ""}" (${overrideTarget.completionPercent}% tiến độ video). Hệ thống sẽ tự động cấp Số chứng chỉ kế tiếp (${eligData?.nextCertificateNumber || nextCertNumber}) và ghi vào Nhật ký hệ thống. Bạn có chắc chắn muốn cấp chứng chỉ ngoại lệ không?`
             : ""
         }
         confirmLabel="Xác nhận cấp ngoại lệ"
         variant="primary"
-        loading={overrideTarget !== null && issuingUserId === overrideTarget.userId}
+        loading={
+          overrideTarget !== null &&
+          issuingKey === `${overrideTarget.courseId || Number(eligCourseId)}-${overrideTarget.userId}`
+        }
         onConfirm={() => {
           if (overrideTarget) void handleIssueCertificate(overrideTarget, true);
         }}

@@ -50,20 +50,14 @@ public class AdminCertificatesController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetCourseEligibility(
-        [FromQuery] int courseId,
+        [FromQuery] int? courseId,
+        [FromQuery] int? programDetailId,
         [FromQuery] string? search,
         CancellationToken cancellationToken = default)
     {
-        if (courseId <= 0)
-        {
-            return Problem(
-                title: "Thiếu thông tin khóa học",
-                detail: "Vui lòng chọn khóa học hợp lệ (courseId > 0).",
-                statusCode: StatusCodes.Status400BadRequest);
-        }
-
         var result = await _certificateService.GetCourseEligibilityForAdminAsync(
             courseId,
+            programDetailId,
             search,
             cancellationToken);
 

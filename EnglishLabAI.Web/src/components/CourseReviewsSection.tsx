@@ -11,6 +11,7 @@ import type { CourseReviewItemResponse, PublicCourseReviewListResponse } from "@
 
 interface CourseReviewsSectionProps {
   courseId: number;
+  courseSlug?: string;
   courseTitle: string;
   isEnrolled: boolean;
   isAuthenticated: boolean;
@@ -20,6 +21,7 @@ const PAGE_SIZE = 5;
 
 export function CourseReviewsSection({
   courseId,
+  courseSlug,
   courseTitle,
   isEnrolled,
   isAuthenticated,
@@ -148,7 +150,7 @@ export function CourseReviewsSection({
           </p>
         </div>
         <Link
-          href={`/reviews?courseId=${courseId}`}
+          href={`/courses/${courseSlug || courseId}/reviews`}
           className="inline-flex h-9 items-center rounded-md border border-slate-200 bg-white/85 px-3 text-xs font-semibold text-blue-700 transition-colors hover:border-blue-700/40 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
         >
           Xem tất cả đánh giá

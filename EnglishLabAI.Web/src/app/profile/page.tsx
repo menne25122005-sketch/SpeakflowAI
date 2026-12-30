@@ -1090,7 +1090,7 @@ function ProfileContent() {
                 placeholder="Tìm mã hóa đơn, khóa học..."
                 className="liquid-glass-input h-10 w-full rounded-md pr-12 pl-9 text-xs text-slate-900 placeholder:text-slate-500"
               />
-              {orderSearch ? (
+              {orderSearch && (
                 <button
                   type="button"
                   aria-label="Xóa từ khóa tìm hóa đơn"
@@ -1103,10 +1103,6 @@ function ProfileContent() {
                 >
                   ×
                 </button>
-              ) : (
-                <kbd className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border border-slate-300 bg-white/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 sm:inline-block">
-                  /
-                </kbd>
               )}
             </div>
           </div>

@@ -157,6 +157,11 @@ export interface AdminCertificateProgramGroupSummary {
 }
 
 export interface AdminCourseStudentEligibilityItem {
+  courseId: number;
+  courseTitle: string;
+  courseLevel: string;
+  minCompletionPercent: number;
+  certificateEnabled: boolean;
   userId: number;
   studentName: string;
   studentEmail: string;
@@ -179,7 +184,7 @@ export interface AdminCourseStudentEligibilityItem {
 }
 
 export interface AdminCourseCertificateEligibilityResponse {
-  courseId: number;
+  courseId: number | null;
   courseTitle: string;
   courseLevel: string;
   certificateEnabled: boolean;

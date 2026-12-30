@@ -34,7 +34,12 @@ public sealed class AdminNotificationService : IAdminNotificationService
     {
         var safeLimit = Math.Clamp(limit <= 0 ? 20 : limit, 1, 100);
         var normalizedType = NormalizeType(type);
-        var lastReadAtUtc = await _readStore.GetLastReadAtUtcAsync(adminUserId, cancellationToken);
+        var readState = await _readStore.GetReadStateAsync(adminUserId, cancellationToken);
+        var lastReadAtUtc = readState.LastReadAtUtc;
+        var readIds = readState.ReadIds;
+
+        bool IsItemRead(string id, DateTime eventUtc) =>
+            (lastReadAtUtc.HasValue && eventUtc <= lastReadAtUtc.Value) || readIds.Contains(id);
 
         var enrollments = await _dbContext.Enrollments
             .AsNoTracking()
@@ -85,9 +90,10 @@ public sealed class AdminNotificationService : IAdminNotificationService
         foreach (var ticket in recentTickets)
         {
             var createdAtUtc = EnsureUtc(ticket.CreatedAt);
+            var id = $"sup-new-{ticket.Id}";
             allEvents.Add(new AdminNotificationItemResponse
             {
-                Id = $"sup-new-{ticket.Id}",
+                Id = id,
                 Type = AdminNotificationTypes.SupportTicketCreated,
                 Title = $"Phiếu hỗ trợ mới {ticket.TicketCode}",
                 Description = $"{ticket.StudentName} ({SupportTicketCategories.GetLabel(ticket.Category)}): {ticket.Subject}",
@@ -98,7 +104,7 @@ public sealed class AdminNotificationService : IAdminNotificationService
                 OrderCode = ticket.OrderCode,
                 Amount = null,
                 CreatedAt = createdAtUtc,
-                IsRead = lastReadAtUtc.HasValue && createdAtUtc <= lastReadAtUtc.Value,
+                IsRead = IsItemRead(id, createdAtUtc),
                 TargetUrl = $"/admin/support?ticketId={ticket.Id}"
             });
         }
@@ -106,9 +112,10 @@ public sealed class AdminNotificationService : IAdminNotificationService
         foreach (var item in enrollments)
         {
             var createdAtUtc = EnsureUtc(item.EventTime);
+            var id = $"enr-{item.EnrollmentId}";
             allEvents.Add(new AdminNotificationItemResponse
             {
-                Id = $"enr-{item.EnrollmentId}",
+                Id = id,
                 Type = AdminNotificationTypes.EnrollmentActivated,
                 Title = $"{item.StudentName} đã mở khóa học",
                 Description = $"{item.StudentName} vừa được kích hoạt quyền học khóa {item.CourseTitle}.",
@@ -119,7 +126,7 @@ public sealed class AdminNotificationService : IAdminNotificationService
                 OrderCode = item.OrderCode,
                 Amount = item.Amount,
                 CreatedAt = createdAtUtc,
-                IsRead = lastReadAtUtc.HasValue && createdAtUtc <= lastReadAtUtc.Value,
+                IsRead = IsItemRead(id, createdAtUtc),
                 TargetUrl = $"/admin/courses/{item.CourseId}/content?tab=students"
             });
         }
@@ -133,9 +140,10 @@ public sealed class AdminNotificationService : IAdminNotificationService
             if (string.Equals(order.Status, "Paid", StringComparison.OrdinalIgnoreCase))
             {
                 var paidAtUtc = EnsureUtc(order.PaidAt ?? order.CreatedAt);
+                var id = $"ord-paid-{order.OrderId}";
                 allEvents.Add(new AdminNotificationItemResponse
                 {
-                    Id = $"ord-paid-{order.OrderId}",
+                    Id = id,
                     Type = AdminNotificationTypes.OrderPaid,
                     Title = $"{order.StudentName} đã thanh toán đơn {order.OrderCode}",
                     Description = $"Đơn hàng {order.OrderCode} ({amountText}) cho khóa {order.CourseTitle} đã thanh toán thành công.",
@@ -146,16 +154,17 @@ public sealed class AdminNotificationService : IAdminNotificationService
                     OrderCode = order.OrderCode,
                     Amount = order.Amount,
                     CreatedAt = paidAtUtc,
-                    IsRead = lastReadAtUtc.HasValue && paidAtUtc <= lastReadAtUtc.Value,
+                    IsRead = IsItemRead(id, paidAtUtc),
                     TargetUrl = $"/admin/courses/{order.CourseId}/content?tab=students"
                 });
             }
             else if (string.Equals(order.Status, "Pending", StringComparison.OrdinalIgnoreCase))
             {
                 var createdAtUtc = EnsureUtc(order.CreatedAt);
+                var id = $"ord-new-{order.OrderId}";
                 allEvents.Add(new AdminNotificationItemResponse
                 {
-                    Id = $"ord-new-{order.OrderId}",
+                    Id = id,
                     Type = AdminNotificationTypes.OrderCreated,
                     Title = $"{order.StudentName} vừa tạo đơn hàng mới",
                     Description = $"Đơn hàng {order.OrderCode} ({amountText}) đăng ký khóa {order.CourseTitle} đang chờ thanh toán.",
@@ -166,7 +175,7 @@ public sealed class AdminNotificationService : IAdminNotificationService
                     OrderCode = order.OrderCode,
                     Amount = order.Amount,
                     CreatedAt = createdAtUtc,
-                    IsRead = lastReadAtUtc.HasValue && createdAtUtc <= lastReadAtUtc.Value,
+                    IsRead = IsItemRead(id, createdAtUtc),
                     TargetUrl = $"/admin/courses/{order.CourseId}/content?tab=students"
                 });
             }
@@ -204,8 +213,19 @@ public sealed class AdminNotificationService : IAdminNotificationService
     public async Task<MarkAdminNotificationsReadResponse> MarkReadAsync(
         int adminUserId,
         DateTime? upToUtc,
+        string? notificationId = null,
         CancellationToken cancellationToken = default)
     {
+        if (!string.IsNullOrWhiteSpace(notificationId))
+        {
+            var lastRead = await _readStore.MarkItemReadAsync(adminUserId, notificationId, cancellationToken);
+            return new MarkAdminNotificationsReadResponse
+            {
+                LastReadAtUtc = lastRead,
+                Message = "Đã đánh dấu thông báo là đã đọc."
+            };
+        }
+
         var saved = await _readStore.MarkReadAsync(adminUserId, upToUtc, cancellationToken);
         return new MarkAdminNotificationsReadResponse
         {

@@ -15,6 +15,10 @@ public class PublicCourseCardResponse
     public int LessonCount { get; set; }
     public int TotalDurationSeconds { get; set; }
     public bool IsEnrolled { get; set; }
+    public bool IsFeatured { get; set; }
+    public double AverageRating { get; set; }
+    public int ReviewCount { get; set; }
+    public DateTime CreatedAt { get; set; }
 }
 
 public class CourseCatalogResponse

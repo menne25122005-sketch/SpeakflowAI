@@ -203,6 +203,11 @@ public class AdminCertificateProgramGroupSummary
 
 public class AdminCourseStudentEligibilityItem
 {
+    public int CourseId { get; set; }
+    public string CourseTitle { get; set; } = string.Empty;
+    public string CourseLevel { get; set; } = string.Empty;
+    public int MinCompletionPercent { get; set; } = 100;
+    public bool CertificateEnabled { get; set; } = true;
     public int UserId { get; set; }
     public string StudentName { get; set; } = string.Empty;
     public string StudentEmail { get; set; } = string.Empty;
@@ -226,7 +231,7 @@ public class AdminCourseStudentEligibilityItem
 
 public class AdminCourseCertificateEligibilityResponse
 {
-    public int CourseId { get; set; }
+    public int? CourseId { get; set; }
     public string CourseTitle { get; set; } = string.Empty;
     public string CourseLevel { get; set; } = string.Empty;
     public bool CertificateEnabled { get; set; }
